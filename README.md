@@ -50,7 +50,7 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 ## How they deploy
 
 - Live host: Cloudflare Workers (account `davidpayne2365`). Each folder is uploaded as its own Worker named after the folder.
-- `main` holds the source of truth, but pushing to `main` does **not** deploy automatically yet. Sites were uploaded by hand.
+- `main` holds the source of truth. Pushing does **not** deploy. Deploys happen from the phone: comment on an issue with `/ai <change>` (DeepSeek edits and pushes), `/deploy` (ships folders changed since the last deploy, or `/deploy <folder>`), or `/undo`. See `.github/workflows/`.
 - The old Netlify copies still run until you decide to remove them.
 
 ## Not in this repo

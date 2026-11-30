@@ -1,0 +1,118 @@
+# Mobile deploy + undo for the sites monorepo.
+# Each top-level folder deploys as its own Cloudflare Worker (static assets), named after the folder.
+#   /deploy              -> deploys every folder changed since the last /deploy
+#   /deploy tetris galaga -> deploys just those folders
+#   /undo                -> reverts the last commit on main (then /deploy to ship the rollback)
+name: Deploy / Undo
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >
+      startsWith(github.event.comment.body, '/deploy') &&
+      github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Pick folders
+        id: pick
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          ARGS=$(echo "${COMMENT_BODY#/deploy}" | head -n1 | tr -cs 'A-Za-z0-9_-' ' ')
+          if [ -n "${ARGS// /}" ]; then
+            FOLDERS="$ARGS"
+          elif git rev-parse -q --verify refs/tags/last-deploy >/dev/null; then
+            FOLDERS=$(git diff --name-only last-deploy HEAD | grep / | cut -d/ -f1 | sort -u | tr '\n' ' ')
+          else
+            echo "No last-deploy marker yet. Name the folders, e.g. /deploy tetris" > /tmp/msg
+            FOLDERS=""
+          fi
+          OK=""
+          for f in $FOLDERS; do
+            case "$f" in .*) continue;; esac
+            [ -d "$f" ] && [ -f "$f/index.html" ] && OK="$OK $f"
+          done
+          echo "folders=$OK" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloudflare Workers
+        if: steps.pick.outputs.folders != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : > /tmp/msg
+          for f in ${{ steps.pick.outputs.folders }}; do
+            npx --yes wrangler@4 deploy \
+              --name "$f" \
+              --assets "./$f" \
+              --compatibility-date 2026-11-01 2>&1 | tee "/tmp/$f.log"
+            URL=$(grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev' "/tmp/$f.log" | tail -n1)
+            echo "- \`$f\` → ${URL:-deployed}" >> /tmp/msg
+          done
+
+      - name: Move last-deploy marker
+        if: steps.pick.outputs.folders != ''
+        run: |
+          git tag -f last-deploy HEAD
+          git push -f origin refs/tags/last-deploy
+
+      - name: Report back
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ job.status }}
+          FOLDERS: ${{ steps.pick.outputs.folders }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          BODY=$(cat /tmp/msg 2>/dev/null)
+          if [ "$STATUS" != "success" ]; then
+            MSG="❌ Deploy failed. [Run log]($RUN_URL)"
+          elif [ -z "${FOLDERS// /}" ]; then
+            MSG="🤷 Nothing to deploy. ${BODY}"
+          else
+            MSG=$(printf '🚀 Deployed:\n%s\n\n[Run log](%s)' "$BODY" "$RUN_URL")
+          fi
+          gh issue comment ${{ github.event.issue.number }} --body "$MSG"
+
+  undo:
+    if: >
+      startsWith(github.event.comment.body, '/undo') &&
+      github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 2
+      - name: Revert last commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "deepseek-bot"
+          git config user.email "deepseek-bot@users.noreply.github.com"
+          LAST=$(git log -1 --pretty=%s)
+          git revert --no-edit HEAD
+          git push origin HEAD:main
+          gh issue comment ${{ github.event.issue.number }} \
+            --body "↩️ Reverted: \`$LAST\`. Reply \`/deploy\` to ship the rollback."
