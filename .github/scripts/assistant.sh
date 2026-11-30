@@ -107,6 +107,7 @@ if [ "$MODE" = "work" ]; then
     else
       HINT='Say "fix it" and I will fix what I found.'
       [ -z "$FIX" ] && HINT='Nothing obvious to fix.'
+      grep -q "didn't run" "/tmp/smoke-$SITE/review.md" 2>/dev/null && HINT='Say "test it again" to retry the review.'
       reply "$(printf '🧪 **Phone test of %s**\n\n%s\n\n%s\n\n%s\n[Run log](%s)' "$SITE" "$IMGS" "$REVIEW" "$HINT" "$RUN_URL")"
       echo "deploy=false" >> "$OUT"
       exit 0

@@ -42,27 +42,35 @@ for s in report.get("shots", []):
     content.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64}})
 
 
-def call(model):
+def call(model, json_mode):
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": content}],
+        "max_tokens": 4000,
+    }
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(
         "https://api.deepseek.com/chat/completions",
-        data=json.dumps({
-            "model": model,
-            "messages": [{"role": "user", "content": content}],
-            "response_format": {"type": "json_object"},
-            "max_tokens": 2000,
-        }).encode(),
+        data=json.dumps(body).encode(),
         headers={"Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"], "Content-Type": "application/json"},
     )
     with urllib.request.urlopen(req, timeout=180) as r:
-        text = json.load(r)["choices"][0]["message"]["content"]
+        raw = r.read().decode(errors="ignore")
+    print(f"vision raw reply ({model}, json_mode={json_mode}):", raw[:800])
+    msg = json.loads(raw)["choices"][0]["message"]
+    text = msg.get("content") or ""
     start, end = text.find("{"), text.rfind("}")
+    if start < 0:
+        raise ValueError("no JSON in reply: " + text[:200])
     return json.loads(text[start:end + 1])
 
 
 result, err = None, None
-for attempt in range(3):
+# Try JSON mode first, then plain mode (some vision setups return empty content in JSON mode)
+for attempt, json_mode in enumerate([True, False, False]):
     try:
-        result = call(os.environ.get("VISION_MODEL", "deepseek-flash"))
+        result = call(os.environ.get("VISION_MODEL", "deepseek-flash"), json_mode)
         break
     except urllib.error.HTTPError as e:
         err = f"HTTP {e.code}: {e.read().decode(errors='ignore')[:300]}"
@@ -78,7 +86,12 @@ if result is None:
     result = {"looks_ok": None, "findings": findings, "fix_instruction": ""}
 
 print("vision result:", json.dumps(result, indent=1))
-lines = [("✅ Looks good." if result.get("looks_ok") else "🔍 What I found:") if result.get("looks_ok") is not None else "🔍 Test results:"]
+if result.get("looks_ok") is True:
+    lines = ["✅ Looks good."]
+elif result.get("looks_ok") is False:
+    lines = ["🔍 What I found:"]
+else:
+    lines = ["🔍 Test results (the picture review didn't run, so check the screenshots yourself):"]
 lines += ["- " + f for f in result.get("findings", [])]
 if report.get("errors"):
     lines += ["", "**JavaScript errors:**"] + ["- `" + e[:200] + "`" for e in report["errors"][:8]]
