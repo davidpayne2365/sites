@@ -54,7 +54,7 @@ Rules:
 - "change": they want something built, fixed, or changed. Pick the folder from their description (name, title, what the site is about) and the conversation history. If they don't name a project, assume the one most recently worked on in the history.
 - files: the files that most likely need editing (paths exactly as listed). Prefer hand-written files. Avoid huge minified bundles (assets/index-*.js) unless that is the only code. Keep the total under {MAX_TOTAL_BYTES // 1024} KB.
 - instruction: rewrite their request so it is complete without the conversation (resolve "it", "that", "make it faster", etc). Keep their intent; don't add extra features.
-- "deploy": they only want to publish/ship/redeploy. folders = which ones (empty list means everything changed since the last deploy).
+- "deploy": they only want to publish/ship/redeploy, OR they want to see/screenshot a site ("show me the snake game", "what does it look like now"). Every deploy replies with a phone screenshot. folders = which ones (empty list means everything changed since the last deploy).
 - "undo": they want to revert/undo/roll back the last change.
 - "chat": a question, or you truly cannot tell which project they mean. Ask one short question listing the 2-3 likeliest projects.
 - The user often sends several requests quickly; each one is handled by its own agent at the same time. Act ONLY on the newest message. Use earlier messages just to understand what it refers to. Never redo an earlier request in your instruction.
@@ -66,11 +66,23 @@ Sites:
 {json.dumps(catalog)}
 """
 
-messages = [{"role": "system", "content": SYSTEM}]
-for h in history[-14:]:
-    role = "assistant" if h.get("who") == "assistant" else "user"
-    messages.append({"role": role, "content": h.get("body", "")[:1500]})
-messages.append({"role": "user", "content": msg})
+# Earlier conversation goes in as a labelled transcript (context only). If it were passed as
+# chat turns, the model would answer older, still-unanswered requests that other agents own.
+transcript = "\n\n".join(
+    ("ASSISTANT: " if h.get("who") == "assistant" else "USER: ") + h.get("body", "")[:1200]
+    for h in history[-14:]
+) or "(none)"
+messages = [
+    {"role": "system", "content": SYSTEM},
+    {"role": "user", "content": (
+        "EARLIER CONVERSATION (context only; every earlier request is already being handled by another agent, do NOT act on any of them):\n"
+        "<<<\n" + transcript + "\n>>>\n\n"
+        "NEW MESSAGE. This is the ONLY request you handle:\n"
+        "<<<\n" + msg + "\n>>>\n\n"
+        'Reply with the JSON. Begin with a field "new_message_says" that restates the NEW MESSAGE in a few words, '
+        "then make action/folders/files/instruction about that and nothing else."
+    )},
+]
 
 
 def parse_json(text):

@@ -167,6 +167,27 @@ if [ ${#SITES[@]} -eq 0 ]; then
 fi
 
 MSG=""; OK=1
+# The user loves screenshots: photograph each live site on a phone-sized screen
+# and put the picture in the reply. Stored on the "screenshots" branch.
+PW_READY=""
+screenshot() { # $1 site, $2 live url -> prints an <img> tag (or nothing if it fails)
+  local site="$1" url="$2" png="/tmp/$1.png" b64="/tmp/$1.b64" path="shots/$1-$RUN_ID.png" img
+  [ -n "$url" ] || return 0
+  if [ -z "$PW_READY" ]; then
+    npx --yes playwright@1 install --with-deps chromium > /tmp/pw.log 2>&1 || { echo "_(screenshot tool failed to install)_"; return 0; }
+    PW_READY=1
+  fi
+  sleep 3  # give Cloudflare a moment to serve the new version
+  npx --yes playwright@1 screenshot --device="iPhone 13" --wait-for-timeout=4000 \
+    "$url/?v=$RUN_ID" "$png" >> /tmp/pw.log 2>&1 || { echo "_(couldn't take a screenshot)_"; return 0; }
+  gh api "repos/$R/branches/screenshots" >/dev/null 2>&1 || \
+    gh api "repos/$R/git/refs" -f ref=refs/heads/screenshots -f sha="$(git rev-parse HEAD)" >/dev/null
+  base64 -w0 "$png" > "$b64"
+  img=$(gh api -X PUT "repos/$R/contents/$path" -f message="Screenshot of $site" -f branch=screenshots \
+          -F "content=@$b64" --jq .content.download_url 2>/dev/null) || { echo "_(couldn't upload the screenshot)_"; return 0; }
+  echo "<img src=\"$img\" width=\"300\" alt=\"$site on a phone\">"
+}
+
 for f in "${SITES[@]}"; do
   [ -f "$f/index.html" ] || continue
   ok_one=0
@@ -181,6 +202,7 @@ for f in "${SITES[@]}"; do
   if [ $ok_one = 1 ]; then
     url=$(grep -oE 'https://[A-Za-z0-9._-]+\.workers\.dev' /tmp/wr.log | tail -n1)
     MSG+="🌐 **$f** is live: ${url:-deployed}"$'\n'
+    MSG+="$(screenshot "$f" "$url")"$'\n'
   else
     OK=0
     # Never publish the account ID (the repo and its issues are public)
