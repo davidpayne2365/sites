@@ -84,10 +84,44 @@
     position:absolute;inset:0;background:#e74c3c;opacity:0;
     pointer-events:none;transition:opacity .35s ease;
   }
+  /* ---- 3D viewer ---- */
+  #viewer{
+    position:fixed;inset:0;width:100%;height:100%;display:block;
+    touch-action:none;cursor:grab;background:#0b1020;
+  }
+  #viewer.dragging{cursor:grabbing}
+  #viewerHint{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+    color:#e8eefc;font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+    font-weight:700;opacity:.55;pointer-events:none;text-align:center;
+    text-shadow:0 1px 6px rgba(0,0,0,.6);transition:opacity .4s ease;
+  }
+  #viewerHint.hide{opacity:0}
+  #viewerTitle{
+    position:fixed;left:50%;top:18px;transform:translateX(-50%);
+    color:#e8eefc;font-size:clamp(18px,4vw,26px);font-weight:900;
+    letter-spacing:.06em;text-transform:uppercase;pointer-events:none;
+    text-shadow:0 2px 12px rgba(0,0,0,.55);
+  }
+  #viewerTitle span{color:#7fd18f}
+  #play2d{
+    position:fixed;right:16px;top:16px;z-index:5;
+    border:1px solid rgba(232,238,252,.35);background:rgba(20,28,48,.55);
+    color:#e8eefc;font:inherit;font-weight:800;letter-spacing:.1em;
+    text-transform:uppercase;font-size:12px;padding:10px 16px;border-radius:999px;
+    cursor:pointer;backdrop-filter:blur(6px);transition:background .2s ease,transform .12s ease;
+  }
+  #play2d:hover{background:rgba(74,157,95,.75)}
+  #play2d:active{transform:scale(.96)}
+  #wrap.hidden{display:none}
 </style>
 </head>
 <body>
-<div id="wrap">
+<canvas id="viewer"></canvas>
+<div id="viewerTitle">Dino <span>Run</span></div>
+<button id="play2d">Play 2D</button>
+<div id="viewerHint">Drag to rotate</div>
+<div id="wrap" class="hidden">
   <div id="stage">
     <div id="hud">
       <div class="left">HI <span id="best">00000</span></div>
@@ -110,6 +144,462 @@
   </div>
 </div>
 <script>
+/* ============================================================
+   3D DINO VIEWER — hand-written WebGL, no dependencies
+   ============================================================ */
+(function(){
+  "use strict";
+
+  const canvas = document.getElementById('viewer');
+  const hint = document.getElementById('viewerHint');
+  const gl = canvas.getContext('webgl', {antialias:true, alpha:false})
+          || canvas.getContext('experimental-webgl', {antialias:true, alpha:false});
+  if(!gl){ canvas.style.display='none'; return; }
+
+  // ---------- tiny matrix math (column-major, like WebGL) ----------
+  const M4 = {
+    ident(){ return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); },
+    mul(a,b){
+      const o = new Float32Array(16);
+      for(let c=0;c<4;c++) for(let r=0;r<4;r++){
+        o[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+      }
+      return o;
+    },
+    perspective(fovy, aspect, near, far){
+      const f = 1/Math.tan(fovy/2), nf = 1/(near-far);
+      return new Float32Array([
+        f/aspect,0,0,0,
+        0,f,0,0,
+        0,0,(far+near)*nf,-1,
+        0,0,2*far*near*nf,0
+      ]);
+    },
+    lookAt(eye, center, up){
+      let zx=eye[0]-center[0], zy=eye[1]-center[1], zz=eye[2]-center[2];
+      let l=Math.hypot(zx,zy,zz)||1; zx/=l; zy/=l; zz/=l;
+      let xx=up[1]*zz-up[2]*zy, xy=up[2]*zx-up[0]*zz, xz=up[0]*zy-up[1]*zx;
+      l=Math.hypot(xx,xy,xz)||1; xx/=l; xy/=l; xz/=l;
+      const yx=zy*xz-zz*xy, yy=zz*xx-zx*xz, yz=zx*xy-zy*xx;
+      return new Float32Array([
+        xx,yx,zx,0,
+        xy,yy,zy,0,
+        xz,yz,zz,0,
+        -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+        -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+        -(zx*eye[0]+zy*eye[1]+zz*eye[2]),
+        1
+      ]);
+    },
+    rotY(a){ const c=Math.cos(a), s=Math.sin(a); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); },
+    rotX(a){ const c=Math.cos(a), s=Math.sin(a); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); },
+    translate(x,y,z){ return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); },
+    scale(x,y,z){ return new Float32Array([x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]); }
+  };
+
+  // ---------- shaders ----------
+  const VS = `
+    attribute vec3 aPos;
+    attribute vec3 aNormal;
+    uniform mat4 uProj, uView, uModel;
+    uniform mat3 uNormalMat;
+    varying vec3 vNormal;
+    varying vec3 vWorld;
+    void main(){
+      vec4 world = uModel * vec4(aPos, 1.0);
+      vWorld = world.xyz;
+      vNormal = normalize(uNormalMat * aNormal);
+      gl_Position = uProj * uView * world;
+    }
+  `;
+  const FS = `
+    precision mediump float;
+    varying vec3 vNormal;
+    varying vec3 vWorld;
+    uniform vec3 uColor;
+    uniform vec3 uLightDir;
+    uniform vec3 uEye;
+    uniform float uShine;
+    uniform float uFog;
+    void main(){
+      vec3 N = normalize(vNormal);
+      vec3 L = normalize(uLightDir);
+      float diff = max(dot(N, L), 0.0);
+      // soft wrap lighting for a friendlier look
+      float wrap = max(dot(N, L) * 0.5 + 0.5, 0.0);
+      vec3 V = normalize(uEye - vWorld);
+      vec3 H = normalize(L + V);
+      float spec = pow(max(dot(N, H), 0.0), 32.0) * uShine;
+      float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.35;
+      vec3 ambient = uColor * 0.28;
+      vec3 lit = uColor * (0.55 * wrap + 0.55 * diff);
+      vec3 col = ambient + lit + vec3(spec) + uColor * rim;
+      // distance fog toward sky color
+      float d = length(uEye - vWorld);
+      float f = clamp((d - 6.0) / 14.0, 0.0, 1.0) * uFog;
+      vec3 sky = vec3(0.55, 0.72, 0.92);
+      col = mix(col, sky, f);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compile(type, src){
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const A = {
+    pos: gl.getAttribLocation(prog, 'aPos'),
+    nrm: gl.getAttribLocation(prog, 'aNormal')
+  };
+  const U = {
+    proj: gl.getUniformLocation(prog, 'uProj'),
+    view: gl.getUniformLocation(prog, 'uView'),
+    model: gl.getUniformLocation(prog, 'uModel'),
+    normalMat: gl.getUniformLocation(prog, 'uNormalMat'),
+    color: gl.getUniformLocation(prog, 'uColor'),
+    lightDir: gl.getUniformLocation(prog, 'uLightDir'),
+    eye: gl.getUniformLocation(prog, 'uEye'),
+    shine: gl.getUniformLocation(prog, 'uShine'),
+    fog: gl.getUniformLocation(prog, 'uFog')
+  };
+
+  // ---------- mesh builder ----------
+  // Accumulates triangles with per-face normals into flat arrays.
+  function MeshBuilder(){
+    this.pos = []; this.nrm = [];
+  }
+  MeshBuilder.prototype.tri = function(a,b,c){
+    const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
+    const vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+    let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+    const l=Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
+    this.pos.push(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2]);
+    this.nrm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+  };
+  MeshBuilder.prototype.quad = function(a,b,c,d){
+    this.tri(a,b,c); this.tri(a,c,d);
+  };
+  // Axis-aligned box from min/max corners.
+  MeshBuilder.prototype.box = function(x0,y0,z0, x1,y1,z1){
+    const p = (x,y,z)=>[x,y,z];
+    // +X
+    this.quad(p(x1,y0,z1),p(x1,y0,z0),p(x1,y1,z0),p(x1,y1,z1));
+    // -X
+    this.quad(p(x0,y0,z0),p(x0,y0,z1),p(x0,y1,z1),p(x0,y1,z0));
+    // +Y
+    this.quad(p(x0,y1,z1),p(x1,y1,z1),p(x1,y1,z0),p(x0,y1,z0));
+    // -Y
+    this.quad(p(x0,y0,z0),p(x1,y0,z0),p(x1,y0,z1),p(x0,y0,z1));
+    // +Z
+    this.quad(p(x0,y0,z1),p(x1,y0,z1),p(x1,y1,z1),p(x0,y1,z1));
+    // -Z
+    this.quad(p(x1,y0,z0),p(x0,y0,z0),p(x0,y1,z0),p(x1,y1,z0));
+  };
+  // Tapered box (frustum) between two rectangular cross-sections along +Z.
+  MeshBuilder.prototype.taper = function(z0, z1, w0,h0, w1,h1, cx0,cy0, cx1,cy1){
+    const a0=[cx0-w0/2, cy0-h0/2, z0], b0=[cx0+w0/2, cy0-h0/2, z0];
+    const c0=[cx0+w0/2, cy0+h0/2, z0], d0=[cx0-w0/2, cy0+h0/2, z0];
+    const a1=[cx1-w1/2, cy1-h1/2, z1], b1=[cx1+w1/2, cy1-h1/2, z1];
+    const c1=[cx1+w1/2, cy1+h1/2, z1], d1=[cx1-w1/2, cy1+h1/2, z1];
+    this.quad(a0,b0,b1,a1); // bottom
+    this.quad(b0,c0,c1,b1); // right
+    this.quad(c0,d0,d1,c1); // top
+    this.quad(d0,a0,a1,d1); // left
+    this.quad(a1,b1,c1,d1); // front cap
+    this.quad(b0,a0,d0,c0); // back cap
+  };
+  // Pyramid / cone-ish spike.
+  MeshBuilder.prototype.spike = function(base, tip, r){
+    const [bx,by,bz]=base, [tx,ty,tz]=tip;
+    const dx=tx-bx, dy=ty-by, dz=tz-bz;
+    // build an orthonormal basis around the axis
+    let ax=[dx,dy,dz]; const al=Math.hypot(dx,dy,dz)||1; ax=[dx/al,dy/al,dz/al];
+    let up = Math.abs(ax[1])>0.9 ? [1,0,0] : [0,1,0];
+    let ux = ax[1]*up[2]-ax[2]*up[1], uy=ax[2]*up[0]-ax[0]*up[2], uz=ax[0]*up[1]-ax[1]*up[0];
+    const ul=Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
+    const vx = ax[1]*uz-ax[2]*uy, vy=ax[2]*ux-ax[0]*uz, vz=ax[0]*uy-ax[1]*ux;
+    const N=6, ring=[];
+    for(let i=0;i<N;i++){
+      const a=i/N*Math.PI*2, c=Math.cos(a), s=Math.sin(a);
+      ring.push([bx + (ux*c+vx*s)*r, by + (uy*c+vy*s)*r, bz + (uz*c+vz*s)*r]);
+    }
+    for(let i=0;i<N;i++){
+      const p=ring[i], q=ring[(i+1)%N];
+      this.tri(p,q,tip);
+      this.tri(q,p,base);
+    }
+  };
+  MeshBuilder.prototype.build = function(){
+    const pos = new Float32Array(this.pos);
+    const nrm = new Float32Array(this.nrm);
+    const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+    gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb);
+    gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
+    return { pos:pb, nrm:nb, count: pos.length/3 };
+  };
+
+  // ---------- build the T-Rex ----------
+  // Model space: +Y up, +Z forward (facing camera-ish), origin at feet.
+  function buildDino(){
+    const mb = new MeshBuilder();
+
+    // Torso: tapered from hips (back) to chest (front)
+    mb.taper(-0.55, 0.55, 0.95, 0.95, 0.75, 0.85, 0, 1.35, 0, 1.45);
+
+    // Neck: from chest up-forward
+    mb.taper(0.55, 0.95, 0.55, 0.6, 0.42, 0.5, 0, 1.55, 0, 1.95);
+
+    // Head: boxy skull
+    mb.box(-0.32, 1.85, 0.85, 0.32, 2.35, 1.55);
+    // Snout
+    mb.taper(1.55, 2.05, 0.5, 0.35, 0.32, 0.22, 0, 2.05, 0, 1.98);
+    // Lower jaw
+    mb.box(-0.28, 1.82, 1.0, 0.28, 1.98, 1.95);
+    // Brow ridges
+    mb.box(-0.34, 2.28, 1.05, -0.18, 2.42, 1.5);
+    mb.box( 0.18, 2.28, 1.05,  0.34, 2.42, 1.5);
+
+    // Eyes (small dark boxes, will be drawn as separate mesh)
+    // Tail: series of tapering segments going back and down
+    mb.taper(-0.55, -1.15, 0.7, 0.7, 0.45, 0.45, 0, 1.35, 0, 1.15);
+    mb.taper(-1.15, -1.75, 0.45, 0.45, 0.22, 0.22, 0, 1.15, 0, 0.85);
+    mb.taper(-1.75, -2.25, 0.22, 0.22, 0.06, 0.06, 0, 0.85, 0, 0.65);
+
+    // Legs (thighs + shins + feet), slightly splayed
+    for(const side of [-1, 1]){
+      const sx = side * 0.32;
+      // thigh
+      mb.taper(-0.15, 0.15, 0.42, 0.55, 0.32, 0.42, sx, 0.95, sx*1.05, 0.55);
+      // shin
+      mb.taper(-0.15, 0.15, 0.28, 0.4, 0.22, 0.3, sx*1.05, 0.55, sx*1.1, 0.18);
+      // foot
+      mb.box(sx*1.1-0.16, 0.0, -0.05, sx*1.1+0.16, 0.16, 0.42);
+      // toe claws
+      mb.spike([sx*1.1-0.1, 0.06, 0.42], [sx*1.1-0.1, 0.02, 0.58], 0.05);
+      mb.spike([sx*1.1+0.1, 0.06, 0.42], [sx*1.1+0.1, 0.02, 0.58], 0.05);
+    }
+
+    // Tiny arms
+    for(const side of [-1, 1]){
+      const sx = side * 0.42;
+      mb.taper(0.35, 0.55, 0.14, 0.14, 0.1, 0.1, sx, 1.35, sx*1.1, 1.15);
+      mb.box(sx*1.1-0.06, 1.05, 0.5, sx*1.1+0.06, 1.15, 0.68);
+    }
+
+    // Back spikes / ridge
+    for(let i=0;i<6;i++){
+      const t = i/5;
+      const z = 0.4 - t*1.6;
+      const y = 1.85 - t*0.55;
+      mb.spike([0, y, z], [0, y+0.18, z-0.05], 0.09);
+    }
+
+    return mb.build();
+  }
+
+  function buildEyes(){
+    const mb = new MeshBuilder();
+    for(const side of [-1, 1]){
+      const x = side * 0.28;
+      mb.box(x-0.06, 2.05, 1.5, x+0.06, 2.17, 1.58);
+    }
+    return mb.build();
+  }
+
+  function buildGround(){
+    const mb = new MeshBuilder();
+    const S = 30, N = 30;
+    // grid of quads with slight height variation for a low-poly look
+    const h = (x,z)=> Math.sin(x*0.7)*0.08 + Math.cos(z*0.9)*0.08;
+    for(let i=0;i<N;i++) for(let j=0;j<N;j++){
+      const x0 = -S/2 + i*S/N, x1 = x0 + S/N;
+      const z0 = -S/2 + j*S/N, z1 = z0 + S/N;
+      const a=[x0,h(x0,z0),z0], b=[x1,h(x1,z0),z0], c=[x1,h(x1,z1),z1], d=[x0,h(x0,z1),z1];
+      mb.quad(a,b,c,d);
+    }
+    return mb.build();
+  }
+
+  const dinoMesh = buildDino();
+  const eyeMesh = buildEyes();
+  const groundMesh = buildGround();
+
+  // ---------- camera / interaction ----------
+  const cam = {
+    yaw: 0.6, pitch: 0.28, dist: 6.2,
+    targetYaw: 0.6, targetPitch: 0.28,
+    autoSpin: true, lastInput: 0
+  };
+  let dragging = false, lastX = 0, lastY = 0;
+
+  function onDown(x, y){
+    dragging = true; lastX = x; lastY = y;
+    cam.autoSpin = false;
+    canvas.classList.add('dragging');
+    hint.classList.add('hide');
+  }
+  function onMove(x, y){
+    if(!dragging) return;
+    const dx = x - lastX, dy = y - lastY;
+    lastX = x; lastY = y;
+    cam.targetYaw   -= dx * 0.008;
+    cam.targetPitch += dy * 0.006;
+    cam.targetPitch = Math.max(-0.15, Math.min(1.1, cam.targetPitch));
+    cam.lastInput = performance.now();
+  }
+  function onUp(){
+    dragging = false;
+    canvas.classList.remove('dragging');
+    cam.lastInput = performance.now();
+  }
+
+  canvas.addEventListener('mousedown', e=>{ e.preventDefault(); onDown(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', e=>{ onMove(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', onUp);
+
+  canvas.addEventListener('touchstart', e=>{
+    e.preventDefault();
+    const t = e.touches[0]; onDown(t.clientX, t.clientY);
+  }, {passive:false});
+  canvas.addEventListener('touchmove', e=>{
+    e.preventDefault();
+    const t = e.touches[0]; onMove(t.clientX, t.clientY);
+  }, {passive:false});
+  canvas.addEventListener('touchend', e=>{ e.preventDefault(); onUp(); }, {passive:false});
+  canvas.addEventListener('touchcancel', onUp);
+
+  // pinch to zoom
+  let pinchDist = 0;
+  canvas.addEventListener('touchstart', e=>{
+    if(e.touches.length === 2){
+      const a=e.touches[0], b=e.touches[1];
+      pinchDist = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+    }
+  }, {passive:true});
+  canvas.addEventListener('touchmove', e=>{
+    if(e.touches.length === 2){
+      const a=e.touches[0], b=e.touches[1];
+      const d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+      if(pinchDist > 0){
+        cam.dist = Math.max(3.5, Math.min(12, cam.dist * (pinchDist / d)));
+      }
+      pinchDist = d;
+    }
+  }, {passive:true});
+  canvas.addEventListener('touchend', ()=>{ pinchDist = 0; });
+
+  // wheel zoom on desktop
+  canvas.addEventListener('wheel', e=>{
+    e.preventDefault();
+    cam.dist = Math.max(3.5, Math.min(12, cam.dist + e.deltaY * 0.003));
+  }, {passive:false});
+
+  // ---------- resize ----------
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize(){
+    const w = window.innerWidth, h = window.innerHeight;
+    canvas.width = Math.floor(w * DPR);
+    canvas.height = Math.floor(h * DPR);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- render loop ----------
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+  gl.clearColor(0.55, 0.72, 0.92, 1);
+
+  function drawMesh(mesh, model, color, shine, fog){
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pos);
+    gl.enableVertexAttribArray(A.pos);
+    gl.vertexAttribPointer(A.pos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nrm);
+    gl.enableVertexAttribArray(A.nrm);
+    gl.vertexAttribPointer(A.nrm, 3, gl.FLOAT, false, 0, 0);
+
+    gl.uniformMatrix4fv(U.model, false, model);
+    // normal matrix: for our uniform-scale-ish models, using upper 3x3 of model is fine
+    const nm = new Float32Array([
+      model[0],model[1],model[2],
+      model[4],model[5],model[6],
+      model[8],model[9],model[10]
+    ]);
+    gl.uniformMatrix3fv(U.normalMat, false, nm);
+    gl.uniform3fv(U.color, color);
+    gl.uniform1f(U.shine, shine);
+    gl.uniform1f(U.fog, fog);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+  }
+
+  let t0 = performance.now();
+  function frame(now){
+    const dt = Math.min(0.05, (now - t0) / 1000);
+    t0 = now;
+
+    // auto-spin when idle
+    if(cam.autoSpin || (now - cam.lastInput > 4000 && !dragging)){
+      cam.targetYaw += dt * 0.35;
+    }
+    // smooth toward targets
+    cam.yaw   += (cam.targetYaw   - cam.yaw)   * Math.min(1, dt * 10);
+    cam.pitch += (cam.targetPitch - cam.pitch) * Math.min(1, dt * 10);
+
+    const aspect = canvas.width / canvas.height;
+    const proj = M4.perspective(Math.PI/4, aspect, 0.1, 100);
+
+    const cy = Math.cos(cam.pitch), sy = Math.sin(cam.pitch);
+    const eye = [
+      Math.sin(cam.yaw) * cam.dist * cy,
+      1.4 + sy * cam.dist,
+      Math.cos(cam.yaw) * cam.dist * cy
+    ];
+    const view = M4.lookAt(eye, [0, 1.2, 0], [0, 1, 0]);
+
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.uniformMatrix4fv(U.proj, false, proj);
+    gl.uniformMatrix4fv(U.view, false, view);
+    gl.uniform3fv(U.lightDir, [0.5, 0.9, 0.4]);
+    gl.uniform3fv(U.eye, eye);
+
+    // ground
+    const groundModel = M4.ident();
+    drawMesh(groundMesh, groundModel, [0.42, 0.62, 0.38], 0.05, 0.9);
+
+    // dino (gentle idle bob + breathing)
+    const bob = Math.sin(now * 0.0015) * 0.03;
+    const breathe = 1 + Math.sin(now * 0.002) * 0.015;
+    const dinoModel = M4.mul(
+      M4.translate(0, bob, 0),
+      M4.mul(M4.scale(1, breathe, 1), M4.rotY(Math.sin(now*0.0006)*0.15))
+    );
+    drawMesh(dinoMesh, dinoModel, [0.32, 0.62, 0.36], 0.35, 0.6);
+
+    // eyes (dark)
+    drawMesh(eyeMesh, dinoModel, [0.05, 0.05, 0.08], 0.9, 0.6);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* ============================================================
+   2D RUNNER GAME (existing) — shown when "Play 2D" is pressed
+   ============================================================ */
 (function(){
   "use strict";
 
@@ -243,6 +733,26 @@
   canvas.addEventListener('mousedown', e=>{ e.preventDefault(); pressJump(); });
 
   playBtn.addEventListener('click', startGame);
+
+  // ---------- Show / hide the 2D game ----------
+  const wrapEl = document.getElementById('wrap');
+  const viewerEl = document.getElementById('viewer');
+  const viewerTitle = document.getElementById('viewerTitle');
+  const viewerHint = document.getElementById('viewerHint');
+  const play2dBtn = document.getElementById('play2d');
+
+  play2dBtn.addEventListener('click', ()=>{
+    wrapEl.classList.remove('hidden');
+    viewerEl.style.display = 'none';
+    viewerTitle.style.display = 'none';
+    viewerHint.style.display = 'none';
+    play2dBtn.style.display = 'none';
+    // give the canvas a frame to size itself before starting
+    requestAnimationFrame(()=>{
+      if(window.__dinoInit){ window.__dinoInit(); window.__dinoInit = null; }
+      resize(); startGame();
+    });
+  });
 
   // ---------- Game flow ----------
   function startGame(){
@@ -748,7 +1258,9 @@
     dino.x = Math.max(40, W * 0.12);
   };
 
-  init();
+  // Don't auto-start the 2D game; the 3D viewer is the main feature.
+  // init() is called when the user presses "Play 2D".
+  window.__dinoInit = init;
 })();
 </script>
 </body>
