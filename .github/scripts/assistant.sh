@@ -52,8 +52,12 @@ smoke() { # $1 site, $2 look|test -> results in /tmp/smoke-$1
 shots_md() { # $1 site -> <img> tags for that site's screenshots
   local f label u
   jq -r '.shots[] | .file + "\t" + .label' "/tmp/smoke-$1/report.json" | while IFS=$'\t' read -r f label; do
-    u=$(upload_png "$f" "$1-$RUN_ID-$(basename "$f")") && printf '<img src="%s" width="220" alt="%s" title="%s"> ' "$u" "$label" "$label"
+    local w=220
+    [ "$label" = "Desktop" ] && w=460
+    u=$(upload_png "$f" "$1-$RUN_ID-$(basename "$f")") && printf '<img src="%s" width="%s" alt="%s" title="%s"> ' "$u" "$w" "$label" "$label"
   done
+  printf '
+<sub>📱 Android phone · 🖥️ desktop (last picture)</sub>'
 }
 screenshot() { # $1 site -> picture of the live site, for deploy replies
   sleep 3  # give Cloudflare a moment to serve the new version

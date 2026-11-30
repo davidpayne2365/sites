@@ -68,6 +68,21 @@ fs.mkdirSync(outdir, { recursive: true });
     if (buttons.length) await snap("4-after-buttons", "After tapping buttons");
   }
 
+  // Desktop view too (laptop-sized browser window)
+  try {
+    const desk = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+    const dpage = await desk.newPage();
+    dpage.on("pageerror", (e) => errors.push("Desktop page error: " + e.message));
+    await dpage.goto(url, { waitUntil: "networkidle", timeout: 30000 }).catch(() => {});
+    await dpage.waitForTimeout(2500);
+    const file = path.join(outdir, "9-desktop.png");
+    await dpage.screenshot({ path: file });
+    shots.push({ file, label: "Desktop" });
+    await desk.close();
+  } catch (e) {
+    errors.push("Desktop screenshot failed: " + e.message);
+  }
+
   fs.writeFileSync(path.join(outdir, "report.json"), JSON.stringify({ url, mode, steps, errors: [...new Set(errors)].slice(0, 30), shots }, null, 1));
   await browser.close();
 })().catch((e) => {
