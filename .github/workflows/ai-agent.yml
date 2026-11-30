@@ -55,6 +55,15 @@ jobs:
           PROMPT="${COMMENT_BODY#/ai}"
           BEFORE=$(git rev-parse HEAD)
           echo "$BEFORE" > /tmp/before
+          # "/ai tetris: ..." -> load that folder's code files into the chat
+          FOLDER=$(echo "$PROMPT" | head -n1 | sed -nE 's/^[[:space:]]*([A-Za-z0-9_-]+):.*/\1/p')
+          FILES=()
+          if [ -n "$FOLDER" ] && [ -d "$FOLDER" ]; then
+            while IFS= read -r f; do FILES+=("$f"); done < <(
+              find "$FOLDER" -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.json' \) \
+                -size -300k | head -n 25)
+            echo "Loaded ${#FILES[@]} files from $FOLDER"
+          fi
           aider \
             --model "$AI_MODEL" \
             --yes-always \
@@ -63,7 +72,8 @@ jobs:
             --no-pretty \
             --no-stream \
             --read README.md \
-            --message "This repo holds one static site per top-level folder (see README.md). Only change the folder(s) the request is about. Request: $PROMPT" 2>&1 | tee /tmp/aider.log
+            --message "This repo holds one static site per top-level folder (see README.md). Only change the folder(s) the request is about. Request: $PROMPT" \
+            "${FILES[@]}" 2>&1 | tee /tmp/aider.log
           # Leave nothing uncommitted
           git add -A
           git diff --cached --quiet || git commit -m "AI: ${PROMPT:0:60}"
