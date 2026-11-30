@@ -11,7 +11,7 @@ const COL = {
 };
 
 export class FarLand {
-  constructor(scene, layer, uniforms, seed, n = 96, cell = 64) {
+  constructor(scene, layer, uniforms, seed, n = 120, cell = 44) {
     this.seed = seed; this.n = n; this.cell = cell; this.cx = null; this.cz = null; this.job = null;
     const V = (n + 1) * (n + 1);
     const g = new THREE.BufferGeometry();
@@ -37,7 +37,7 @@ export class FarLand {
         void main() {
           if (length(vW.xz - center) < inner - 24.0) discard; // the real blocks are there
           vec3 col = vC * (dayColor + sunColor * max(dot(normalize(vN), sunDir), 0.0));
-          col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(400.0, 6000.0, vD)));
+          col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(1500.0, 9000.0, vD)));
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

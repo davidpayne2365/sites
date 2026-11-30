@@ -44,7 +44,7 @@ function farMap({ x0, z0, size, scale, seed, id }) {
 // A distant copy of one big structure (a castle or a floating castle): its real blocks, built and then shrunk
 // k times (each k x k x k cube becomes one block of its top-most material), lit and meshed like a chunk.
 function lod({ x0, z0, sx, sz, k, box, seed, id }) {
-  const vol = generate(x0, z0, sx, sz, seed);
+  const vol = generate(x0, z0, sx, sz, seed, null, { noLand: true }); // (the far landscape mesh draws the land)
   const n = Math.ceil(sx / k), m = Math.ceil(sz / k), ny = H / k;
   const NX = Math.ceil(n / C), NZ = Math.ceil(m / C), LX = NX * C + 2, LZ = NZ * C + 2;
   const ids = new Uint16Array(LX * LZ * ny);
@@ -212,10 +212,16 @@ self.onmessage = e => {
   const vol = generate(x0, z0, SX, SX, seed, edits);
   const t1 = performance.now();
   const light = computeLight(vol.ids, SX, SX, H);
+  // Which blocks are the player's own (they get auto-trim).
+  let mark = null;
+  if (edits && edits.length) {
+    mark = new Uint8Array(vol.ids.length);
+    for (const [x, y, z, eid] of edits) if (eid && x >= x0 && x < x0 + SX && z >= z0 && z < z0 + SX && y >= 0 && y < H) mark[(x - x0) + SX * ((z - z0) + SX * y)] = 1;
+  }
   const t2 = performance.now();
   const meshes = [], transfer = [];
   for (let sy = 0; sy < H / C; sy++) {
-    const m = meshSection(vol.ids, light, SX, SX, 0, H, M, M, sy * C);
+    const m = meshSection(vol.ids, light, SX, SX, 0, H, M, M, sy * C, mark);
     // (the deep, below DEEP_CUT, kept apart: see splitBelow)
     if (m && sy * C < DEEP_CUT) { [m.solid, m.dsolid] = splitBelow(m.solid, DEEP_CUT); [m.trans, m.dtrans] = splitBelow(m.trans, DEEP_CUT); }
     meshes.push(m);

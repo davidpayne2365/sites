@@ -6,30 +6,42 @@ import { regionPlan, RS } from './maze.js';
 
 const G = GROUND;
 export const WATER = G;            // water fills every column whose ground is below this, up to y = WATER - 1
-export const SNOW = G + 96;        // snow line (with a ragged edge)
+export const SNOW = G + 225;       // snow line (with a ragged edge): the outer range's upper slopes
+export const R_VALLEY = 900;       // the valley floor reaches about this far from the middle of the world
+export const R_RING = 1700;        // ...the outer range has climbed to its full height by here
+export const R_EDGE = 2200;        // ...and here the world ends in a sheer wall
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function ridged(x, z, s, scale, oct = 5) {
+  let r = 0, a = 1, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { const v = 1 - Math.abs(noise2(x / scale * f, z / scale * f, s + i * 131) * 2 - 1); r += a * v * v; n += a; a *= 0.5; f *= 2.03; }
+  return r / n;
+}
+// Distance from the middle of the world, warped so the valley isn't a perfect circle.
+export function ringDist(x, z, seed) {
+  const s = seed | 0;
+  return Math.hypot(x + (fbm2(x / 900, z / 900, s + 5, 2) - 0.5) * 900, z + (fbm2(x / 900, z / 900, s + 6, 2) - 0.5) * 900);
+}
 
 // Landscape without the castle plateaus.
 export function rawHeight(x, z, seed) {
-  const s = seed | 0;
-  const cont = fbm2(x / 1100, z / 1100, s + 11, 3);          // lowlands (0) .. highlands (1)
+  const s = seed | 0, d = ringDist(x, z, s);
+  const ring = sm(R_VALLEY, R_RING, d);                       // 0 in the valley .. 1 in the outer range
   const hills = fbm2(x / 230, z / 230, s + 23, 4);
-  // Ridged noise: sharp crests where the noise crosses its middle.
-  let r = 0, a = 1, f = 1, n = 0;
-  for (let i = 0; i < 5; i++) {
-    const v = 1 - Math.abs(noise2(x / 380 * f, z / 380 * f, s + 37 + i * 131) * 2 - 1);
-    r += a * v * v; n += a; a *= 0.5; f *= 2.03;
-  }
-  r /= n;
-  const mtn = sm(0.36, 0.62, cont);                           // where the ranges rise
-  let h = G + 3 + hills * 20 + mtn * Math.pow(r, 1.5) * 165;
-  h -= sm(0.36, 0.18, cont) * 16;                             // the lowest lowlands dip under water: lakes
-  // Rivers: a winding band where a slow noise crosses its middle. They cut gorges through the mountains.
-  const rv = Math.abs(fbm2(x / 760, z / 760, s + 53, 3) - 0.5);
-  const w = 0.016 + 0.008 * (1 - mtn);
-  const carve = 1 - sm(w * 0.35, w * 2.4, rv);
+  const r = ridged(x, z, s + 37, 420);
+  // The valley floor: low rolling hills, with clusters of smaller peaks here and there.
+  const peaks = sm(0.56, 0.74, fbm2(x / 560, z / 560, s + 61, 2)) * (1 - ring);
+  let h = G + 2 + hills * 16 + peaks * Math.pow(ridged(x, z, s + 77, 160, 4), 1.6) * 120;
+  // The outer range: a towering wall of sharp, snowy peaks all the way round.
+  h += ring * (220 + Math.pow(r, 1.25) * 200);
+  // The edge of the world: a sheer wall nobody climbs over.
+  h += sm(R_EDGE - 10, R_EDGE, d) * 60;
+  // Rivers wind across the valley floor (and fade out as the land climbs into the range).
+  const rv = Math.abs(fbm2(x / 700, z / 700, s + 53, 3) - 0.5), w = 0.02;
+  const carve = (1 - sm(w * 0.35, w * 2.4, rv)) * (1 - sm(0.05, 0.3, ring)) * (1 - peaks);
   h += (WATER - 4 - h) * carve;
-  return Math.max(4, Math.min(H - 30, h));
+  // Lakes in the lowest hollows of the valley.
+  h -= sm(0.3, 0.12, fbm2(x / 800, z / 800, s + 11, 3)) * 14 * (1 - ring);
+  return Math.max(4, Math.min(H - 8, h));
 }
 
 // The castle (or spawn courtyard) of a region, with the height of the plateau it stands on, or null.
@@ -39,7 +51,7 @@ export function siteOf(rx, rz, seed) {
   if (sites.has(key)) return sites.get(key);
   const c = regionPlan(rx, rz, seed).main;
   let s = null;
-  if (c && (c.kind === 'castle' || c.kind === 'spawn')) {
+  if (c && (c.kind === 'spawn' || (c.kind === 'castle' && Math.hypot((c.bx0 + c.bx1) / 2, (c.bz0 + c.bz1) / 2) < R_VALLEY - 300))) {
     const cx = (c.bx0 + c.bx1) / 2, cz = (c.bz0 + c.bz1) / 2, qx = (c.bx1 - c.bx0) / 3, qz = (c.bz1 - c.bz0) / 3;
     let sum = 0;
     for (const [u, v] of [[0, 0], [-qx, -qz], [qx, -qz], [-qx, qz], [qx, qz]]) sum += rawHeight(cx + u, cz + v, seed);

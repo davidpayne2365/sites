@@ -97,7 +97,7 @@ class Buf {
 
 // ids/light: arrays with layout x + sx * (z + sz * (y - ay0)); the section occupies local x [bx, bx+32),
 // z [bz, bz+32), world y [y0, y0+32). Output positions are relative to (bx, bz) and world y.
-export function meshSection(ids, light, sx, sz, ay0, ny, bx, bz, y0) {
+export function meshSection(ids, light, sx, sz, ay0, ny, bx, bz, y0, mark = null) {
   const S = 32, layer = sx * sz;
   const solid = new Buf(), trans = new Buf();
   const used = new Set();
@@ -239,6 +239,53 @@ export function meshSection(ids, light, sx, sz, ay0, ny, bx, bz, y0) {
           cs.push(p);
         }
         (T_RENDER[id] === RENDER.trans ? trans : solid).quad(cs, f, id, [l, l, l, l], false);
+      }
+      used.add(id);
+    }
+  }
+  // --- Auto-trim on the player's own blocks (`mark`): a ledge along exposed top edges, a plinth where the
+  // block meets the ground or another material, and posts at outside corners. Middle blocks of a wall get none,
+  // so the trim follows the shape you build. Visual only (no collision). Sizes in 1/16 of a block.
+  if (mark) {
+    const O = 2, T = 3, Q = 3; // ledge overhang, ledge height, corner post overhang
+    const isM = (x, y, z) => { const ly = y - ay0; if (ly < 0 || ly >= ny) return false; const i = x + sx * (z + sz * ly); return mark[i] === 1 && T_SHAPE[ids[i]] === SHAPE.cube && T_OPAQUE[ids[i]] === 1; };
+    const open = (x, y, z) => { const id = at(x, y, z); return id >= 0 && !(id && T_OPAQUE[id]); };
+    const box = (ax, ay, az, bx_, by, bz_, id, l) => {
+      const o = [ax, ay, az], sz3 = [bx_ - ax, by - ay, bz_ - az];
+      for (let f = 0; f < 6; f++) {
+        const F = FACES[f], cs = [];
+        for (let c = 0; c < 4; c++) {
+          const p = [o[0], o[1], o[2]];
+          p[F.a] += F.n[F.a] > 0 ? sz3[F.a] : 0;
+          p[F.u] += F.c[c][0] * sz3[F.u]; p[F.v] += F.c[c][1] * sz3[F.v];
+          cs.push(p);
+        }
+        solid.quad(cs, f, id, [l, l, l, l], false);
+      }
+    };
+    for (let y = y0; y < y0 + S; y++) for (let z = bz; z < bz + S; z++) for (let x = bx; x < bx + S; x++) {
+      if (!isM(x, y, z)) continue;
+      const id = at(x, y, z), X = (x - bx) * 16, Y = y * 16, Z = (z - bz) * 16;
+      const cap = open(x, y + 1, z), plinth = !isM(x, y - 1, z);
+      const eX = open(x + 1, y, z), wX = open(x - 1, y, z), sZ = open(x, y, z + 1), nZ = open(x, y, z - 1);
+      if (!(eX || wX || sZ || nZ)) continue;
+      // Trim takes the light of the open cell it faces, a shade darker (like a moulding in its own shadow).
+      const lit = (dx, dz) => (lightPack(lt(x + dx, y, z + dz)) & ~(3 << 6)) | (2 << 6);
+      const lE = lit(1, 0), lW = lit(-1, 0), lS = lit(0, 1), lN = lit(0, -1);
+      const bands = []; if (cap) bands.push([Y + 16 - T, Y + 16]); if (plinth) bands.push([Y, Y + T]);
+      for (const [ya, yb] of bands) {
+        const z0e = Z - (nZ ? O : 0), z1e = Z + 16 + (sZ ? O : 0); // x-side bands run past the corners; z-side bands stop at them
+        if (eX) box(X + 16, ya, z0e, X + 16 + O, yb, z1e, id, lE);
+        if (wX) box(X - O, ya, z0e, X, yb, z1e, id, lW);
+        if (sZ) box(X, ya, Z + 16, X + 16, yb, Z + 16 + O, id, lS);
+        if (nZ) box(X, ya, Z - O, X + 16, yb, Z, id, lN);
+      }
+      // Corner posts between the bands.
+      const pa = Y + (plinth ? T : 0), pb = Y + 16 - (cap ? T : 0);
+      if (pb > pa) for (const [ex, ez, cx, cz] of [[eX, sZ, 1, 1], [eX, nZ, 1, 0], [wX, sZ, 0, 1], [wX, nZ, 0, 0]]) {
+        if (!ex || !ez) continue;
+        const px = X + cx * 16, pz = Z + cz * 16;
+        box(cx ? px - 2 : px - Q, pa, cz ? pz - 2 : pz - Q, cx ? px + Q : px + 2, pb, cz ? pz + Q : pz + 2, id, cx ? lE : lW);
       }
       used.add(id);
     }

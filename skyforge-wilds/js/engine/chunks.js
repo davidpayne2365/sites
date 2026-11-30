@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { T_OPAQUE, T_EMIT, T_DIM, T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
 import { meshSection } from './mesher.js';
 
-export const C = 32, H = 256, NSEC = H / C;
+export const C = 32, H = 512, NSEC = H / C;
 const ckey = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
 
 export class World {

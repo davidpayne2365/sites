@@ -51,7 +51,7 @@ function regionsFor(x0, z0, x1, z1, reach = 72) {
   return out;
 }
 
-export function generate(x0, z0, sx, sz, seed, edits) {
+export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   const I = init();
   const vol = new Vol(x0, z0, sx, sz);
   // 1. The land: heights (with a 1-block border for slopes), then rock, soil, grass, sand, snow and water.
@@ -63,14 +63,14 @@ export function generate(x0, z0, sx, sz, seed, edits) {
   for (let rz = Math.floor((z0 - 200) / RS); rz <= Math.floor((vol.z1 + 200) / RS); rz++)
     for (let rx = Math.floor((x0 - 200) / RS); rx <= Math.floor((vol.x1 + 200) / RS); rx++) { const s = siteOf(rx, rz, seed); if (s) near.push({ s, rx, rz }); }
   const onSite = (x, z, m) => near.some(({ s }) => x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m);
-  vol.each(x0, z0, vol.x1, vol.z1, (x, z) => {
+  if (!(opts && opts.noLand)) vol.each(x0, z0, vol.x1, vol.z1, (x, z) => {
     const g = hAt(x, z);
     const slope = Math.max(Math.abs(hAt(x + 1, z) - hAt(x - 1, z)), Math.abs(hAt(x, z + 1) - hAt(x, z - 1)));
     const snowLine = SNOW + (fbm2(x / 40, z / 40, seed + 71, 2) - 0.5) * 26;
     const wet = g <= WATER - 1, shore = !wet && g <= WATER + 1;
     let top, sub, depth = 3;
     if (wet) { top = I.bed; sub = I.sand; }
-    else if (g >= snowLine && slope < 6) { top = I.snow; sub = I.rock; depth = 2; }
+    else if (g >= snowLine && (slope < 6 || g > snowLine + 40)) { top = I.snow; sub = I.rock; depth = 2; }
     else if (slope >= 4 || g > snowLine - 12) { top = I.rock; sub = I.rock; }
     else if (shore) { top = I.sand; sub = I.sand; }
     else { top = I.floor; sub = I.dirt; depth = slope < 2 ? 4 : 3; }

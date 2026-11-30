@@ -71,7 +71,7 @@ export function mix(list, seed = 0, scale = 1) {
 }
 
 // World constants.
-export const H = 256;            // world height
+export const H = 512;            // world height
 export const GROUND = 64;        // the y players walk on in the labyrinth (floor block at 63)
 export const CHUNK = 32;         // chunk column size
 

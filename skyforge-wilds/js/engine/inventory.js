@@ -11,7 +11,7 @@ export const BUILDING = false;
 const KEEP = new Set(['Old Letter', 'Torch', 'Zip Anchor', 'Portal Stone', 'Building Blocks'].map(n => BID[n]));
 // How long one torch burns while you hold it (seconds).
 export const TORCH_TIME = 180;
-export const BUILD_MAX = 250; // no building at or above this height: the floating castles must be reached by portal
+export const BUILD_MAX = 500; // no building at or above this height: the floating castles must be reached by portal
 
 // Shop catalogue. Prices are set so the best gear takes many hours of exploring (a big chest is 400-3,600 coins,
 // a floating castle's hoard 8,000-12,000).
