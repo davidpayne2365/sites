@@ -21,7 +21,7 @@ import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUIL
 import { regionPlan, RS } from './gen/maze.js';
 import { GROUND, siteKey } from './gen/util.js';
 import { floatingInfo } from './gen/castle.js';
-import { siteOf } from './gen/terrain.js';
+import { siteOf, spawnPoint } from './gen/terrain.js';
 import { FarLand } from './engine/farland.js';
 import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
 import { Motes } from './engine/motes.js';
@@ -528,7 +528,7 @@ const farLand = new FarLand(scene, FAR_LAYER, farUniforms, CFG.seed);
 // Every castle and floating castle out to the horizon, built for real and shrunk.
 const gates = new Gates(scene, world, CFG.seed, k => sfx(k)); // wrought-iron gates into the clearings
 const farStructs = new FarStructures({ scene, world, textures, materials: lodMats, seed: CFG.seed, layer: FAR_LAYER });
-const LOD_RADIUS = isTouch ? 1600 : 2400;
+const LOD_RADIUS = isTouch ? 2400 : 2800; // (the city must show from the peaks)
 let lodT = 0;
 
 // Edits are saved as "x,y,z,id" entries; the generated world itself never needs saving.
@@ -558,7 +558,8 @@ function loadSaved() {
 // Where you start: in the courtyard, in front of the fountain, looking north up the first path.
 function homeSpot() {
   const c = regionPlan(0, 0, CFG.seed).main;
-  return { pos: new THREE.Vector3((c.bx0 + c.bx1 + 1) / 2, siteOf(0, 0, CFG.seed).h, (c.bz0 + c.bz1 + 1) / 2 + 13), yaw: 0 };
+  const sp = spawnPoint(CFG.seed); // on a summit, looking down at the city
+  return { pos: new THREE.Vector3(sp.x, sp.y, sp.z), yaw: sp.yaw };
 }
 
 

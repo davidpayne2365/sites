@@ -15,7 +15,7 @@ function borderS(rx, rz, k, seed) { return hash(rx, rz, k, seed ^ 0x5a5) % 6 ===
 const SIDE = { W: 0, E: 1, N: 2, S: 3 };
 
 // Fixed regions around spawn: each of the four courtyard exits leads toward a different adventure.
-const FIXED = { '0,0': 'spawn', '0,-1': 'castle', '-1,1': 'castle', '1,1': 'wild', '1,0': 'wild' }; // a castle in sight of spawn
+const FIXED = {}; // (the middle of the world is the city: see city.js) // a castle in sight of spawn
 
 const cache = new Map();
 export function regionPlan(rx, rz, seed) {
@@ -31,7 +31,7 @@ export function regionPlan(rx, rz, seed) {
 function buildPlan(rx, rz, seed) {
   const rng = new RNG(hash(rx, rz, seed, 0x2e610));
   const X0 = rx * RS, Z0 = rz * RS;
-  const type = FIXED[rx + ',' + rz] || rng.weighted([['castle', 42], ['wild', 58]]); // Wilds: castles on the land, or open country
+  const type = FIXED[rx + ',' + rz] || rng.weighted([['castle', 50], ['wild', 50]]); // Wilds: a castle, or a smaller place
   const plan = {
     rx, rz, X0, Z0, seed, type, rng,
     theme: rng.int(0, 1000),
@@ -86,7 +86,12 @@ function buildPlan(rx, rz, seed) {
     main = add(11, 11, 10, 10, 'floating');
   } else if (type === 'skycastle') {
     main = add(rng.int(7, 11), rng.int(7, 11), 14, 14, 'skycastle');
-  } // 'wild': open country, nothing built
+  } else {
+    // 'wild': a smaller place (a watchtower, shrine, ruin, garden...) in open country.
+    const kind = rng.weighted([['watchtower', 16], ['shrine', 12], ['ruin', 12], ['statues', 10], ['fountain', 8], ['well', 6], ['garden', 8], ['gazebo', 8], ['grove', 8]]);
+    const w = { watchtower: 3, well: 2 }[kind] || rng.int(3, 5);
+    main = place(w, w, kind, 60);
+  }
   plan.main = main;
   // The region's underground system lives below its whole footprint; its stairs come up in the main clearing
   // (castles keep their own crypts, so they get no other underground).

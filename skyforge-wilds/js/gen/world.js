@@ -5,6 +5,7 @@ import { regionPlan, isWall, clearingAt, RS, RC, P } from './maze.js';
 import { groundAt, siteOf, trailAt, TRAIL_HALF, WATER, SNOW } from './terrain.js';
 import { B, plantFor, tree, bush, monument, chestId, lampPost, plantIds } from './decor.js';
 import { buildFeature } from './features.js';
+import { buildCity } from './city.js';
 
 const G = GROUND;
 let ids = null;
@@ -70,7 +71,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     const snowLine = SNOW + (fbm2(x / 40, z / 40, seed + 71, 2) - 0.5) * 26;
     const wet = g <= WATER - 1, shore = !wet && g <= WATER + 1;
     let top, sub, depth = 3;
-    const tr = trailAt(x, z, seed), onTrail = tr && tr.d <= TRAIL_HALF + 0.5 && Math.abs(tr.h - g) < 1.5;
+    const tr = trailAt(x, z, seed), onTrail = tr && (tr.half ? tr.d <= tr.half + 0.5 : tr.pave) && Math.abs(tr.h - g) < 1.5;
     if (onTrail) { top = I.path; sub = I.rock; }
     else if (wet) { top = I.bed; sub = I.sand; }
     else if (g >= snowLine && (slope < 6 || g > snowLine + 40)) { top = I.snow; sub = I.rock; depth = 2; }
@@ -82,7 +83,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     vol.set(x, g - 1, z, top);
     if (wet) { vol.fill(x, g, z, x, WATER - 1, z, I.water); return; }
     // 2. Life: forests in patches (pines up high), bushes, grass and flowers on the open slopes.
-    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < TRAIL_HALF + 3)) return;
+    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < tr.half + 3) || x * x + z * z < 255 * 255) return;
     const forest = fbm2(x / 260, z / 260, seed + 91, 3), lush = 0.5 + forest;
     const r = hashf(x, z, seed, 0x7ee);
     const dens = forest > 0.55 ? 0.03 : forest > 0.45 ? 0.008 : 0.0015;
@@ -93,6 +94,8 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     } else if (r < dens + 0.004) bush(vol, x + 0.5, g, z + 0.5, 1.4 + hashf(x, z, seed, 3) * 0.8, forest > 0.5 ? 'Jungle Leaves' : 'Leaves');
     else { const p = plantFor(x, z, seed, lush, false); if (p) vol.set(x, g, z, p); }
   });
+  // The great city in the middle.
+  buildCity(vol, seed);
   // 3. Castles, keeps, palaces, fortresses and tower clusters, each on its own plateau.
   for (const { s, rx, rz } of near) {
     if (!vol.overlaps(s.x0 - 72, s.z0 - 72, s.x1 + 72, s.z1 + 72)) continue;

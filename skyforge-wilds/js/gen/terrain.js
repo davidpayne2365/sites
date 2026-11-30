@@ -10,6 +10,9 @@ export const SNOW = G + 225;       // snow line (with a ragged edge): the outer 
 export const R_VALLEY = 900;       // the valley floor reaches about this far from the middle of the world
 export const R_RING = 1700;        // ...the outer range has climbed to its full height by here
 export const R_EDGE = 2200;        // ...and here the world ends in a sheer wall
+// The city in the middle of the valley: an island plateau in a ring-shaped lake (see city.js).
+export const CITY_H = G + 14, CITY_WALL = 200, CITY_ISLE = 245, CITY_LAKE0 = 252, CITY_LAKE1 = 276, CITY_OUT = 340;
+export const CITY_ROAD_R = 300, CITY_CLEAR = 430;
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function ridged(x, z, s, scale, oct = 5) {
   let r = 0, a = 1, f = 1, n = 0;
@@ -51,7 +54,8 @@ export function siteOf(rx, rz, seed) {
   if (sites.has(key)) return sites.get(key);
   const c = regionPlan(rx, rz, seed).main;
   let s = null;
-  if (c && (c.kind === 'spawn' || (c.kind === 'castle' && Math.hypot((c.bx0 + c.bx1) / 2, (c.bz0 + c.bz1) / 2) < R_VALLEY - 300))) {
+  const dc0 = c ? Math.hypot((c.bx0 + c.bx1) / 2, (c.bz0 + c.bz1) / 2) : 0;
+  if (c && dc0 > CITY_CLEAR && dc0 < R_VALLEY + (c.kind === 'castle' ? 100 : 250)) {
     const cx = (c.bx0 + c.bx1) / 2, cz = (c.bz0 + c.bz1) / 2, qx = (c.bx1 - c.bx0) / 3, qz = (c.bz1 - c.bz0) / 3;
     let sum = 0;
     for (const [u, v] of [[0, 0], [-qx, -qz], [qx, -qz], [-qx, qz], [qx, qz]]) sum += rawHeight(cx + u, cz + v, seed);
@@ -67,6 +71,15 @@ const BLEND = 44; // how far a plateau eases back into the hills around it
 export function groundAt(x, z, seed) {
   let h = rawHeight(x, z, seed);
   // Trails cut into the slope: flat across, easing back into the mountainside at their edges.
+  // The city's island and its lake.
+  const dc = Math.hypot(x, z);
+  if (dc < CITY_OUT) {
+    if (dc <= CITY_ISLE) h = CITY_H;
+    else if (dc < CITY_LAKE0) h = CITY_H + (WATER - 4 - CITY_H) * sm(CITY_ISLE, CITY_LAKE0, dc);
+    else if (dc <= CITY_LAKE1) h = WATER - 4;
+    else h = WATER + 1 + (h - WATER - 1) * sm(CITY_LAKE1, CITY_OUT, dc);
+  }
+  // Roads and trails.
   h = trailGround(x, z, seed, h);
   const rx = Math.floor(x / RS), rz = Math.floor(z / RS);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -170,26 +183,86 @@ export function trailsFor(seed) {
   trailCache.set(seed, out);
   return out;
 }
-// The trail at (x, z): { h: path height, d: distance from its centre line } for the nearest trail, or null.
+// --- Roads: every place (the city's four gates, each castle and smaller place, and the foot of every trail) is
+// joined to the rest by the shortest set of straight roads that links them all. A road follows the lie of the land
+// (smoothed) and is never steeper than ROAD_GRADE: cut into rises, built up over dips.
+const ROAD_HALF = 3.5, ROAD_GRADE = 0.45;
+const roadCache = new Map();
+export function roadsFor(seed) {
+  if (roadCache.has(seed)) return roadCache.get(seed);
+  const nodes = [];
+  for (let k = 0; k < 4; k++) nodes.push({ x: Math.cos(k * Math.PI / 2) * CITY_ROAD_R, z: Math.sin(k * Math.PI / 2) * CITY_ROAD_R, h: CITY_H, gate: true });
+  const R = Math.ceil((R_VALLEY + 300) / RS);
+  for (let rz = -R; rz <= R; rz++) for (let rx = -R; rx <= R; rx++) { const s = siteOf(rx, rz, seed); if (s) nodes.push({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, h: s.h }); }
+  for (const tr of trailsFor(seed)) nodes.push({ x: tr.segs[0].ax, z: tr.segs[0].az, h: tr.T[0] });
+  // Prim's tree, grown from the four gates at once (the city links them).
+  const N = nodes.length, inT = new Uint8Array(N), dist = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), edges = [];
+  const relax = u => { for (let v = 0; v < N; v++) if (!inT[v]) { const d = Math.hypot(nodes[u].x - nodes[v].x, nodes[u].z - nodes[v].z); if (d < dist[v]) { dist[v] = d; par[v] = u; } } };
+  for (let k = 0; k < 4; k++) { inT[k] = 1; }
+  for (let k = 0; k < 4; k++) relax(k);
+  for (let it = 4; it < N; it++) {
+    let v = -1; for (let u = 0; u < N; u++) if (!inT[u] && (v < 0 || dist[u] < dist[v])) v = u;
+    inT[v] = 1; edges.push([par[v], v]); relax(v);
+  }
+  const out = [];
+  for (const [ia, ib] of edges) {
+    const a = nodes[ia], b = nodes[ib], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 2) continue;
+    const n = Math.ceil(L) + 1, raw = new Float32Array(n), T = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / (n - 1); raw[i] = rawHeight(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, seed); }
+    for (let i = 0; i < n; i++) { let sum = 0, c = 0; for (let k = Math.max(0, i - 12); k <= Math.min(n - 1, i + 12); k++) { sum += raw[k]; c++; } T[i] = Math.max(WATER + 1, sum / c); }
+    T[0] = a.h; T[n - 1] = b.h;
+    for (let i = 1; i < n; i++) T[i] = Math.min(T[i - 1] + ROAD_GRADE, Math.max(T[i - 1] - ROAD_GRADE, T[i]));
+    for (let i = n - 2; i >= 0; i--) T[i] = Math.min(T[i + 1] + ROAD_GRADE, Math.max(T[i + 1] - ROAD_GRADE, T[i]));
+    out.push({ segs: [{ ax: a.x, az: a.z, bx: b.x, bz: b.z, L, s0: 0 }], T, n });
+  }
+  roadCache.set(seed, out);
+  return out;
+}
+// Every road and trail segment, bucketed on a 32-block grid so a column only checks the few that pass near it.
+const pathCache = new Map();
+function pathsFor(seed) {
+  if (pathCache.has(seed)) return pathCache.get(seed);
+  const segs = [], tops = trailsFor(seed), buckets = new Map();
+  for (const tr of tops) for (const g of tr.segs) segs.push({ ...g, T: tr.T, n: tr.n, half: HALF });
+  for (const rd of roadsFor(seed)) for (const g of rd.segs) segs.push({ ...g, T: rd.T, n: rd.n, half: ROAD_HALF });
+  for (const g of segs) {
+    const r = g.half + EDGE + 1;
+    for (let bz = Math.floor((Math.min(g.az, g.bz) - r) / 32); bz <= Math.floor((Math.max(g.az, g.bz) + r) / 32); bz++)
+      for (let bx = Math.floor((Math.min(g.ax, g.bx) - r) / 32); bx <= Math.floor((Math.max(g.ax, g.bx) + r) / 32); bx++) {
+        const k = bx + ',' + bz; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(g);
+      }
+  }
+  const P = { tops, buckets };
+  pathCache.set(seed, P);
+  return P;
+}
+// The road or trail at (x, z): { h: its height, d: distance from its centre line, half: its half width }, or null.
 export function trailAt(x, z, seed) {
+  const P = pathsFor(seed);
   let best = null;
-  for (const tr of trailsFor(seed)) {
-    const b = tr.box; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
-    // The summit lookout: a round platform.
+  for (const tr of P.tops) {
     const dt = Math.hypot(x - tr.top[0], z - tr.top[1]);
-    if (dt < tr.topR + 3 && (!best || dt - tr.topR < best.d)) best = { h: tr.ph, d: Math.max(0, dt - tr.topR) }; // the levelled summit
-    for (const g of tr.segs) {
-      const vx = g.bx - g.ax, vz = g.bz - g.az, t = Math.min(1, Math.max(0, ((x - g.ax) * vx + (z - g.az) * vz) / (g.L * g.L)));
-      const d = Math.hypot(x - g.ax - vx * t, z - g.az - vz * t);
-      if (d < HALF + EDGE && (!best || d < best.d)) best = { h: tr.T[Math.min(tr.n - 1, Math.round(g.s0 + t * g.L))], d };
-    }
+    if (dt < tr.topR + 3 && (!best || dt - tr.topR < best.d - best.half)) best = { h: tr.ph, d: Math.max(0, dt - tr.topR), half: 0, pave: dt < 5 }; // the levelled summit (paved only at its lookout)
+  }
+  const list = P.buckets.get(Math.floor(x / 32) + ',' + Math.floor(z / 32));
+  if (list) for (const g of list) {
+    const vx = g.bx - g.ax, vz = g.bz - g.az, t = Math.min(1, Math.max(0, ((x - g.ax) * vx + (z - g.az) * vz) / (g.L * g.L)));
+    const d = Math.hypot(x - g.ax - vx * t, z - g.az - vz * t);
+    if (d < g.half + EDGE && (!best || d - g.half < best.d - best.half)) best = { h: g.T[Math.min(g.n - 1, Math.round(g.s0 + t * g.L))], d, half: g.half };
   }
   return best;
+}
+// Where you start: on the first trail's summit, looking down across the valley at the city.
+export function spawnPoint(seed) {
+  // The peak with the narrowest top, and the edge of its summit nearest the city, so the drop is right in front of you.
+  const tr = trailsFor(seed).reduce((a, b) => (b.topR < a.topR ? b : a)), [tx, tz] = tr.top, L = Math.hypot(tx, tz);
+  const x = tx - tx / L * (tr.topR - 1), z = tz - tz / L * (tr.topR - 1);
+  return { x: Math.floor(x) + 0.5, y: Math.round(tr.ph), z: Math.floor(z) + 0.5, yaw: Math.atan2(x, z) };
 }
 export const TRAIL_HALF = HALF;
 
 // Ground after every trail has cut into it: the lowest of each nearby leg's cut (smooth where legs meet at a bend).
 function trailGround(x, z, seed, h) {
   const tr = trailAt(x, z, seed);
-  return tr ? h + (tr.h - h) * (1 - sm(HALF, HALF + EDGE, tr.d)) : h;
+  return tr ? h + (tr.h - h) * (1 - sm(tr.half || 0.01, (tr.half || 0.01) + EDGE, tr.d)) : h;
 }

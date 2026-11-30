@@ -26,6 +26,11 @@ export class FarStructures {
       const sx = Math.ceil((c.bx1 + m + 1 - x0) / 4) * 4, sz = Math.ceil((c.bz1 + m + 1 - z0) / 4) * 4;
       out.push({ key: `${c.bx0},${c.bz0}`, x0, z0, sx, sz, box: [c.bx0, c.bz0, c.bx1, c.bz1], cx: x0 + sx / 2, cz: z0 + sz / 2, r: Math.hypot(sx, sz) / 2, kind: c.kind });
     }
+    // The great city (see gen/city.js), in tiles so each far copy stays a manageable size.
+    if (rx === 0 && rz === 0) for (let tz = -3; tz < 3; tz++) for (let tx = -3; tx < 3; tx++) {
+      const x0 = tx * 104, z0 = tz * 104;
+      out.push({ key: `city:${tx},${tz}`, x0, z0, sx: 104, sz: 104, box: [x0, z0, x0 + 103, z0 + 103], cx: x0 + 52, cz: z0 + 52, r: 74, kind: 'city' });
+    }
     this.plans.set(key, out);
     if (this.plans.size > 4000) this.plans.clear();
     return out;
@@ -54,7 +59,7 @@ export class FarStructures {
       it.want = covered ? it.k : it.d < near ? 2 : it.d < mid ? 4 : 8;
     }
     // Queue the jobs still needed, nearest first.
-    const need = [...this.items.values()].filter(it => it.want && it.want !== it.k && it.inflight !== it.want).sort((a, b) => a.d - b.d);
+    const need = [...this.items.values()].filter(it => it.want && it.want !== it.k && it.inflight !== it.want).sort((a, b) => (a.kind === 'city' ? -1e5 : a.d) - (b.kind === 'city' ? -1e5 : b.d)); // the city first: it's the landmark
     const busy = [...this.items.values()].filter(it => it.inflight).length;
     this.world.jobs = need.slice(0, Math.max(0, budget - busy)).map(it => {
       const id = ++this.seq; it.inflight = it.want; it.req = id; this.byReq.set(id, it);
