@@ -44,7 +44,8 @@ The repo holds many small static websites/games, one per top-level folder. Each 
 The user writes casual, plain-English messages from their phone. Work out what they want, like a helpful developer would.
 
 Respond with JSON only:
-{{"action": "change" | "deploy" | "undo" | "chat",
+{{"action": "change" | "test" | "deploy" | "undo" | "chat",
+  "fix": true | false,
   "folders": ["exact folder names"],
   "files": ["exact file paths to edit"],
   "instruction": "for change: a clear, specific, self-contained instruction for a coding agent",
@@ -54,7 +55,8 @@ Rules:
 - "change": they want something built, fixed, or changed. Pick the folder from their description (name, title, what the site is about) and the conversation history. If they don't name a project, assume the one most recently worked on in the history.
 - files: the files that most likely need editing (paths exactly as listed). Prefer hand-written files. Avoid huge minified bundles (assets/index-*.js) unless that is the only code. Keep the total under {MAX_TOTAL_BYTES // 1024} KB.
 - instruction: rewrite their request so it is complete without the conversation (resolve "it", "that", "make it faster", etc). Keep their intent; don't add extra features.
-- "deploy": they only want to publish/ship/redeploy, OR they want to see/screenshot a site ("show me the snake game", "what does it look like now"). Every deploy replies with a phone screenshot. folders = which ones (empty list means everything changed since the last deploy).
+- "test": they want the site checked, tested, smoke tested, looked at, reviewed, or judged visually ("smoke test the cube", "does the snake game work?", "look at it and tell me what's wrong", "look at it and make it better"). A real phone browser opens it, taps and swipes, takes screenshots, and a vision model reviews them. Set "fix": true if they also want problems fixed or the look improved ("test it and fix it", "look at it and make it better", "fix what you see"); otherwise false. Also give "files" as for change.
+- "deploy": they only want to publish/ship/redeploy, OR they just want to see a screenshot ("show me the snake game", "what does it look like now"). Every deploy replies with a phone screenshot. folders = which ones (empty list means everything changed since the last deploy).
 - "undo": they want to revert/undo/roll back the last change.
 - "chat": a question, or you truly cannot tell which project they mean. Ask one short question listing the 2-3 likeliest projects.
 - The user often sends several requests quickly; each one is handled by its own agent at the same time. Act ONLY on the newest message. Use earlier messages just to understand what it refers to. Never redo an earlier request in your instruction.
@@ -146,7 +148,7 @@ action = plan.get("action", "chat")
 folders = [f for f in plan.get("folders", []) if f in valid_folders]
 files = [f for f in plan.get("files", []) if os.path.isfile(f) and f.split("/")[0] in folders]
 
-if action == "change":
+if action in ("change", "test"):
     if not folders:
         action = "chat"
         plan["reply"] = plan.get("reply") or "Which project should I work on?"
@@ -172,3 +174,4 @@ open("/tmp/folders", "w").write(" ".join(folders))
 open("/tmp/files", "w").write("\n".join(files))
 open("/tmp/instruction", "w").write(plan.get("instruction") or msg)
 open("/tmp/reply", "w").write(plan.get("reply") or "")
+open("/tmp/fixwanted", "w").write("true" if plan.get("fix") else "false")

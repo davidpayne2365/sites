@@ -21,6 +21,46 @@ changed_folders() { # top-level site folders touched between two commits
   done
 }
 
+# ---------- Phone browser: screenshots + smoke tests (the user loves screenshots) ----------
+site_url() { echo "https://$1.${WORKERS_SUBDOMAIN:-davidpayne2365}.workers.dev"; }
+PW_READY=""
+pw_setup() {
+  [ -n "$PW_READY" ] && return 0
+  { npm install --silent --no-audit --no-fund --prefix /tmp/pw playwright@1 \
+    && /tmp/pw/node_modules/.bin/playwright install --with-deps chromium; } > /tmp/pw.log 2>&1 \
+    || { tail -n 30 /tmp/pw.log >&2; return 1; }
+  PW_READY=1
+}
+upload_png() { # $1 local png, $2 file name -> prints its public URL (stored on the "screenshots" branch)
+  local i
+  gh api "repos/$R/branches/screenshots" >/dev/null 2>&1 || \
+    gh api "repos/$R/git/refs" -f ref=refs/heads/screenshots -f sha="$(git rev-parse HEAD)" >/dev/null 2>&1
+  base64 -w0 "$1" > /tmp/up.b64
+  for i in 1 2 3 4; do  # parallel runs may upload at the same moment; retry on conflict
+    gh api -X PUT "repos/$R/contents/shots/$2" -f message="Screenshot $2" -f branch=screenshots \
+      -F "content=@/tmp/up.b64" --jq .content.download_url 2>/dev/null && return 0
+    sleep $((i * 2))
+  done
+  return 1
+}
+smoke() { # $1 site, $2 look|test -> results in /tmp/smoke-$1
+  pw_setup || return 1
+  rm -rf "/tmp/smoke-$1"
+  NODE_PATH=/tmp/pw/node_modules node .github/scripts/smoke.cjs "$(site_url "$1")/?v=$RUN_ID" "/tmp/smoke-$1" "$2" >&2
+  [ -f "/tmp/smoke-$1/report.json" ]
+}
+shots_md() { # $1 site -> <img> tags for that site's screenshots
+  local f label u
+  jq -r '.shots[] | .file + "\t" + .label' "/tmp/smoke-$1/report.json" | while IFS=$'\t' read -r f label; do
+    u=$(upload_png "$f" "$1-$RUN_ID-$(basename "$f")") && printf '<img src="%s" width="220" alt="%s" title="%s"> ' "$u" "$label" "$label"
+  done
+}
+screenshot() { # $1 site -> picture of the live site, for deploy replies
+  sleep 3  # give Cloudflare a moment to serve the new version
+  smoke "$1" look || { echo "_(couldn't take a screenshot)_"; return 0; }
+  shots_md "$1"
+}
+
 # =====================================================================
 if [ "$MODE" = "work" ]; then
 # =====================================================================
@@ -51,6 +91,27 @@ if [ "$MODE" = "work" ]; then
     done
     return 1
   }
+
+  if [ "$ACTION" = "test" ]; then
+    SITE=${FOLDERS%% *}
+    [ -n "$SITE" ] || finish_fail "Which site should I test?"
+    smoke "$SITE" test || finish_fail "The phone test browser failed to start."
+    python3 .github/scripts/vision.py "/tmp/smoke-$SITE" "$SITE" "$COMMENT_BODY" || true
+    REVIEW=$(cat "/tmp/smoke-$SITE/review.md" 2>/dev/null || echo "(no review)")
+    FIX=$(cat "/tmp/smoke-$SITE/fix.txt" 2>/dev/null || true)
+    IMGS=$(shots_md "$SITE")
+    if [ "$(cat /tmp/fixwanted)" = "true" ] && [ -n "$FIX" ]; then
+      reply "$(printf '🧪 **Phone test of %s**\n\n%s\n\n%s\n\n🛠️ Fixing it now…' "$SITE" "$IMGS" "$REVIEW")"
+      ACTION=change
+      INSTRUCTION="$FIX"
+    else
+      HINT='Say "fix it" and I will fix what I found.'
+      [ -z "$FIX" ] && HINT='Nothing obvious to fix.'
+      reply "$(printf '🧪 **Phone test of %s**\n\n%s\n\n%s\n\n%s\n[Run log](%s)' "$SITE" "$IMGS" "$REVIEW" "$HINT" "$RUN_URL")"
+      echo "deploy=false" >> "$OUT"
+      exit 0
+    fi
+  fi
 
   case "$ACTION" in
     chat)
@@ -167,27 +228,6 @@ if [ ${#SITES[@]} -eq 0 ]; then
 fi
 
 MSG=""; OK=1
-# The user loves screenshots: photograph each live site on a phone-sized screen
-# and put the picture in the reply. Stored on the "screenshots" branch.
-PW_READY=""
-screenshot() { # $1 site, $2 live url -> prints an <img> tag (or nothing if it fails)
-  local site="$1" url="$2" png="/tmp/$1.png" b64="/tmp/$1.b64" path="shots/$1-$RUN_ID.png" img
-  [ -n "$url" ] || return 0
-  if [ -z "$PW_READY" ]; then
-    npx --yes playwright@1 install --with-deps chromium > /tmp/pw.log 2>&1 || { tail -n 30 /tmp/pw.log >&2; echo "_(screenshot tool failed to install)_"; return 0; }
-    PW_READY=1
-  fi
-  sleep 3  # give Cloudflare a moment to serve the new version
-  npx --yes playwright@1 screenshot --browser=chromium --device="iPhone 13" --wait-for-timeout=4000 \
-    "$url/?v=$RUN_ID" "$png" >> /tmp/pw.log 2>&1 || { tail -n 30 /tmp/pw.log >&2; echo "_(couldn't take a screenshot)_"; return 0; }
-  gh api "repos/$R/branches/screenshots" >/dev/null 2>&1 || \
-    gh api "repos/$R/git/refs" -f ref=refs/heads/screenshots -f sha="$(git rev-parse HEAD)" >/dev/null
-  base64 -w0 "$png" > "$b64"
-  img=$(gh api -X PUT "repos/$R/contents/$path" -f message="Screenshot of $site" -f branch=screenshots \
-          -F "content=@$b64" --jq .content.download_url 2>/dev/null) || { echo "_(couldn't upload the screenshot)_"; return 0; }
-  echo "<img src=\"$img\" width=\"300\" alt=\"$site on a phone\">"
-}
-
 for f in "${SITES[@]}"; do
   [ -f "$f/index.html" ] || continue
   ok_one=0
@@ -202,7 +242,7 @@ for f in "${SITES[@]}"; do
   if [ $ok_one = 1 ]; then
     url=$(grep -oE 'https://[A-Za-z0-9._-]+\.workers\.dev' /tmp/wr.log | tail -n1)
     MSG+="🌐 **$f** is live: ${url:-deployed}"$'\n'
-    MSG+="$(screenshot "$f" "$url")"$'\n'
+    MSG+="$(screenshot "$f")"$'\n'
   else
     OK=0
     # Never publish the account ID (the repo and its issues are public)
