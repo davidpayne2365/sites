@@ -8,6 +8,7 @@
 // opened chests are marked with a gold star. One marker of your own: click / tap a spot on the full map (or A at the
 // crosshair with a controller) to place it, again on it to remove it; the compass at the top of the screen points to it.
 import { regionPlan } from '../gen/maze.js';
+import { siteOf } from '../gen/terrain.js';
 import { placeName } from '../gen/util.js';
 import { T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
 import { floatingInfo, castleIdentity, deepIdentity } from '../gen/castle.js';
@@ -134,7 +135,8 @@ export class ExploreMap {
       this.scanned.add(k);
       const plan = regionPlan(rx, rz, this.seed);
       const add = (x, z, icon, label) => { const key = `${Math.round(x)},${Math.round(z)}`; if (!this.marks.has(key)) this.marks.set(key, { k: key, x, z, icon, label, found: false }); };
-      for (const c of plan.clearings) {
+      const site = siteOf(rx, rz, this.seed);
+      for (const c of site ? [site.c] : []) { // only places that are really built
         if (c.kind === 'floating') { const f = floatingInfo(plan); if (f) add(f.cx, f.cz, '☁', `${f.name}`); }
         else if (c.kind === 'castle' || c.kind === 'ruins' || c.kind === 'skycastle') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, c.kind === 'skycastle' ? '☁' : '♜', id.name); }
         else if (/Entrance$/.test(c.kind)) { const t = c.kind.replace('Entrance', ''); add(Math.floor((c.bx0 + c.bx1) / 2), Math.floor((c.bz0 + c.bz1) / 2), t === 'caves' ? '◒' : t === 'tunnels' ? '⛏' : '⚱', `${UNDER[t]} of ${placeName(c.seed)}`); }
