@@ -191,29 +191,77 @@ const roadCache = new Map();
 export function roadsFor(seed) {
   if (roadCache.has(seed)) return roadCache.get(seed);
   const nodes = [];
-  for (let k = 0; k < 4; k++) nodes.push({ x: Math.cos(k * Math.PI / 2) * CITY_ROAD_R, z: Math.sin(k * Math.PI / 2) * CITY_ROAD_R, h: CITY_H, gate: true });
+  for (let k = 0; k < 4; k++) nodes.push({ x: Math.cos(k * Math.PI / 2) * CITY_ROAD_R, z: Math.sin(k * Math.PI / 2) * CITY_ROAD_R, h: CITY_H });
+  // A place's road arrives at its gate: E just outside the gate, F a little way out in front of it.
   const R = Math.ceil((R_VALLEY + 300) / RS);
-  for (let rz = -R; rz <= R; rz++) for (let rx = -R; rx <= R; rx++) { const s = siteOf(rx, rz, seed); if (s) nodes.push({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2, h: s.h }); }
+  for (let rz = -R; rz <= R; rz++) for (let rx = -R; rx <= R; rx++) {
+    const s = siteOf(rx, rz, seed); if (!s) continue;
+    const c = s.c, cx = (c.bx0 + c.bx1 + 1) / 2, cz = (c.bz0 + c.bz1 + 1) / 2;
+    const [nx, nz] = [[-1, 0], [1, 0], [0, -1], [0, 1]][c.gate ?? 3]; // SIDE: W, E, N, S
+    const ex = nx ? (nx < 0 ? c.bx0 - 2 : c.bx1 + 3) : cx, ez = nz ? (nz < 0 ? c.bz0 - 2 : c.bz1 + 3) : cz;
+    nodes.push({ x: ex + nx * 20, z: ez + nz * 20, h: s.h, site: s, ex, ez, nx, nz });
+  }
   for (const tr of trailsFor(seed)) nodes.push({ x: tr.segs[0].ax, z: tr.segs[0].az, h: tr.T[0] });
   // Prim's tree, grown from the four gates at once (the city links them).
   const N = nodes.length, inT = new Uint8Array(N), dist = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), edges = [];
   const relax = u => { for (let v = 0; v < N; v++) if (!inT[v]) { const d = Math.hypot(nodes[u].x - nodes[v].x, nodes[u].z - nodes[v].z); if (d < dist[v]) { dist[v] = d; par[v] = u; } } };
-  for (let k = 0; k < 4; k++) { inT[k] = 1; }
+  for (let k = 0; k < 4; k++) inT[k] = 1;
   for (let k = 0; k < 4; k++) relax(k);
   for (let it = 4; it < N; it++) {
     let v = -1; for (let u = 0; u < N; u++) if (!inT[u] && (v < 0 || dist[u] < dist[v])) v = u;
     inT[v] = 1; edges.push([par[v], v]); relax(v);
   }
+  // Does the straight line a-b cross a place's grounds?
+  const crosses = (a, b, s) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0; t <= L; t += 4) { const x = a[0] + (b[0] - a[0]) * t / L, z = a[1] + (b[1] - a[1]) * t / L; if (x > s.x0 - 3 && x < s.x1 + 3 && z > s.z0 - 3 && z < s.z1 + 3) return true; } return false; };
+  // From a place's gate-front out towards a target: round the corners of its grounds if the way runs across them.
+  const around = (n, target) => {
+    if (!n.site) return [];
+    const s = n.site, m = 14, X0 = s.x0 - m, X1 = s.x1 + m, Z0 = s.z0 - m, Z1 = s.z1 + m;
+    if (!crosses([n.x, n.z], target, s)) return [];
+    const cs = n.nx ? [[n.nx < 0 ? X0 : X1, Z0], [n.nx < 0 ? X0 : X1, Z1]] : [[X0, n.nz < 0 ? Z0 : Z1], [X1, n.nz < 0 ? Z0 : Z1]];
+    const c1 = cs.reduce((a, b) => (Math.hypot(b[0] - target[0], b[1] - target[1]) < Math.hypot(a[0] - target[0], a[1] - target[1]) ? b : a));
+    if (!crosses(c1, target, s)) return [c1];
+    const c2 = n.nx ? [n.nx < 0 ? X1 : X0, c1[1]] : [c1[0], n.nz < 0 ? Z1 : Z0]; // on round to the far corner
+    return [c1, c2];
+  };
   const out = [];
-  for (const [ia, ib] of edges) {
-    const a = nodes[ia], b = nodes[ib], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 2) continue;
-    const n = Math.ceil(L) + 1, raw = new Float32Array(n), T = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const t = i / (n - 1); raw[i] = rawHeight(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, seed); }
+  const road = (pts, ha, hb, flat) => {
+    const segs = []; let len = 0;
+    for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.5) continue; segs.push({ ax, az, bx, bz, L, s0: len }); len += L; }
+    if (!segs.length) return;
+    const n = Math.ceil(len) + 1, raw = new Float32Array(n), T = new Float32Array(n);
+    let si = 0;
+    for (let i = 0; i < n; i++) { while (si < segs.length - 1 && i > segs[si].s0 + segs[si].L) si++; const g = segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L)); raw[i] = flat ? ha : rawHeight(g.ax + (g.bx - g.ax) * t, g.az + (g.bz - g.az) * t, seed); }
     for (let i = 0; i < n; i++) { let sum = 0, c = 0; for (let k = Math.max(0, i - 12); k <= Math.min(n - 1, i + 12); k++) { sum += raw[k]; c++; } T[i] = Math.max(WATER + 1, sum / c); }
-    T[0] = a.h; T[n - 1] = b.h;
+    T[0] = ha; T[n - 1] = hb;
     for (let i = 1; i < n; i++) T[i] = Math.min(T[i - 1] + ROAD_GRADE, Math.max(T[i - 1] - ROAD_GRADE, T[i]));
     for (let i = n - 2; i >= 0; i--) T[i] = Math.min(T[i + 1] + ROAD_GRADE, Math.max(T[i + 1] - ROAD_GRADE, T[i]));
-    out.push({ segs: [{ ax: a.x, az: a.z, bx: b.x, bz: b.z, L, s0: 0 }], T, n });
+    out.push({ segs, T, n });
+  };
+  // The short level approach from each place's gate-front up to its gate.
+  for (const n of nodes) if (n.site) road([[n.x, n.z], [n.ex, n.ez]], n.h, n.h, true);
+  for (const [ia, ib] of edges) {
+    const a = nodes[ia], b = nodes[ib];
+    const ra = around(a, [b.x, b.z]), rb = around(b, [a.x, a.z]);
+    let pts = [[a.x, a.z], ...ra, ...rb.reverse(), [b.x, b.z]];
+    // Any other place in the way: go round it, past the two corners on its nearer side.
+    for (const o of nodes) {
+      if (!o.site || o === a || o === b) continue;
+      const S = o.site, m = 14, out2 = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const P = out2[out2.length - 1], Q = pts[i];
+        if (crosses(P, Q, S)) {
+          const L = Math.hypot(Q[0] - P[0], Q[1] - P[1]), ux = (Q[0] - P[0]) / L, uz = (Q[1] - P[1]) / L;
+          const cs = [[S.x0 - m, S.z0 - m], [S.x1 + m, S.z0 - m], [S.x1 + m, S.z1 + m], [S.x0 - m, S.z1 + m]].map(c => ({ c, d: (c[0] - P[0]) * -uz + (c[1] - P[1]) * ux, t: (c[0] - P[0]) * ux + (c[1] - P[1]) * uz }));
+          const pos = cs.filter(k => k.d > 0), neg = cs.filter(k => k.d <= 0);
+          const side = Math.max(0, ...pos.map(k => k.d)) < Math.max(0, ...neg.map(k => -k.d)) ? pos : neg;
+          for (const k of side.sort((x, y) => x.t - y.t)) out2.push(k.c);
+        }
+        out2.push(Q);
+      }
+      pts = out2;
+    }
+    road(pts, a.h, b.h, false);
   }
   roadCache.set(seed, out);
   return out;
