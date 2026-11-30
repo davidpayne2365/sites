@@ -47,6 +47,10 @@
         let touchStartX = 0;
         let touchStartY = 0;
         let rotatingWholeCube = false;
+        let lastTouchX = 0;
+        let lastTouchY = 0;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
         
         // Colors for the cube faces
         const colors = {
@@ -76,10 +80,11 @@
             // Create cube
             createCube();
             
-            // Position the cube initially so we can see multiple faces
-            // This will help users identify and select faces more easily
-            pivot.rotation.x = Math.PI / 6;  // Rotate down slightly
-            pivot.rotation.y = Math.PI / 4;  // Rotate to the right slightly
+            // Position the cube initially so we can see multiple faces.
+            // Use a quaternion so it composes cleanly with view rotation.
+            const qInit = new THREE.Quaternion().setFromEuler(
+                new THREE.Euler(Math.PI / 6, Math.PI / 4, 0, 'XYZ'));
+            pivot.quaternion.copy(qInit);
             
             // Add event listeners
             window.addEventListener('resize', onWindowResize, false);
@@ -131,6 +136,11 @@
                             currentPosition: [x, y, z],
                             faceColors: []
                         };
+                        // Remember the home grid coordinate so we can always
+                        // rebuild the cubie's orientation from scratch.
+                        cubelet.userData.home = [x, y, z];
+                        // Move history used to rebuild orientation exactly.
+                        cubelet.userData.moves = [];
                         
                         // Color this cubelet's faces based on its grid position.
                         // Local face order for BoxGeometry: +x, -x, +y, -y, +z, -z
@@ -182,8 +192,8 @@
         function onMouseDown(event) {
             event.preventDefault();
             
-            // No whole cube rotation at all
-            rotatingWholeCube = false;
+            lastMouseX = event.clientX;
+            lastMouseY = event.clientY;
             
             mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
             mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
@@ -191,11 +201,17 @@
             checkIntersection();
             
             if (selectedFace) {
+                // Dragging on a sticker turns that layer.
                 isDragging = true;
+                rotatingWholeCube = false;
                 startPoint.copy(currentPoint);
                 document.body.style.cursor = 'grabbing';
+            } else {
+                // Dragging on empty space rotates the whole cube (the view).
+                isDragging = true;
+                rotatingWholeCube = true;
+                document.body.style.cursor = 'grabbing';
             }
-            // No else case - we don't want to rotate the whole cube
         }
         
         // Mouse move handler
@@ -205,7 +221,14 @@
             mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
             mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
             
-            if (isDragging && selectedFace) {
+            if (isDragging && rotatingWholeCube) {
+                // Rotate the whole cube (view) without touching cubie state.
+                const dx = event.clientX - lastMouseX;
+                const dy = event.clientY - lastMouseY;
+                lastMouseX = event.clientX;
+                lastMouseY = event.clientY;
+                rotateWholeCube(dx, dy);
+            } else if (isDragging && selectedFace) {
                 checkIntersection();
                 handleDrag();
             }
@@ -223,18 +246,37 @@
             document.body.style.cursor = 'auto';
         }
         
+        // Rotate the whole cube (the view) around the pivot. This only changes
+        // the pivot's orientation; cubie grid data is untouched, so the cube
+        // can never break apart from view rotation.
+        function rotateWholeCube(dx, dy) {
+            if (!pivot) return;
+            const speed = 0.01;
+            // Rotate around the world Y axis for horizontal drag, and around
+            // the camera's right axis for vertical drag.
+            const qY = new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(0, 1, 0), dx * speed);
+            pivot.quaternion.premultiply(qY);
+            
+            const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+            const qX = new THREE.Quaternion().setFromAxisAngle(right, dy * speed);
+            pivot.quaternion.premultiply(qX);
+            
+            pivot.quaternion.normalize();
+        }
+        
         // Touch start handler
         function onTouchStart(event) {
             event.preventDefault();
             
-            // Disable whole cube rotation completely
-            rotatingWholeCube = false;
-            
             if (event.touches.length === 1) {
-                // Single finger touch for face rotation only
+                // Single finger: turn a layer if on a sticker, otherwise
+                // rotate the whole cube (view).
                 const touch = event.touches[0];
                 touchStartX = touch.clientX;
                 touchStartY = touch.clientY;
+                lastTouchX = touch.clientX;
+                lastTouchY = touch.clientY;
                 
                 mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
                 mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
@@ -243,15 +285,17 @@
                 
                 if (selectedFace) {
                     isDragging = true;
+                    rotatingWholeCube = false;
                     startPoint.copy(currentPoint);
+                } else {
+                    isDragging = true;
+                    rotatingWholeCube = true;
                 }
-                // No else case - we only want to rotate layers, not the whole cube
             } else if (event.touches.length === 2) {
-                // Two finger touch - we'll just use this for more precise face rotation
+                // Two finger touch - use midpoint for more precise face rotation
                 const touch1 = event.touches[0];
                 const touch2 = event.touches[1];
                 
-                // Use midpoint between touches
                 const midX = (touch1.clientX + touch2.clientX) / 2;
                 const midY = (touch1.clientY + touch2.clientY) / 2;
                 
@@ -262,6 +306,7 @@
                 
                 if (selectedFace) {
                     isDragging = true;
+                    rotatingWholeCube = false;
                     startPoint.copy(currentPoint);
                 }
             }
@@ -274,8 +319,13 @@
             if (event.touches.length === 1) {
                 const touch = event.touches[0];
                 
-                if (isDragging && selectedFace) {
-                    // Only rotate a face, never the whole cube
+                if (isDragging && rotatingWholeCube) {
+                    const dx = touch.clientX - lastTouchX;
+                    const dy = touch.clientY - lastTouchY;
+                    lastTouchX = touch.clientX;
+                    lastTouchY = touch.clientY;
+                    rotateWholeCube(dx, dy);
+                } else if (isDragging && selectedFace) {
                     mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
                     mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
                     
@@ -283,12 +333,10 @@
                     handleDrag();
                 }
             } else if (event.touches.length === 2) {
-                // Only proceed if we have a selected face
                 if (isDragging && selectedFace) {
                     const touch1 = event.touches[0];
                     const touch2 = event.touches[1];
                     
-                    // Use midpoint between touches
                     const midX = (touch1.clientX + touch2.clientX) / 2;
                     const midY = (touch1.clientY + touch2.clientY) / 2;
                     
@@ -313,12 +361,13 @@
                 selectedFace = null;
                 rotatingWholeCube = false;
             } else if (event.touches.length === 1) {
-                // If we go from 2 fingers to 1, we need to reset touch position
+                // If we go from 2 fingers to 1, reset touch position
                 const touch = event.touches[0];
                 touchStartX = touch.clientX;
                 touchStartY = touch.clientY;
+                lastTouchX = touch.clientX;
+                lastTouchY = touch.clientY;
                 
-                // Check if we're now touching a face
                 mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
                 mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
                 
@@ -329,6 +378,7 @@
                     startPoint.copy(currentPoint);
                     rotatingWholeCube = false;
                 } else {
+                    isDragging = true;
                     rotatingWholeCube = true;
                 }
             }
@@ -343,10 +393,8 @@
             if (intersects.length > 0) {
                 const intersect = intersects[0];
                 
-                // Get the face index
-                const faceIndex = intersect.faceIndex;
-                // Integer division to get the face (0-5)
-                const face = Math.floor(faceIndex / 2);
+                // BoxGeometry has 2 triangles per face, in order +x,-x,+y,-y,+z,-z.
+                const face = Math.floor(intersect.faceIndex / 2);
                 
                 currentPoint = intersect.point.clone();
                 
@@ -386,14 +434,14 @@
             const inv = new THREE.Matrix4().copy(cube.matrixWorld).invert();
             localNormal.transformDirection(inv);
             
-            // Determine which axis is most aligned with the local normal
+            // Snap to the dominant axis so tiny float errors don't flip axes.
             const absX = Math.abs(localNormal.x);
             const absY = Math.abs(localNormal.y);
             const absZ = Math.abs(localNormal.z);
             
-            if (absX > absY && absX > absZ) {
+            if (absX >= absY && absX >= absZ) {
                 rotationAxis = 'x';
-            } else if (absY > absX && absY > absZ) {
+            } else if (absY >= absX && absY >= absZ) {
                 rotationAxis = 'y';
             } else {
                 rotationAxis = 'z';
@@ -425,12 +473,15 @@
             if (rotationAmount > rotationThreshold) {
                 // Determine rotation direction based on movement
                 const direction = determineRotationDirection(movement);
-                
+            
                 // Animate the rotation
                 animateRotation(layerCubelets, rotationAxis, direction);
-                
+            
                 // Reset starting point to prevent multiple rotations from a single gesture
                 startPoint.copy(currentPoint);
+                // Re-select the face under the cursor so the next drag works.
+                selectedFace = null;
+                checkIntersection();
             }
         }
         
@@ -446,6 +497,8 @@
             const normal = selectedFace.localNormal || selectedFace.normal;
             let direction = 1;
             
+            // The cross product of the drag direction with the face normal
+            // gives the rotation sense around the chosen axis.
             switch (rotationAxis) {
                 case 'x':
                     direction = (localMove.y * normal.z - localMove.z * normal.y) > 0 ? 1 : -1;
@@ -461,47 +514,68 @@
             return direction;
         }
         
+        // Rotate an integer grid coordinate by 90 degrees about an axis.
+        // The sign conventions here MUST match the quaternion applied to the
+        // cubies below, otherwise positions and orientations drift apart.
+        function rotateGridCoord(coord, axis, direction) {
+            const [x, y, z] = coord;
+            if (axis === 'x') {
+                // +90 about x: (y, z) -> (-z, y)
+                return direction > 0 ? [x, -z, y] : [x, z, -y];
+            } else if (axis === 'y') {
+                // +90 about y: (x, z) -> (z, -x)
+                return direction > 0 ? [z, y, -x] : [-z, y, x];
+            } else {
+                // +90 about z: (x, y) -> (-y, x)
+                return direction > 0 ? [-y, x, z] : [y, -x, z];
+            }
+        }
+        
+        // Rebuild a cubie's position and orientation purely from its grid
+        // coordinate. This is the single source of truth, so the cube can
+        // never accumulate drift, gaps, or overlaps.
+        function syncCubelet(cubelet) {
+            const [x, y, z] = cubelet.userData.currentPosition;
+            const half = Math.floor(cubeSize / 2);
+            cubelet.position.set(
+                (x - half) * spacing,
+                (y - half) * spacing,
+                (z - half) * spacing
+            );
+            
+            // Orientation: start from identity, then apply the rotations that
+            // map the home grid coordinate to the current one. We derive the
+            // orientation by composing the same 90-degree rotations used on
+            // the grid, so stickers always stay on the correct face.
+            const home = cubelet.userData.home;
+            const q = new THREE.Quaternion();
+            const axisVecs = {
+                x: new THREE.Vector3(1, 0, 0),
+                y: new THREE.Vector3(0, 1, 0),
+                z: new THREE.Vector3(0, 0, 1)
+            };
+            // Replay the recorded move history for this cubie.
+            for (const move of cubelet.userData.moves) {
+                const qm = new THREE.Quaternion().setFromAxisAngle(
+                    axisVecs[move.axis], Math.PI / 2 * move.direction);
+                q.premultiply(qm);
+            }
+            q.normalize();
+            cubelet.quaternion.copy(q);
+        }
+        
         // Animate the rotation of a layer (all math in the cube's local space)
         function animateRotation(cubeletsToRotate, axis, direction) {
             if (animating) return;
             animating = true;
             
-            const angle = Math.PI / 2 * direction;
-            const axisVec = axis === 'x' ? new THREE.Vector3(1, 0, 0)
-                          : axis === 'y' ? new THREE.Vector3(0, 1, 0)
-                          : new THREE.Vector3(0, 0, 1);
-            const rotationQuaternion = new THREE.Quaternion().setFromAxisAngle(axisVec, angle);
-            
-            // Update grid coordinates and snap positions/rotations exactly.
+            // Update grid coordinates and record the move on each cubie so its
+            // orientation can be rebuilt exactly.
             cubeletsToRotate.forEach(cubelet => {
-                const [x, y, z] = cubelet.userData.currentPosition;
-                let nx = x, ny = y, nz = z;
-                // Rotate the integer grid coordinate by 90 degrees about the axis.
-                if (axis === 'x') {
-                    // (y, z) -> (-z, y) for +90 about x
-                    ny = direction > 0 ? -z : z;
-                    nz = direction > 0 ? y : -y;
-                } else if (axis === 'y') {
-                    // (x, z) -> (z, -x) for +90 about y
-                    nx = direction > 0 ? z : -z;
-                    nz = direction > 0 ? -x : x;
-                } else {
-                    // (x, y) -> (-y, x) for +90 about z
-                    nx = direction > 0 ? -y : y;
-                    ny = direction > 0 ? x : -x;
-                }
-                cubelet.userData.currentPosition = [nx, ny, nz];
-                
-                // Snap position to the exact grid slot.
-                cubelet.position.set(
-                    (nx - Math.floor(cubeSize / 2)) * spacing,
-                    (ny - Math.floor(cubeSize / 2)) * spacing,
-                    (nz - Math.floor(cubeSize / 2)) * spacing
-                );
-                
-                // Apply the rotation to the cubelet's orientation.
-                cubelet.quaternion.premultiply(rotationQuaternion);
-                cubelet.quaternion.normalize();
+                cubelet.userData.currentPosition =
+                    rotateGridCoord(cubelet.userData.currentPosition, axis, direction);
+                cubelet.userData.moves.push({ axis, direction });
+                syncCubelet(cubelet);
             });
             
             // Clear the cached local normal so the next selection recomputes it.
