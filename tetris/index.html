@@ -132,13 +132,23 @@
                             faceColors: []
                         };
                         
+                        // Color this cubelet's faces based on its grid position.
+                        // Local face order for BoxGeometry: +x, -x, +y, -y, +z, -z
+                        const half = Math.floor(cubeSize / 2);
+                        const mats = cubelet.material;
+                        if (x === cubeSize - 1) mats[0].color.setHex(colors.right);
+                        if (x === 0)            mats[1].color.setHex(colors.left);
+                        if (y === cubeSize - 1) mats[2].color.setHex(colors.up);
+                        if (y === 0)            mats[3].color.setHex(colors.down);
+                        if (z === cubeSize - 1) mats[4].color.setHex(colors.front);
+                        if (z === 0)            mats[5].color.setHex(colors.back);
+                        
                         cubelets.push(cubelet);
                         cube.add(cubelet);
                     }
                 }
             }
             
-            colorCube();
         }
         
         // Create a single cubelet
@@ -153,46 +163,6 @@
             
             const cubelet = new THREE.Mesh(geometry, materials);
             return cubelet;
-        }
-        
-        // Color the cube faces
-        function colorCube() {
-            const halfSize = Math.floor(cubeSize / 2);
-            
-            cubelets.forEach(cubelet => {
-                const pos = cubelet.position;
-                const materials = cubelet.material;
-                
-                // Up face (White)
-                if (Math.round(pos.y) === halfSize) {
-                    materials[2].color.setHex(colors.up);
-                }
-                
-                // Down face (Yellow)
-                if (Math.round(pos.y) === -halfSize) {
-                    materials[3].color.setHex(colors.down);
-                }
-                
-                // Right face (Red)
-                if (Math.round(pos.x) === halfSize) {
-                    materials[0].color.setHex(colors.right);
-                }
-                
-                // Left face (Orange)
-                if (Math.round(pos.x) === -halfSize) {
-                    materials[1].color.setHex(colors.left);
-                }
-                
-                // Front face (Green)
-                if (Math.round(pos.z) === halfSize) {
-                    materials[4].color.setHex(colors.front);
-                }
-                
-                // Back face (Blue)
-                if (Math.round(pos.z) === -halfSize) {
-                    materials[5].color.setHex(colors.back);
-                }
-            });
         }
         
         // Animate the scene
@@ -409,24 +379,28 @@
         function determineRotationAxis() {
             if (!selectedFace) return;
             
-            // Get the normal in world space
-            const normal = selectedFace.normal;
+            // Transform the world-space normal into the cube's local space so the
+            // chosen axis matches the cubelet grid axes (the pivot is rotated).
+            const localNormal = selectedFace.normal.clone();
+            cube.updateMatrixWorld();
+            const inv = new THREE.Matrix4().copy(cube.matrixWorld).invert();
+            localNormal.transformDirection(inv);
             
-            // Determine which axis is most aligned with the normal
-            const absX = Math.abs(normal.x);
-            const absY = Math.abs(normal.y);
-            const absZ = Math.abs(normal.z);
+            // Determine which axis is most aligned with the local normal
+            const absX = Math.abs(localNormal.x);
+            const absY = Math.abs(localNormal.y);
+            const absZ = Math.abs(localNormal.z);
             
             if (absX > absY && absX > absZ) {
-                // X is dominant
                 rotationAxis = 'x';
             } else if (absY > absX && absY > absZ) {
-                // Y is dominant
                 rotationAxis = 'y';
             } else {
-                // Z is dominant
                 rotationAxis = 'z';
             }
+            
+            // Store the local normal for direction computation
+            selectedFace.localNormal = localNormal;
         }
         
         // Handle drag to determine rotation
@@ -464,18 +438,23 @@
         function determineRotationDirection(movement) {
             if (!selectedFace || !rotationAxis) return 1;
             
-            const normal = selectedFace.normal;
+            // Work in the cube's local space so the sign is consistent regardless
+            // of how the pivot is currently oriented.
+            cube.updateMatrixWorld();
+            const inv = new THREE.Matrix4().copy(cube.matrixWorld).invert();
+            const localMove = movement.clone().transformDirection(inv);
+            const normal = selectedFace.localNormal || selectedFace.normal;
             let direction = 1;
             
             switch (rotationAxis) {
                 case 'x':
-                    direction = (movement.y * normal.z - movement.z * normal.y) > 0 ? 1 : -1;
+                    direction = (localMove.y * normal.z - localMove.z * normal.y) > 0 ? 1 : -1;
                     break;
                 case 'y':
-                    direction = (movement.z * normal.x - movement.x * normal.z) > 0 ? 1 : -1;
+                    direction = (localMove.z * normal.x - localMove.x * normal.z) > 0 ? 1 : -1;
                     break;
                 case 'z':
-                    direction = (movement.x * normal.y - movement.y * normal.x) > 0 ? 1 : -1;
+                    direction = (localMove.x * normal.y - localMove.y * normal.x) > 0 ? 1 : -1;
                     break;
             }
             
@@ -524,6 +503,9 @@
                 cubelet.quaternion.premultiply(rotationQuaternion);
                 cubelet.quaternion.normalize();
             });
+            
+            // Clear the cached local normal so the next selection recomputes it.
+            if (selectedFace) selectedFace.localNormal = null;
             
             animating = false;
         }
