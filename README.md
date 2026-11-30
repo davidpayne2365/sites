@@ -47,9 +47,9 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 
 `faxapp` stays its own repo because it is a Next.js app with a backend.
 
-## Not live yet
+## Previews
 
-- `skyforge-wilds`: Skyforge Labyrinth turned into open country (mountains, rivers, forests, castles on plateaus). Work in progress on branch `ccr-a53dba3d-41k0h8`.
+- `skyforge-wilds`: Skyforge Labyrinth turned into a ringed valley (towering mountains, rivers, forests, castles on plateaus, auto-trim building). Preview: https://skyforge-wilds.davidpayne2365.workers.dev, uploaded by hand from branch `ccr-a53dba3d-41k0h8` (not on `main` yet).
 
 ## How they deploy
 
