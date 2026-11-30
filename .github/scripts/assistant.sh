@@ -30,15 +30,18 @@ echo "action=$ACTION folders=${FOLDERS[*]:-}"
 DEPLOY_MSG=""
 DEPLOY_OK=1
 cf_diagnose() {
-  local v a
-  v=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-        https://api.cloudflare.com/client/v4/user/tokens/verify | jq -r '.success')
-  a=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-        "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID" | jq -r '.success')
+  local v a w CF=https://api.cloudflare.com/client/v4 H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+  v=$(curl -s -H "$H" "$CF/user/tokens/verify" | jq -r '.success')
+  a=$(curl -s -H "$H" "$CF/accounts/$CLOUDFLARE_ACCOUNT_ID" | jq -r '.success')
+  w=$(curl -s -H "$H" "$CF/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" | jq -r '.success')
   if [ "$v" != "true" ]; then
     echo "The **Cloudflare API token** isn't valid (wrong value, expired, or deleted). Make a new one with the *Edit Cloudflare Workers* template and save it as the CLOUDFLARE_API_TOKEN secret."
   elif [ "$a" != "true" ]; then
     echo "The token works, but it **can't access the account ID** you saved. Either the CLOUDFLARE_ACCOUNT_ID secret is wrong (copy the 32-character ID from your dashboard URL), or the token was limited to a different account. Make a new token with *Account Resources: All accounts*."
+  elif [ "$w" != "true" ]; then
+    echo "The token can see your account but **isn't allowed to deploy Workers**. Make a new token using the *Edit Cloudflare Workers* template (it includes *Workers Scripts: Edit*), with *Account Resources: All accounts*, and save it as the CLOUDFLARE_API_TOKEN secret."
+  elif grep -q 'No access\|Authentication error\|10000' /tmp/wr.log; then
+    echo "The token can list Workers but was refused when uploading. Recreate it with the *Edit Cloudflare Workers* template, *Account Resources: All accounts* and *Zone Resources: All zones*, and save it as the CLOUDFLARE_API_TOKEN secret."
   else
     echo "The token and account ID look fine, so this may be a temporary Cloudflare problem. Say \"deploy\" to try again."
   fi
@@ -62,7 +65,8 @@ deploy() {
       DEPLOY_MSG+="🌐 **$f** is live: ${url:-deployed}"$'\n'
     else
       DEPLOY_OK=0
-      err=$(sed 's/\x1b\[[0-9;]*m//g' /tmp/wr.log | grep -A2 'ERROR' | head -4)
+      # Never publish the account ID (the repo and its issues are public)
+      err=$(sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{32}/***/g' /tmp/wr.log | grep -A2 'ERROR' | head -4)
       DEPLOY_MSG+="❌ **$f** didn't deploy."$'\n```\n'"$err"$'\n```\n'"$(cf_diagnose)"$'\n'
     fi
   done
