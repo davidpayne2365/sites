@@ -43,6 +43,7 @@
         let cubeSize = 3;
         let cubelets = [];
         let animating = false;
+        let spacing = 1.05; // cubelet size + gap, set in createCube
         let touchStartX = 0;
         let touchStartY = 0;
         let rotatingWholeCube = false;
@@ -104,6 +105,7 @@
             // Size of each cubelet
             const size = 1;
             const gap = 0.05;
+            spacing = size + gap;
             
             // Create cubelets
             for (let x = 0; x < cubeSize; x++) {
@@ -123,7 +125,7 @@
                             (z - Math.floor(cubeSize/2)) * (size + gap)
                         );
                         
-                        // Store position data
+                        // Store position data (grid coords are the source of truth)
                         cubelet.userData = {
                             originalPosition: cubelet.position.clone(),
                             currentPosition: [x, y, z],
@@ -429,41 +431,18 @@
         
         // Handle drag to determine rotation
         function handleDrag() {
-            if (!selectedFace || !rotationAxis) return;
+            if (!selectedFace || !rotationAxis || animating) return;
             
             const movement = new THREE.Vector3().subVectors(currentPoint, startPoint);
             
-            // Create a temporary group for rotation
-            const rotationGroup = new THREE.Group();
-            scene.add(rotationGroup);
+            // Determine which cubelets to rotate based on the grid position
+            const gridPos = selectedFace.cubelet.userData.currentPosition;
+            const axisIndex = rotationAxis === 'x' ? 0 : rotationAxis === 'y' ? 1 : 2;
+            const layerValue = gridPos[axisIndex];
             
-            // Determine which cubelets to rotate based on the position
-            const selectedPosition = selectedFace.cubelet.position.clone();
-            const threshold = 0.5;  // Threshold for determining which layer to rotate
-            
-            let layerCubelets = [];
-            
-            // Select cubelets based on position and rotation axis
-            switch (rotationAxis) {
-                case 'x':
-                    // Find cubelets in the same X layer
-                    layerCubelets = cubelets.filter(cubelet => 
-                        Math.abs(cubelet.position.x - selectedPosition.x) < threshold
-                    );
-                    break;
-                case 'y':
-                    // Find cubelets in the same Y layer
-                    layerCubelets = cubelets.filter(cubelet => 
-                        Math.abs(cubelet.position.y - selectedPosition.y) < threshold
-                    );
-                    break;
-                case 'z':
-                    // Find cubelets in the same Z layer
-                    layerCubelets = cubelets.filter(cubelet => 
-                        Math.abs(cubelet.position.z - selectedPosition.z) < threshold
-                    );
-                    break;
-            }
+            const layerCubelets = cubelets.filter(cubelet =>
+                cubelet.userData.currentPosition[axisIndex] === layerValue
+            );
             
             // For touch, use a smaller threshold to make rotations easier
             const rotationThreshold = 0.05;
@@ -479,8 +458,6 @@
                 // Reset starting point to prevent multiple rotations from a single gesture
                 startPoint.copy(currentPoint);
             }
-            
-            scene.remove(rotationGroup);
         }
         
         // Determine rotation direction based on movement
@@ -505,85 +482,49 @@
             return direction;
         }
         
-        // Animate the rotation of a layer
+        // Animate the rotation of a layer (all math in the cube's local space)
         function animateRotation(cubeletsToRotate, axis, direction) {
             if (animating) return;
             animating = true;
             
-            // Create rotation group
-            const rotationGroup = new THREE.Group();
-            scene.add(rotationGroup);
-            
-            // Add cubelets to rotation group
-            cubeletsToRotate.forEach(cubelet => {
-                cube.remove(cubelet);
-                rotationGroup.add(cubelet);
-                
-                // Store original world position and quaternion
-                cubelet.userData.worldPosition = cubelet.getWorldPosition(new THREE.Vector3());
-                cubelet.userData.worldQuaternion = cubelet.getWorldQuaternion(new THREE.Quaternion());
-            });
-            
-            // Set up rotation
             const angle = Math.PI / 2 * direction;
-            const rotationMatrix = new THREE.Matrix4();
+            const axisVec = axis === 'x' ? new THREE.Vector3(1, 0, 0)
+                          : axis === 'y' ? new THREE.Vector3(0, 1, 0)
+                          : new THREE.Vector3(0, 0, 1);
+            const rotationQuaternion = new THREE.Quaternion().setFromAxisAngle(axisVec, angle);
             
-            switch (axis) {
-                case 'x':
-                    rotationMatrix.makeRotationX(angle);
-                    break;
-                case 'y':
-                    rotationMatrix.makeRotationY(angle);
-                    break;
-                case 'z':
-                    rotationMatrix.makeRotationZ(angle);
-                    break;
-            }
-            
-            // Apply rotation
-            rotationGroup.updateMatrixWorld();
-            
-            // Return cubelets to main cube group with new orientation
+            // Update grid coordinates and snap positions/rotations exactly.
             cubeletsToRotate.forEach(cubelet => {
-                rotationGroup.remove(cubelet);
-                
-                // Apply rotation to position and quaternion
-                const worldPosition = cubelet.userData.worldPosition.clone();
-                worldPosition.applyMatrix4(rotationMatrix);
-                
-                const worldQuaternion = cubelet.userData.worldQuaternion.clone();
-                const rotationQuaternion = new THREE.Quaternion();
-                
-                switch (axis) {
-                    case 'x':
-                        rotationQuaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle);
-                        break;
-                    case 'y':
-                        rotationQuaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-                        break;
-                    case 'z':
-                        rotationQuaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
-                        break;
+                const [x, y, z] = cubelet.userData.currentPosition;
+                let nx = x, ny = y, nz = z;
+                // Rotate the integer grid coordinate by 90 degrees about the axis.
+                if (axis === 'x') {
+                    // (y, z) -> (-z, y) for +90 about x
+                    ny = direction > 0 ? -z : z;
+                    nz = direction > 0 ? y : -y;
+                } else if (axis === 'y') {
+                    // (x, z) -> (z, -x) for +90 about y
+                    nx = direction > 0 ? z : -z;
+                    nz = direction > 0 ? -x : x;
+                } else {
+                    // (x, y) -> (-y, x) for +90 about z
+                    nx = direction > 0 ? -y : y;
+                    ny = direction > 0 ? x : -x;
                 }
+                cubelet.userData.currentPosition = [nx, ny, nz];
                 
-                worldQuaternion.multiply(rotationQuaternion);
+                // Snap position to the exact grid slot.
+                cubelet.position.set(
+                    (nx - Math.floor(cubeSize / 2)) * spacing,
+                    (ny - Math.floor(cubeSize / 2)) * spacing,
+                    (nz - Math.floor(cubeSize / 2)) * spacing
+                );
                 
-                // Convert to local space
-                cube.updateMatrixWorld();
-                const invMatrix = new THREE.Matrix4().copy(cube.matrixWorld).invert();
-                
-                const localPosition = worldPosition.clone().applyMatrix4(invMatrix);
-                cubelet.position.copy(localPosition);
-                
-                // Update rotation
-                const invQuaternion = new THREE.Quaternion().copy(cube.quaternion).invert();
-                const localQuaternion = worldQuaternion.clone().multiply(invQuaternion);
-                cubelet.quaternion.copy(localQuaternion);
-                
-                cube.add(cubelet);
+                // Apply the rotation to the cubelet's orientation.
+                cubelet.quaternion.premultiply(rotationQuaternion);
+                cubelet.quaternion.normalize();
             });
             
-            scene.remove(rotationGroup);
             animating = false;
         }
         
