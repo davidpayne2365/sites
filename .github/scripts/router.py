@@ -57,6 +57,7 @@ Rules:
 - "deploy": they only want to publish/ship/redeploy. folders = which ones (empty list means everything changed since the last deploy).
 - "undo": they want to revert/undo/roll back the last change.
 - "chat": a question, or you truly cannot tell which project they mean. Ask one short question listing the 2-3 likeliest projects.
+- The user often sends several requests quickly; each one is handled by its own agent at the same time. Act ONLY on the newest message. Use earlier messages just to understand what it refers to. Never redo an earlier request in your instruction.
 
 README:
 {readme}
@@ -72,14 +73,33 @@ for h in history[-14:]:
 messages.append({"role": "user", "content": msg})
 
 
-def ask():
+def parse_json(text):
+    """Accept the JSON even if it's wrapped in code fences or has stray text/trailing commas."""
+    text = (text or "").strip()
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+    m = re.search(r"\{.*\}", text, re.S)
+    if m:
+        blob = re.sub(r",\s*([}\]])", r"\1", m.group(0))
+        return json.loads(blob)
+    raise ValueError("no JSON object in reply: " + text[:300])
+
+
+def ask(attempt, last_bad):
+    msgs = list(messages)
+    if last_bad:
+        msgs.append({"role": "assistant", "content": last_bad[:2000]})
+        msgs.append({"role": "user", "content": "That was not valid JSON. Reply again with ONLY the JSON object, nothing else."})
     req = urllib.request.Request(
         "https://api.deepseek.com/chat/completions",
         data=json.dumps({
             "model": os.environ.get("ROUTER_MODEL", "deepseek-chat"),
-            "messages": messages,
+            "messages": msgs,
             "response_format": {"type": "json_object"},
-            "temperature": 0,
+            "temperature": [0, 0.3, 0.6, 0.9, 0.5][attempt],  # vary retries so they don't repeat the same mistake
+            "max_tokens": 2000,
         }).encode(),
         headers={
             "Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"],
@@ -87,17 +107,23 @@ def ask():
         },
     )
     with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(json.load(r)["choices"][0]["message"]["content"])
-
-
-plan = None
-for attempt in range(4):
+        content = json.load(r)["choices"][0]["message"]["content"]
     try:
-        plan = ask()
-        break
-    except Exception as e:  # network hiccup, rate limit, bad JSON: retry
+        return parse_json(content), None
+    except Exception as e:
+        print("bad JSON from router:", e)
+        return None, content
+
+
+plan, last_bad = None, None
+for attempt in range(5):
+    try:
+        plan, last_bad = ask(attempt, last_bad)
+        if plan is not None:
+            break
+    except Exception as e:  # network hiccup or rate limit
         print("router attempt failed:", e)
-        time.sleep(5 * (attempt + 1))
+    time.sleep(3 * (attempt + 1))
 if plan is None:
     raise SystemExit("DeepSeek could not be reached")
 
