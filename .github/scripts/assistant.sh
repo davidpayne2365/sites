@@ -178,7 +178,7 @@ screenshot() { # $1 site, $2 live url -> prints an <img> tag (or nothing if it f
     PW_READY=1
   fi
   sleep 3  # give Cloudflare a moment to serve the new version
-  npx --yes playwright@1 screenshot --device="iPhone 13" --wait-for-timeout=4000 \
+  npx --yes playwright@1 screenshot --browser=chromium --device="iPhone 13" --wait-for-timeout=4000 \
     "$url/?v=$RUN_ID" "$png" >> /tmp/pw.log 2>&1 || { tail -n 30 /tmp/pw.log >&2; echo "_(couldn't take a screenshot)_"; return 0; }
   gh api "repos/$R/branches/screenshots" >/dev/null 2>&1 || \
     gh api "repos/$R/git/refs" -f ref=refs/heads/screenshots -f sha="$(git rev-parse HEAD)" >/dev/null
