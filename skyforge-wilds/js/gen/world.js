@@ -2,7 +2,7 @@
 // castles, gardens and underground systems. Pure function of (seed, box): any worker gets identical results.
 import { Vol, GROUND, H, hash, hashf, fbm2, mix, RNG } from './util.js';
 import { regionPlan, isWall, clearingAt, RS, RC, P } from './maze.js';
-import { groundAt, siteOf, WATER, SNOW } from './terrain.js';
+import { groundAt, siteOf, trailAt, TRAIL_HALF, WATER, SNOW } from './terrain.js';
 import { B, plantFor, tree, bush, monument, chestId, lampPost, plantIds } from './decor.js';
 import { buildFeature } from './features.js';
 
@@ -16,6 +16,7 @@ function init() {
     rock: mix([[B('rock_face_03'), 6], [B('rocky_terrain_02'), 3], [B('rock_boulder_dry'), 2]], 0xf200, 5),
     snow: mix([[B('snow_02'), 8], [B('snow_01'), 2]], 0xf300, 6), sand: B('Sand'),
     bed: mix([[B('Gravel'), 5], [B('Sand'), 3], [B('gravel_stones'), 2]], 0xf400, 3), water: B('Water Source'),
+    path: mix([[B('cobblestone_floor_08'), 6], [B('grassy_cobblestone'), 2], [B('Gravel'), 2]], 0xf500, 3),
   };
   // Labyrinth wall themes: stone with moss, mixed per block, mossier toward the ground.
   const T = (base, moss, top) => ({ base: mix(base, 11, 5), moss: mix(moss, 12, 4), top: Array.isArray(top) ? mix(top, 13, 3) : null });
@@ -69,7 +70,9 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     const snowLine = SNOW + (fbm2(x / 40, z / 40, seed + 71, 2) - 0.5) * 26;
     const wet = g <= WATER - 1, shore = !wet && g <= WATER + 1;
     let top, sub, depth = 3;
-    if (wet) { top = I.bed; sub = I.sand; }
+    const tr = trailAt(x, z, seed), onTrail = tr && tr.d <= TRAIL_HALF + 0.5 && Math.abs(tr.h - g) < 1.5;
+    if (onTrail) { top = I.path; sub = I.rock; }
+    else if (wet) { top = I.bed; sub = I.sand; }
     else if (g >= snowLine && (slope < 6 || g > snowLine + 40)) { top = I.snow; sub = I.rock; depth = 2; }
     else if (slope >= 4 || g > snowLine - 12) { top = I.rock; sub = I.rock; }
     else if (shore) { top = I.sand; sub = I.sand; }
@@ -79,7 +82,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     vol.set(x, g - 1, z, top);
     if (wet) { vol.fill(x, g, z, x, WATER - 1, z, I.water); return; }
     // 2. Life: forests in patches (pines up high), bushes, grass and flowers on the open slopes.
-    if (top !== I.floor || onSite(x, z, 10)) return;
+    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < TRAIL_HALF + 3)) return;
     const forest = fbm2(x / 260, z / 260, seed + 91, 3), lush = 0.5 + forest;
     const r = hashf(x, z, seed, 0x7ee);
     const dens = forest > 0.55 ? 0.03 : forest > 0.45 ? 0.008 : 0.0015;
