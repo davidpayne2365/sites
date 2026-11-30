@@ -1150,6 +1150,13 @@ function savedSpot() {
 }
 function savePos() { const p = locals[0]; if (p && !p.vehicle && p.ready) try { localStorage.setItem('skyforge.wilds.pos.v1', JSON.stringify({ seed: CFG.seed, x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw })); } catch (e) { /* ignore */ } }
 setInterval(savePos, 3000);
+// Double-tap jump: fly fast (no mount needed); double-tap again to stop flying and fall. Counted as the key,
+// button or touch goes down (not per frame), so it works even when the frame rate is low.
+function jumpTap(p, t = performance.now()) { // t: when the press happened (an event's own timestamp when there is one)
+  if (!p || p.vehicle) return;
+  if (t - (p.jumpTap || 0) < 400) { p.freeFly = !p.freeFly; p.jumpTap = 0; toast(p.freeFly ? 'Flying: hold jump to rise, C / B to sink, double-tap jump to drop' : 'Falling'); }
+  else p.jumpTap = t;
+}
 function goHome(p) {
   if (!p || p.vehicle) return;
   const h = homeSpot();
@@ -1668,7 +1675,8 @@ if (story.fresh) {
   for (const id of Object.keys(BOUGHT)) if (inv.has(id) && !story.queue.includes(id)) story.queue.push(id);
   delete story.fresh; saveStory();
 }
-if (!inv.count(LETTER)) { inv.blocks.set(LETTER, 1); inv.save(); }
+// The letter sits on the hotbar only while there's one you haven't read; reading it removes it.
+if (story.got.length > (story.read || 0)) { if (!inv.count(LETTER)) { inv.blocks.set(LETTER, 1); inv.save(); } } else if (inv.count(LETTER)) { inv.blocks.delete(LETTER); inv.save(); }
 function storyBought(id) { if (BOUGHT[id] && !story.answered.includes(id) && !story.queue.includes(id)) { story.queue.push(id); saveStory(); } }
 const letterText = k => (k === 'opening' ? OPENING.text : k.startsWith('b:') ? BOUGHT[k.slice(2)] : k.startsWith('s:') ? STORY[+k.slice(2)] : ENDLESS[+k.slice(2)]);
 function deliverLetter() {
@@ -1683,6 +1691,7 @@ function deliverLetter() {
     story.endless.push(i); k = 'e:' + i;
   }
   story.got.push(k); saveStory();
+  if (!inv.count(LETTER)) { inv.blocks.set(LETTER, 1); inv.save(); refreshHotbars(); }
   toast('There was a letter in the chest');
   openReader(story.got.length - 1);
 }
@@ -1703,6 +1712,9 @@ function openReader(i) {
 }
 function closeReader() {
   reader.open = false; reader.el.hidden = true; document.body.classList.remove('readeropen');
+  // Read: the letter leaves the hotbar (a new one comes with the next letter you find).
+  story.read = story.got.length; saveStory();
+  if (inv.count(LETTER)) { inv.blocks.delete(LETTER); inv.save(); for (const q of locals) q.favs = q.favs.map(id => (id === LETTER ? 0 : id)); refreshHotbars(); }
   if (reader.unlock) { reader.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
   if (homeOffer) setTimeout(offerHome, 250); // the castle's final chest: now offer the way home
 }
@@ -2261,6 +2273,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (!running || !locals[0]) return;
   const p0 = locals[0];
+  if (e.code === 'Space' && !e.repeat) jumpTap(p0, e.timeStamp);
   if (shop.open) { shopKey(e); return; }
   if (confirmUI.open && confirmUI.p === locals[0]) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') closeConfirm(true); else if (['Escape', 'KeyQ', 'Backspace', 'Tab'].includes(e.code)) closeConfirm(false); return; }
   if (reader.open) { if (['Escape', 'KeyE', 'Enter', 'Tab'].includes(e.code)) closeReader(); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') readerStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') readerStep(1); return; }
@@ -2376,7 +2389,7 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
-bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
+bindBtn('bJump', () => { touchJump = true; jumpTap(locals[0]); }, () => { touchJump = false; });
 bindBtn('bPlace', () => placeBlock(locals[0]));
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
@@ -2521,8 +2534,9 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.Y) && p.slot === 0) { openShop(); return; }
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
+    if (pressed(PAD.A)) jumpTap(p);
     // B: the full map, zoomed in on you (on the magic carpet or swimming, hold B to go down instead).
-    if (p.flying || p.swimming) down = down || now[PAD.B];
+    if (p.flying || p.freeFly || p.swimming) down = down || now[PAD.B];
     else if (pressed(PAD.B) && p.slot === 0) { openFullMap(p); return; }
     if (pressed(PAD.LB)) cycleBlock(p, -1);
     if (pressed(PAD.RB)) cycleBlock(p, 1);
@@ -2570,22 +2584,22 @@ function updatePlayer(p, dt) {
     if (z.t >= 1) { p.pos.copy(z.b); p.pos.y -= 0.2; p.zip = null; }
   } else {
     p.ready = true;
-    const fly = p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount);
+    const fly = p.freeFly || (p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount));
     const horse = p.mount === 'horse' && inv.has('horse');
     p.gliding = !fly && !swim && inv.has('glider') && jump && !p.onGround && v.y < -1;
     if (p.gliding) { wish.copy(fwd).multiplyScalar(9).addScaledVector(right, mx * 4); }
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : fly ? 6 : p.gliding ? 1.5 : 5));
-    const sp = swim ? (horse ? 1 : 0.65) : fly ? (p.mount === 'cloud' ? 1.7 : 2.4) : horse ? 2.3 : 1;
+    const sp = swim && !p.freeFly ? (horse ? 1 : 0.65) : fly ? (p.freeFly ? 5 : p.mount === 'cloud' ? 1.7 : 2.4) : horse ? 2.3 : 1;
     v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k;
     if (fly) {
       let up = (jump ? 1 : 0) - (down ? 1 : 0);
-      if (p.mount === 'cloud') {
+      if (p.mount === 'cloud' && !p.freeFly) {
         // The cloud stays low: at most 12 blocks over the ground below it.
         let gy = Math.floor(p.pos.y); for (let k = 0; k < 48 && gy > 0 && !world.isSolid(Math.floor(p.pos.x), gy - 1, Math.floor(p.pos.z)); k++) gy--;
         if (p.pos.y > gy + 12 && up > 0) up = 0;
         if (p.pos.y > gy + 12.5) up = -0.6;
       }
-      v.y += (up * 9 - v.y) * (1 - Math.exp(-dt * 6));
+      v.y += (up * (p.freeFly ? 16 : 9) - v.y) * (1 - Math.exp(-dt * 6));
     } else if (swim) {
       // Water: sink slowly, hold jump to swim up; at the edge, jump climbs out.
       v.y = Math.max(-3, v.y - CFG.gravity * 0.22 * dt);
