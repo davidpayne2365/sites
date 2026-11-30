@@ -50,7 +50,7 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 ## How they deploy
 
 - Live host: Cloudflare Workers (account `davidpayne2365`). Each folder is uploaded as its own Worker named after the folder.
-- `main` holds the source of truth. Pushing does **not** deploy. Deploys happen from the phone: comment on an issue with `/ai <change>` (DeepSeek edits and pushes), `/deploy` (ships folders changed since the last deploy, or `/deploy <folder>`), or `/undo`. See `.github/workflows/`.
+- `main` holds the source of truth. Changes come from the phone: comment in plain English on the pinned "AI control" issue (e.g. "make the snake game faster", "undo that", "deploy the tetris one"). DeepSeek picks the site, edits it, and deploys it to Cloudflare straight away. See `.github/workflows/assistant.yml` and `.github/scripts/`.
 - The old Netlify copies still run until you decide to remove them.
 
 ## Not in this repo
