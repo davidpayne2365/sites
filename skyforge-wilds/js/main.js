@@ -70,6 +70,20 @@ const viewStep = () => VIEW_STEPS.reduce((best, v, i) => (Math.abs(v - CFG.viewB
 const viewAuto = { on: !params.get('view'), ctl: null };
 viewAuto.ctl = makeAutoView(VIEW_STEPS, VIEW_STEPS.indexOf(32), VIEW_STEPS.indexOf((matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 256 : 384));
 
+// Graphics presets: Auto (the view distance adapts to hold 60 fps), or fixed Low / Medium / High. Low is for keeping a
+// weak PC cool and quiet: a short view (the far landscape fills in the rest), lower resolution, 30 fps, 2 workers.
+const GFX = {
+  low: { name: 'Low', view: 64, pr: 0.75, lod: 1800, fps: 30, workers: 2 },
+  medium: { name: 'Medium', view: 128, pr: 1, lod: 2400, fps: 60, workers: 3 },
+  high: { name: 'High', view: 256, pr: 2, lod: 2800, fps: 60, workers: 4 },
+};
+let gfx = 'auto'; try { gfx = localStorage.getItem('skyforge.wilds.gfx') || 'auto'; } catch (e) { /* ignore */ }
+if (!GFX[gfx]) gfx = 'auto';
+globalThis.SKYFORGE_WORKERS = GFX[gfx] ? GFX[gfx].workers : 0; // (read when the world starts its workers)
+let frameMs = 1000 / (GFX[gfx] ? GFX[gfx].fps : 60);
+if (GFX[gfx] && !params.get('view')) { viewAuto.on = false; CFG.viewBlocks = GFX[gfx].view; }
+let showFps = false; try { showFps = localStorage.getItem('skyforge.wilds.fps') === '1'; } catch (e) { /* ignore */ }
+
 // HD sky sources (all CORS-enabled). Tried in order; the last resort is a drawn gradient.
 // Poly Haven "Kloofendal 48d Partly Cloudy (Pure Sky)" — CC0 — https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
 const SKY_CUBE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/textures/cube/skyboxsun25deg/';
@@ -528,7 +542,7 @@ const farLand = new FarLand(scene, FAR_LAYER, farUniforms, CFG.seed);
 // Every castle and floating castle out to the horizon, built for real and shrunk.
 const gates = new Gates(scene, world, CFG.seed, k => sfx(k)); // wrought-iron gates into the clearings
 const farStructs = new FarStructures({ scene, world, textures, materials: lodMats, seed: CFG.seed, layer: FAR_LAYER });
-const LOD_RADIUS = isTouch ? 2400 : 2800; // (the city must show from the peaks)
+let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : isTouch ? 2400 : 2800; // (the city must show from the peaks)
 let lodT = 0;
 
 // Edits are saved as "x,y,z,id" entries; the generated world itself never needs saving.
@@ -1125,7 +1139,7 @@ function toggleSplit() {
 // Resolution: always full (up to 4K width); the view distance is what adapts to keep the frame rate up.
 let maxPR = 1, pr = 1;
 function resetResolution() {
-  maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, 2, CFG.maxRenderWidth / innerWidth));
+  maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, GFX[gfx] ? GFX[gfx].pr : 2, CFG.maxRenderWidth / innerWidth));
   pr = maxPR;
   renderer.setPixelRatio(pr);
   renderer.setSize(innerWidth, innerHeight, false);
@@ -1187,6 +1201,25 @@ const standalone = navigator.standalone || matchMedia('(display-mode: fullscreen
 if (isIPhone && !standalone) document.querySelector('.card .iosfs').hidden = false;
 document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement && running && !isTouch && !document.pointerLockElement) requestLock(); });
 // Set by the automatic view distance only; remembered so the next visit starts where this one settled.
+// The graphics setting (pause screen) and the in-game frame-rate counter.
+const hudFps = document.createElement('div');
+hudFps.style.cssText = 'position:fixed;left:12px;top:52px;z-index:20;padding:2px 8px;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font:600 12px system-ui;pointer-events:none';
+hudFps.hidden = !showFps; document.body.appendChild(hudFps);
+function setGfx(v) {
+  gfx = GFX[v] ? v : 'auto';
+  try { localStorage.setItem('skyforge.wilds.gfx', gfx); } catch (e) { /* ignore */ }
+  const g = GFX[gfx];
+  if (g) { viewAuto.on = false; setView(g.view); LOD_RADIUS = g.lod; frameMs = 1000 / g.fps; }
+  else { viewAuto.on = !params.get('view'); LOD_RADIUS = isTouch ? 2400 : 2800; frameMs = 1000 / 60; }
+  resetResolution();
+  toast(`Graphics: ${g ? g.name : 'Auto'} (background workers change next time you start)`);
+}
+{
+  const sel = document.getElementById('gfxSel'), chk = document.getElementById('fpsChk'), row = sel && sel.closest('.setting');
+  if (row) for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) row.addEventListener(ev, e => e.stopPropagation());
+  if (sel) { sel.value = gfx; sel.addEventListener('change', () => setGfx(sel.value)); }
+  if (chk) { chk.checked = showFps; chk.addEventListener('change', () => { showFps = chk.checked; hudFps.hidden = !showFps; try { localStorage.setItem('skyforge.wilds.fps', showFps ? '1' : '0'); } catch (e) { /* ignore */ } }); }
+}
 function setView(blocks) {
   CFG.viewBlocks = Math.max(10, Math.min(1024, blocks));
   try { localStorage.setItem('skyforge.view4', String(CFG.viewBlocks)); } catch (e) { /* ignore */ }
@@ -2811,7 +2844,7 @@ function updateDeep(p, dt) {
 let nextFrame = 0;
 function frame(now) {
   if (now < nextFrame - 2) { requestAnimationFrame(frame); return; }
-  nextFrame = Math.max(nextFrame + 1000 / 60, now - 1000 / 60);
+  nextFrame = Math.max(nextFrame + frameMs, now - frameMs);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   syncPads();
 
@@ -2959,6 +2992,7 @@ function frame(now) {
     // High quality graphics too much for this device? Off again after a few slow seconds of play.
     // Pause screen: a live frame rate, and whether everything in view has finished loading, so view settings can
     // be tried out and judged.
+    if (showFps) hudFps.textContent = `${fps} fps`;
     if (!running) {
       perfFps.textContent = `${fps} fps`;
       perfFps.className = fps >= 50 ? 'good' : fps >= 30 ? 'ok' : 'bad';

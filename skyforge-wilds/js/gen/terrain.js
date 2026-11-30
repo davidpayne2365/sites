@@ -3,6 +3,19 @@
 // Heights are the y you stand on (the top solid block is at height - 1), like GROUND in the old flat world.
 import { GROUND, H, fbm2, noise2 } from './util.js';
 import { regionPlan, RS } from './maze.js';
+import { PRE } from './paths_pre.js';
+
+// Trails, roads and the starting spot are worked out ahead of time (tools/build-paths.mjs). They're used only if a
+// spot-check of the terrain and the places still matches; otherwise everything is worked out live, as before.
+let preState = null, preFresh = false;
+export function freshPaths() { preFresh = true; }
+export { siteBase };
+function pre(seed) {
+  if (preFresh || !PRE || PRE.seed !== seed) return null;
+  if (preState === null) preState = PRE.check.every(([x, z, h]) => Math.abs(rawHeight(x, z, seed) - h) < 0.02)
+    && PRE.sites.every(([rx, rz, h]) => { const s = siteBase(rx, rz, seed); return (s ? s.h : null) === h; });
+  return preState ? PRE : null;
+}
 
 const G = GROUND;
 export const WATER = G;            // water fills every column whose ground is below this, up to y = WATER - 1
@@ -49,7 +62,7 @@ export function rawHeight(x, z, seed) {
 
 // The castle (or spawn courtyard) of a region, with the height of the plateau it stands on, or null.
 const sites = new Map();
-export function siteOf(rx, rz, seed) {
+function siteBase(rx, rz, seed) {
   const key = rx + ',' + rz + ',' + seed;
   if (sites.has(key)) return sites.get(key);
   const c = regionPlan(rx, rz, seed).main;
@@ -65,6 +78,24 @@ export function siteOf(rx, rz, seed) {
   sites.set(key, s);
   if (sites.size > 2000) sites.delete(sites.keys().next().value);
   return s;
+}
+// A place, unless a mountain trail runs through its grounds (then it isn't built: the trail stays walkable).
+const siteClear = new Map();
+export function siteOf(rx, rz, seed) {
+  const s = siteBase(rx, rz, seed);
+  if (!s) return null;
+  const key = rx + ',' + rz + ',' + seed;
+  if (!siteClear.has(key)) {
+    const m = HALF + EDGE + 14;
+    let hit = false;
+    for (const tr of trailsFor(seed)) for (const g of tr.segs) {
+      if (hit) break;
+      const cx = Math.max(s.x0 - m, Math.min(s.x1 + m, (g.ax + g.bx) / 2)); void cx;
+      const L = g.L; for (let t = 0; t <= L && !hit; t += 3) { const x = g.ax + (g.bx - g.ax) * t / L, z = g.az + (g.bz - g.az) * t / L; if (x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m) hit = true; }
+    }
+    siteClear.set(key, !hit);
+  }
+  return siteClear.get(key) ? s : null;
 }
 
 const BLEND = 44; // how far a plateau eases back into the hills around it
@@ -100,6 +131,8 @@ const TRAILS = 4, GRADE = 0.4, LEG_W = 42, LEG_D = 46, HALF = 2.5, EDGE = 6;
 const trailCache = new Map();
 export function trailsFor(seed) {
   if (trailCache.has(seed)) return trailCache.get(seed);
+  const P = pre(seed);
+  if (P) { const out = P.trails.map(t => ({ ...t, T: Float32Array.from(t.T) })); trailCache.set(seed, out); return out; }
   const out = [];
   for (let k = 0; k < TRAILS; k++) {
     const th = k * Math.PI * 2 / TRAILS + 0.4; let ux = Math.cos(th), uz = Math.sin(th);
@@ -190,6 +223,8 @@ const ROAD_HALF = 3.5, ROAD_GRADE = 0.45;
 const roadCache = new Map();
 export function roadsFor(seed) {
   if (roadCache.has(seed)) return roadCache.get(seed);
+  const P = pre(seed);
+  if (P) { const out = P.roads.map(r => ({ ...r, T: Float32Array.from(r.T) })); roadCache.set(seed, out); return out; }
   const nodes = [];
   for (let k = 0; k < 4; k++) nodes.push({ x: Math.cos(k * Math.PI / 2) * CITY_ROAD_R, z: Math.sin(k * Math.PI / 2) * CITY_ROAD_R, h: CITY_H });
   // A place's road arrives at its gate: E just outside the gate, F a little way out in front of it.
@@ -201,7 +236,9 @@ export function roadsFor(seed) {
     const ex = nx ? (nx < 0 ? c.bx0 - 2 : c.bx1 + 3) : cx, ez = nz ? (nz < 0 ? c.bz0 - 2 : c.bz1 + 3) : cz;
     nodes.push({ x: ex + nx * 20, z: ez + nz * 20, h: s.h, site: s, ex, ez, nx, nz });
   }
-  for (const tr of trailsFor(seed)) nodes.push({ x: tr.segs[0].ax, z: tr.segs[0].az, h: tr.T[0] });
+  // A trail's foot is joined from the valley side: roads meet 30 blocks out, then a short approach leads to the trail
+  // (so no road has to cross the trail's bends on its way in).
+  for (const tr of trailsFor(seed)) { const g = tr.segs[0], ux = (g.ax - g.bx) / g.L, uz = (g.az - g.bz) / g.L; nodes.push({ x: g.ax + ux * 30, z: g.az + uz * 30, h: tr.T[0], foot: [g.ax, g.az] }); }
   // Prim's tree, grown from the four gates at once (the city links them).
   const N = nodes.length, inT = new Uint8Array(N), dist = new Float64Array(N).fill(Infinity), par = new Int32Array(N).fill(-1), edges = [];
   const relax = u => { for (let v = 0; v < N; v++) if (!inT[v]) { const d = Math.hypot(nodes[u].x - nodes[v].x, nodes[u].z - nodes[v].z); if (d < dist[v]) { dist[v] = d; par[v] = u; } } };
@@ -224,7 +261,7 @@ export function roadsFor(seed) {
     const c2 = n.nx ? [n.nx < 0 ? X1 : X0, c1[1]] : [c1[0], n.nz < 0 ? Z1 : Z0]; // on round to the far corner
     return [c1, c2];
   };
-  const out = [];
+  const out = [], trails = trailsFor(seed);
   const road = (pts, ha, hb, flat) => {
     const segs = []; let len = 0;
     for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.5) continue; segs.push({ ax, az, bx, bz, L, s0: len }); len += L; }
@@ -234,12 +271,26 @@ export function roadsFor(seed) {
     for (let i = 0; i < n; i++) { while (si < segs.length - 1 && i > segs[si].s0 + segs[si].L) si++; const g = segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L)); raw[i] = flat ? ha : rawHeight(g.ax + (g.bx - g.ax) * t, g.az + (g.bz - g.az) * t, seed); }
     for (let i = 0; i < n; i++) { let sum = 0, c = 0; for (let k = Math.max(0, i - 12); k <= Math.min(n - 1, i + 12); k++) { sum += raw[k]; c++; } T[i] = Math.max(WATER + 1, sum / c); }
     T[0] = ha; T[n - 1] = hb;
+    // Where the road crosses a mountain trail, it meets it level with the trail.
+    if (!flat) { si = 0; for (let i = 0; i < n; i++) {
+      while (si < segs.length - 1 && i > segs[si].s0 + segs[si].L) si++; const g = segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L));
+      const x = g.ax + (g.bx - g.ax) * t, z = g.az + (g.bz - g.az) * t;
+      let bd = HALF + ROAD_HALF + 2, bh = null; // (the nearest piece of trail, not just any bend passing close by)
+      for (const tr of trails) for (const q of tr.segs) {
+        const vx = q.bx - q.ax, vz = q.bz - q.az, u = Math.min(1, Math.max(0, ((x - q.ax) * vx + (z - q.az) * vz) / (q.L * q.L)));
+        const d = Math.hypot(x - q.ax - vx * u, z - q.az - vz * u);
+        if (d < bd) { bd = d; bh = tr.T[Math.min(tr.n - 1, Math.round(q.s0 + u * q.L))]; }
+      }
+      if (bh !== null) T[i] = bh;
+    }
+    T[0] = ha; T[n - 1] = hb; } // (the ends always meet their places exactly)
     for (let i = 1; i < n; i++) T[i] = Math.min(T[i - 1] + ROAD_GRADE, Math.max(T[i - 1] - ROAD_GRADE, T[i]));
     for (let i = n - 2; i >= 0; i--) T[i] = Math.min(T[i + 1] + ROAD_GRADE, Math.max(T[i + 1] - ROAD_GRADE, T[i]));
     out.push({ segs, T, n });
   };
   // The short level approach from each place's gate-front up to its gate.
   for (const n of nodes) if (n.site) road([[n.x, n.z], [n.ex, n.ez]], n.h, n.h, true);
+  for (const n of nodes) if (n.foot) road([[n.x, n.z], n.foot], n.h, n.h, true);
   for (const [ia, ib] of edges) {
     const a = nodes[ia], b = nodes[ib];
     const ra = around(a, [b.x, b.z]), rb = around(b, [a.x, a.z]);
@@ -306,6 +357,8 @@ export function spawnPoint(seed) {
   // Of spots around the rim of every trail's summit, the one with the clearest view down to the city: the line
   // from your eyes to the city's streets passes highest above the ground in between.
   if (spawnCache.has(seed)) return spawnCache.get(seed);
+  const P = pre(seed);
+  if (P) { spawnCache.set(seed, P.spawn); return P.spawn; }
   let best = null;
   for (const tr of trailsFor(seed)) {
     const [tx, tz] = tr.top, a0 = Math.atan2(-tz, -tx), r = Math.max(2, tr.topR - 1), eye = tr.ph + 1.6;

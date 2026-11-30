@@ -17,7 +17,7 @@ export class World {
     this.colEdits = new Map(); // column key -> Map("x,y,z" -> id)
     this.dirty = new Set(); // "cx,cz,sy" sections to remesh
     this.stats = { gen: 0, light: 0, mesh: 0, n: 0 };
-    const n = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)); // (at most 4: enough to stream, without spinning up the fans)
+    const n = globalThis.SKYFORGE_WORKERS || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)); // (at most 4: enough to stream, without spinning up the fans)
     this.workers = [];
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
