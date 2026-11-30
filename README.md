@@ -22,8 +22,6 @@ Small static sites and games, one folder per site. Each folder is exactly what w
 | `pocket-picnic-game` | https://pocket-picnic-game.davidpayne2365.workers.dev | https://pocket-picnic-game.netlify.app |
 | `randomsnakegame` | https://randomsnakegame.davidpayne2365.workers.dev | https://randomsnakegame.netlify.app |
 | `skyforge-labyrinth` | https://skyforge-labyrinth.davidpayne2365.workers.dev | https://skyforge-labyrinth.netlify.app |
-| `skyforge-valley` | https://skyforge-valley.davidpayne2365.workers.dev | https://skyforge-valley.netlify.app |
-| `skyforge-world` | https://skyforge-world.davidpayne2365.workers.dev | https://skyforge-world.netlify.app |
 | `skylight-galleria` | https://skylight-galleria.davidpayne2365.workers.dev | https://skylight-galleria.netlify.app |
 | `spectacular-rolypoly-ec92ae` | https://spectacular-rolypoly-ec92ae.davidpayne2365.workers.dev | https://spectacular-rolypoly-ec92ae.netlify.app |
 | `strategy-arena-dp` | https://strategy-arena-dp.davidpayne2365.workers.dev | https://strategy-arena-dp.netlify.app |
@@ -61,3 +59,4 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 - Serverless function source code (`pocket-picnic-game`, `berry-bunny-game`, `ai-day-trader` had functions).
 - Sites that contain API keys live in the private repo `sites-private`.
 - `skyforge-line` (367 MB) lives in its own private repo `skyforge-line`.
+- `skyforge-world` and `skyforge-valley` were removed from this repo on 2026-11-30 (Labyrinth is the keeper). Their live Cloudflare and Netlify sites are still running. The code is in git history, last present at commit `2826276`.
