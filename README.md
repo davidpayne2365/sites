@@ -47,6 +47,10 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 
 `faxapp` stays its own repo because it is a Next.js app with a backend.
 
+## Not live yet
+
+- `skyforge-wilds`: Skyforge Labyrinth turned into open country (mountains, rivers, forests, castles on plateaus). Work in progress on branch `ccr-a53dba3d-41k0h8`.
+
 ## How they deploy
 
 - Live host: Cloudflare Workers (account `davidpayne2365`). Each folder is uploaded as its own Worker named after the folder.
