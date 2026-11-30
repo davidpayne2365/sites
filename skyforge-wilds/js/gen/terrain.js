@@ -253,11 +253,27 @@ export function trailAt(x, z, seed) {
   return best;
 }
 // Where you start: on the first trail's summit, looking down across the valley at the city.
+const spawnCache = new Map();
 export function spawnPoint(seed) {
-  // The peak with the narrowest top, and the edge of its summit nearest the city, so the drop is right in front of you.
-  const tr = trailsFor(seed).reduce((a, b) => (b.topR < a.topR ? b : a)), [tx, tz] = tr.top, L = Math.hypot(tx, tz);
-  const x = tx - tx / L * (tr.topR - 1), z = tz - tz / L * (tr.topR - 1);
-  return { x: Math.floor(x) + 0.5, y: Math.round(tr.ph), z: Math.floor(z) + 0.5, yaw: Math.atan2(x, z) };
+  // Of spots around the rim of every trail's summit, the one with the clearest view down to the city: the line
+  // from your eyes to the city's streets passes highest above the ground in between.
+  if (spawnCache.has(seed)) return spawnCache.get(seed);
+  let best = null;
+  for (const tr of trailsFor(seed)) {
+    const [tx, tz] = tr.top, a0 = Math.atan2(-tz, -tx), r = Math.max(2, tr.topR - 1), eye = tr.ph + 1.6;
+    for (let k = -6; k <= 6; k++) {
+      const a = a0 + k * 0.15, x = tx + Math.cos(a) * r, z = tz + Math.sin(a) * r, L = Math.hypot(x, z);
+      let clear = Infinity;
+      for (let t = 12; t < L - CITY_ISLE; t += 8) {
+        const f = t / L, sight = eye + (CITY_H + 4 - eye) * f;
+        clear = Math.min(clear, sight - groundAt(x * (1 - f), z * (1 - f), seed));
+      }
+      if (!best || clear > best.clear) best = { clear, x, z, y: Math.round(tr.ph) };
+    }
+  }
+  const out = { x: Math.floor(best.x) + 0.5, y: best.y, z: Math.floor(best.z) + 0.5, yaw: Math.atan2(best.x, best.z), clear: best.clear };
+  spawnCache.set(seed, out);
+  return out;
 }
 export const TRAIL_HALF = HALF;
 

@@ -1153,8 +1153,18 @@ setInterval(savePos, 3000);
 function goHome(p) {
   if (!p || p.vehicle) return;
   const h = homeSpot();
-  p.pos.copy(h.pos).add(new THREE.Vector3(p.slot * 1.5, 0, 0)); p.yaw = h.yaw; p.pitch = 0; p.vel.set(0, 0, 0);
-  toast('Back in the courtyard');
+  p.pos.copy(h.pos).add(new THREE.Vector3(p.slot * 1.5, 0, 0)); p.yaw = h.yaw; p.pitch = -0.3; p.vel.set(0, 0, 0);
+  toast('Back on the summit');
+}
+// The pause screen's "Back to start" button (for touch and controllers; H on a keyboard does the same).
+{
+  const hb = document.getElementById('homeBtn');
+  if (hb) {
+    for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) hb.addEventListener(ev, e => e.stopPropagation());
+    const go = () => { for (const p of locals) goHome(p); startPlaying(false); };
+    hb.addEventListener('click', go);
+    hb.addEventListener('touchend', e => { e.preventDefault(); go(); });
+  }
 }
 // Full screen, always: entered on every Play / Resume (browsers only allow it on a tap or click). iPhones can't do
 // it in Safari at all, so they get a hint to add the game to the Home Screen, where it opens full screen.
