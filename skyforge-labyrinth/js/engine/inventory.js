@@ -26,16 +26,16 @@ export const GEAR = [
   { id: 'carpet', name: 'Magic Carpet', price: 60000, icon: 'blocks/wool_red.png', item: true, desc: 'Fly anywhere, even up to the floating castles: jump to rise, C / B to sink. Carries a friend.' },
 ];
 export const BLOCK_PACKS = [
-  { id: 'p_planks', name: '32 Planks', price: 60, icon: 'photo/wood_floor.jpg', blocks: [['Planks', 32]] },
+  { id: 'p_planks', name: '32 Planks', price: 60, icon: 'photo/wood_floor.webp', blocks: [['Planks', 32]] },
   { id: 'p_cobble', name: '32 Cobblestone', price: 60, icon: 'blocks/cobble.png', blocks: [['Cobblestone', 32]] },
   { id: 'p_mossy', name: '32 Mossy Cobblestone', price: 70, icon: 'blocks/mossycobble.png', blocks: [['Mossy Cobblestone', 32]] },
   { id: 'p_bricks', name: '32 Stone Bricks', price: 90, icon: 'blocks/stone_brick.png', blocks: [['Stone Bricks', 32]] },
   { id: 'p_slabs', name: '24 Stone Brick Slabs', price: 80, icon: 'blocks/stone_brick.png', blocks: [['Stone Bricks Slab', 24]] },
-  { id: 'p_castle', name: '32 Castle Bricks', price: 120, icon: 'photo/castle_brick_01.jpg', blocks: [['Castle Brick 01', 32]] },
+  { id: 'p_castle', name: '32 Castle Bricks', price: 120, icon: 'photo/castle_brick_01.webp', blocks: [['Castle Brick 01', 32]] },
   { id: 'p_glass', name: '16 Glass', price: 80, icon: 'blocks/glass.png', blocks: [['Glass', 16]] },
   { id: 'p_garden', name: 'Garden Pack', price: 90, icon: 'minetest/flowers_rose.png', blocks: [['Leaves', 24], ['Rose', 6], ['Tulip', 6], ['Dandelion', 6], ['Fern', 6]] },
   { id: 'p_wool', name: 'Wool Pack (8 colours)', price: 140, icon: 'blocks/wool_violet.png', blocks: ['Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Orange', 'Black', 'White'].map(c => [`${c} Wool`, 8]) },
-  { id: 'p_marble', name: '16 Marble', price: 140, icon: 'photo/marble_01.jpg', blocks: [['Marble 01', 16]] },
+  { id: 'p_marble', name: '16 Marble', price: 140, icon: 'photo/marble_01.webp', blocks: [['Marble 01', 16]] },
   { id: 'p_lamps', name: '8 Mese Lamps', price: 180, icon: 'minetest/meselamp.png', blocks: [['Mese Lamp', 8]] },
   { id: 'p_gold', name: '4 Gold Blocks', price: 600, icon: 'minetest/gold_block.png', blocks: [['Gold Block', 4]] },
 ];

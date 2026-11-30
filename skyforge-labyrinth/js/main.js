@@ -542,7 +542,8 @@ function loadSaved() {
   try { s = localStorage.getItem(CFG.saveKey); } catch (e) { /* ignore */ }
   if (!s) return;
   for (const part of s.split(';')) {
-    const [x, y, z, id] = part.split(',').map(Number);
+    const [x, y, z, rawId] = part.split(',').map(Number);
+    const id = REMAP.get(rawId) || rawId; // retired blocks load as their replacement
     if (!Number.isFinite(id) || (id && !blockById(id))) continue;
     const key = `${x},${y},${z}`, ck = ((x >> 5) + 32768) * 65536 + ((z >> 5) + 32768);
     world.edits.set(key, id);
@@ -808,7 +809,7 @@ const NOT_SKIN = new Set(['Old Letter', 'Torch', 'Zip Anchor', 'Portal Stone', '
 const SKIN_LIST = BLOCK_LIST.filter(b => b.group !== 'kenney' && b.group !== 'wool' && !NOT_SKIN.has(b.id) && !b.chest && !(b.variantOf && blockById(b.variantOf).chest) && b.shape !== 'liquid' && !isWheel(b.id));
 SKIN_LIST.groups = [];
 SKIN_LIST.forEach((b, i) => { const l = BLOCK_GROUP.get(b.id); if (!SKIN_LIST.groups.length || SKIN_LIST.groups[SKIN_LIST.groups.length - 1].label !== l) SKIN_LIST.groups.push({ start: i, label: l }); });
-const skinOf = () => (inv.skin && blockById(inv.skin) ? inv.skin : (BID['photo:old_stone_wall'] || SKIN_LIST[0].id));
+const skinOf = () => (inv.skin && blockById(REMAP.get(inv.skin) || inv.skin) ? (REMAP.get(inv.skin) || inv.skin) : (BID['photo:old_stone_wall'] || SKIN_LIST[0].id));
 function ownedList() {
   const out = BLOCK_LIST.filter(b => inv.count(b.id) > 0);
   out.groups = [];

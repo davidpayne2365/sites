@@ -108,7 +108,7 @@ export class BlockTextures {
   }
   // Make sure a block's textures are (being) loaded and its lookup row is filled.
   use(id) {
-    if (this.ready[id] || !blockById(id)) return;
+    if (this.ready[id] || !blockById(id) || !blockById(id).faces) return; // (retired blocks have no faces)
     this.ready[id] = 1;
     const b = blockById(id), f = b.faces;
     const side = f.side || f.all, top = f.top || f.all, bottom = f.bottom || f.top || f.all;

@@ -7,10 +7,11 @@
 // Physics:  solid (default true) — cross plants, torches, fire and water can be walked through
 // Light:    emit 0-15 (torches, lamps, lava...) · bright: drawn full-bright (lamps glow even in the dark)
 import { POLYHAVEN } from './photo_textures.js';
+import { PHOTO_RETIRED } from './photo_retired.js';
 
 export const K = n => 'blocks/' + n;    // Kenney texture
 export const M = n => 'minetest/' + n;  // Minetest Game texture
-export const P = n => `photo/${n}.jpg`;  // Poly Haven photo-scanned texture (CC0), 256x256
+export const P = n => `photo/${n}.webp`;  // Poly Haven photo-scanned texture (CC0), 256x256, WebP
 export const texUrl = path => `textures/${path}${path.includes('.') ? '' : '.png'}`;
 
 const CUT = { render: 'cutout' };
@@ -213,7 +214,13 @@ addFacings(BLOCKS);
 // Every other Poly Haven texture as a plain cube.
 {
   const have = new Set(PHOTO_TEXTURES.map(([k]) => k));
-  addBlocks('photo', POLYHAVEN.filter(([k]) => !have.has(k)).map(([k, name, cat]) => [name, P(k), null, null, { cat }]));
+  const nameOf = new Map(POLYHAVEN.map(([k, name]) => [k, name]));
+  // Near-identical textures were folded into one sibling (see photo_retired.js). Each keeps its slot so block numbers in
+  // saved worlds don't shift; it loads as the sibling.
+  for (const [k, name, cat] of POLYHAVEN.filter(([k]) => !have.has(k))) {
+    if (PHOTO_RETIRED[k]) BLOCKS.push({ name, retired: nameOf.get(PHOTO_RETIRED[k]) });
+    else addBlocks('photo', [[name, P(k), null, null, { cat }]]);
+  }
 }
 
 // --- Labyrinth update: plants, lights and slabs (appended so older saves keep their ids) ---
@@ -353,7 +360,7 @@ for (const c of ['White', 'Tan', 'Black', 'Blue', 'Red', 'Violet', 'Dark Green',
 export const GEN_REMAP = new Uint16Array(NBLOCKS).map((_, i) => i);
 // (filled in below, once photo ids are known)
 // Photo id -> block id ("photo:castle_brick_01"), for the world generator.
-for (const b of BLOCKS) { const f = b.faces && b.faces.all; if (f && f.startsWith('photo/') && !b.retired && b.shape === 'cube' && !b.tint && !b.emit && !(('photo:' + f.slice(6, -4)) in BID)) BID['photo:' + f.slice(6, -4)] = b.id; }
+for (const b of BLOCKS) { const f = b.faces && b.faces.all; if (f && f.startsWith('photo/') && !b.retired && b.shape === 'cube' && !b.tint && !b.emit && !(('photo:' + f.slice(6, -5)) in BID)) BID['photo:' + f.slice(6, -5)] = b.id; }
 for (const [from, to] of Object.entries(PHOTO_SWAP)) { const f = BID[from], t = BID[to]; if (f && t) GEN_REMAP[f] = t; }
 // Facing variants of a block (front toward -z, +x, +z, -x).
 export const facingOf = (name, facing) => { const b = blockById(BID[name]); return b.variants ? b.variants[facing & 3] : b.id; };
