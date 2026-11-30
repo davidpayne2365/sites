@@ -54,7 +54,9 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 ## How they deploy
 
 - Live host: Cloudflare Workers (account `davidpayne2365`). Each folder is uploaded as its own Worker named after the folder.
-- `main` holds the source of truth, but pushing to `main` does **not** deploy automatically yet. Sites were uploaded by hand.
+- Pushing to `main` deploys every folder that changed, automatically (`.github/workflows/deploy.yml`), as Cloudflare static files. Other branches never deploy.
+- To deploy by hand: GitHub, Actions tab, "Deploy sites to Cloudflare", Run workflow (folder names, or `all`).
+- Needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 - The old Netlify copies still run until you decide to remove them.
 
 ## Not in this repo
