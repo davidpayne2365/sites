@@ -46,6 +46,7 @@ The user writes casual, plain-English messages from their phone. Work out what t
 Respond with JSON only:
 {{"action": "change" | "test" | "deploy" | "undo" | "chat",
   "fix": true | false,
+  "new_site": "lowercase-hyphenated-name, only when they want a brand-new site/game/page",
   "folders": ["exact folder names"],
   "files": ["exact file paths to edit"],
   "instruction": "for change: a clear, specific, self-contained instruction for a coding agent",
@@ -53,6 +54,7 @@ Respond with JSON only:
 
 Rules:
 - "change": they want something built, fixed, or changed. Pick the folder from their description (name, title, what the site is about) and the conversation history. If they don't name a project, assume the one most recently worked on in the history.
+- New site: if they ask to make/code/build something new that isn't one of the existing sites ("code a dinosaur", "make me a pong game"), use action "change", set "new_site" to a short lowercase-hyphenated name (e.g. "dinosaur", "pong-game") that is NOT an existing folder, folders = [that name], files = [that name + "/index.html"]. The instruction must describe a complete, self-contained single-file index.html (inline CSS/JS, no build step, works well on a phone with touch). Make it fun and polished, but keep it to what they asked for.
 - files: the files that most likely need editing (paths exactly as listed). Prefer hand-written files. Avoid huge minified bundles (assets/index-*.js) unless that is the only code. Keep the total under {MAX_TOTAL_BYTES // 1024} KB.
 - instruction: rewrite their request so it is complete without the conversation (resolve "it", "that", "make it faster", etc). Keep their intent; don't add extra features.
 - "test": they want the site checked, tested, smoke tested, looked at, reviewed, or judged visually ("smoke test the cube", "does the snake game work?", "look at it and tell me what's wrong", "look at it and make it better"). A real phone browser opens it, taps and swipes, takes screenshots, and a vision model reviews them. Set "fix": true if they also want problems fixed or the look improved ("test it and fix it", "look at it and make it better", "fix what you see"); otherwise false. Also give "files" as for change.
@@ -145,6 +147,27 @@ print("plan:", json.dumps(plan, indent=1))
 
 valid_folders = {c["folder"] for c in catalog}
 action = plan.get("action", "chat")
+
+# Brand-new site: make the folder with a starter page for the coding agent to fill in
+new_site = re.sub(r"[^a-z0-9-]+", "-", (plan.get("new_site") or "").lower()).strip("-")[:40]
+if action == "change" and new_site:
+    base, n = new_site, 2
+    while new_site in valid_folders:  # never overwrite an existing site
+        new_site = f"{base}-{n}"
+        n += 1
+    os.makedirs(new_site)
+    open(f"{new_site}/index.html", "w").write(
+        f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        f"<title>{new_site}</title>\n</head>\n<body>\n</body>\n</html>\n"
+    )
+    valid_folders.add(new_site)
+    plan["folders"] = [new_site]
+    plan["files"] = [f"{new_site}/index.html"]
+    plan["instruction"] = (plan.get("instruction") or msg) + \
+        f"\n\nThis is a new site: write the whole thing into {new_site}/index.html (replace the empty starter page)."
+    print("new site folder:", new_site)
+
 folders = [f for f in plan.get("folders", []) if f in valid_folders]
 files = [f for f in plan.get("files", []) if os.path.isfile(f) and f.split("/")[0] in folders]
 
