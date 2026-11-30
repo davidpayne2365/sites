@@ -1,34 +1,141 @@
 #!/usr/bin/env bash
-# Phone assistant: understands a plain-English comment, edits code with DeepSeek,
-# and deploys the changed sites to Cloudflare right away.
+# Phone assistant.
+#   MODE=work   : understand the comment, edit with DeepSeek, push. Many of these run in parallel.
+#   MODE=deploy : deploy the latest main to Cloudflare. These run one at a time.
 set -uo pipefail
 
 R="$REPO"
 N="$ISSUE"
 RUN_URL="$SERVER_URL/$R/actions/runs/$RUN_ID"
 MODEL="${AI_MODEL:-deepseek/deepseek-chat}"
+OUT="${GITHUB_OUTPUT:-/dev/null}"
 
 git config user.name "deepseek-bot"
 git config user.email "deepseek-bot@users.noreply.github.com"
 
 reply() { gh issue comment "$N" -R "$R" --body "$1" >/dev/null; }
-finish_fail() { reply "$(printf '❌ %s\n\n[Run log](%s)' "$1" "$RUN_URL")"; exit 0; }  # already told the user
+finish_fail() { reply "$(printf '❌ %s\n\n[Run log](%s)' "$1" "$RUN_URL")"; echo "deploy=false" >> "$OUT"; exit 0; }
+changed_folders() { # top-level site folders touched between two commits
+  git diff --name-only "$1" "$2" | grep / | cut -d/ -f1 | sort -u | while read -r d; do
+    [ -f "$d/index.html" ] && echo "$d"
+  done
+}
 
-# ---------- 1. Conversation so far (gives the AI context) ----------
-gh api --paginate "repos/$R/issues/$N/comments?per_page=100" \
-  --jq '.[] | {who: (if .user.type == "Bot" then "assistant" else "user" end), body: .body[0:1500]}' \
-  | jq -s '.[-15:-1]' > /tmp/history.json 2>/dev/null || echo '[]' > /tmp/history.json
+# =====================================================================
+if [ "$MODE" = "work" ]; then
+# =====================================================================
 
-# ---------- 2. Figure out what the user wants ----------
-python3 .github/scripts/router.py || finish_fail "I couldn't reach DeepSeek to understand that. Check that the DEEPSEEK_API_KEY secret is right and the account has credit, then try again."
-ACTION=$(cat /tmp/action)
-read -r -a FOLDERS <<< "$(cat /tmp/folders)"
-INSTRUCTION=$(cat /tmp/instruction)
-echo "action=$ACTION folders=${FOLDERS[*]:-}"
+  # Conversation so far (context for "it", "that game", etc.)
+  gh api --paginate "repos/$R/issues/$N/comments?per_page=100" \
+    --jq '.[] | {id: .id, who: (if .user.type == "Bot" then "assistant" else "user" end), body: .body[0:1500]}' \
+    | jq -s --argjson me "$COMMENT_ID" '[.[] | select(.id < $me)] | .[-14:]' > /tmp/history.json 2>/dev/null \
+    || echo '[]' > /tmp/history.json
 
-# ---------- Cloudflare deploy (with retry + plain-English diagnosis) ----------
-DEPLOY_MSG=""
-DEPLOY_OK=1
+  python3 .github/scripts/router.py || finish_fail "I couldn't reach DeepSeek to understand that. Check that the DEEPSEEK_API_KEY secret is right and the account has credit, then try again."
+  ACTION=$(cat /tmp/action)
+  FOLDERS=$(cat /tmp/folders)
+  INSTRUCTION=$(cat /tmp/instruction)
+  echo "action=$ACTION folders=$FOLDERS"
+
+  # Push, coping with other agents that pushed while we worked.
+  # Returns 0 on success, 2 on a real edit conflict (caller redoes the work on fresh code).
+  push_main() {
+    local i
+    for i in 1 2 3 4 5; do
+      git push -q origin HEAD:main && return 0
+      git fetch -q origin main
+      if ! git rebase -q origin/main; then
+        git rebase --abort
+        return 2
+      fi
+    done
+    return 1
+  }
+
+  case "$ACTION" in
+    chat)
+      reply "💬 $(cat /tmp/reply)"
+      echo "deploy=false" >> "$OUT"
+      ;;
+
+    deploy)
+      echo "deploy=true" >> "$OUT"
+      echo "folders=$FOLDERS" >> "$OUT"
+      echo "explicit=true" >> "$OUT"
+      ;;
+
+    undo)
+      # Undo the most recent AI change (skip merges/reverts made by other runs)
+      TARGET=$(git log -1 --format=%H --grep='^AI:' --grep='^feat' --grep='^fix' --grep='^chore' -E)
+      TARGET=${TARGET:-$(git rev-parse HEAD)}
+      LAST=$(git log -1 --pretty=%s "$TARGET")
+      SITES=$(changed_folders "$TARGET~1" "$TARGET" | tr '\n' ' ')
+      git revert --no-edit "$TARGET" || finish_fail "I couldn't undo \`$LAST\` automatically (later changes touched the same lines)."
+      push_main || finish_fail "I undid it but couldn't push."
+      reply "$(printf '↩️ Undid: `%s`. Deploying…' "$LAST")"
+      echo "deploy=true" >> "$OUT"
+      echo "folders=$SITES" >> "$OUT"
+      ;;
+
+    change)
+      mapfile -t FILES < /tmp/files
+      do_edit() {
+        local attempt extra=""
+        BEFORE=$(git rev-parse HEAD)
+        for attempt in 1 2; do
+          aider \
+            --model "$MODEL" \
+            --yes-always --no-check-update --no-show-model-warnings \
+            --no-pretty --no-stream --no-gitignore \
+            --message "$INSTRUCTION$extra" \
+            "${FILES[@]}" 2>&1 | tee /tmp/aider.log
+          git add -A
+          git diff --cached --quiet || git commit -q -m "AI: ${INSTRUCTION:0:70}"
+          [ "$(git rev-parse HEAD)" != "$BEFORE" ] && return 0
+          extra=$'\n\nIMPORTANT: Your previous attempt made no file edits. Edit the provided files directly now using the required edit format. Do not ask questions.'
+        done
+        return 1
+      }
+
+      ORIG=$(git rev-parse HEAD)
+      PUSHED=0
+      for round in 1 2 3; do
+        if ! do_edit; then
+          SAID=$(grep -v -E '^(Tokens:|Aider v|Model:|Git repo:|Repo-map:|Scanning|Added |Warning|https://aider)' /tmp/aider.log | tail -n 12 | sed 's/^/> /')
+          reply "$(printf '⚠️ I worked on **%s** but no files changed. DeepSeek said:\n\n%s\n\nTry rephrasing or adding detail. [Run log](%s)' "$FOLDERS" "$SAID" "$RUN_URL")"
+          echo "deploy=false" >> "$OUT"
+          exit 0
+        fi
+        NMINE=$(git rev-list --count "$BEFORE..HEAD")
+        push_main; rc=$?
+        if [ $rc = 0 ]; then PUSHED=1; break; fi
+        if [ $rc = 2 ]; then
+          # Another agent changed the same lines while we worked: redo on top of their version
+          echo "Edit conflict with a parallel request; redoing on latest code (round $round)"
+          git fetch -q origin main && git reset -q --hard origin/main
+          continue
+        fi
+        break
+      done
+      [ $PUSHED = 1 ] || finish_fail "I made the change but couldn't push it (other requests kept changing the same code). Send it again."
+
+      AFTER=$(git rev-parse HEAD)
+      # This request's commits sit on top after the rebase
+      MINE_FROM=$(git rev-parse "HEAD~$NMINE")
+      STAT=$(git diff --stat "$MINE_FROM" "$AFTER" | tail -n 15)
+      SITES=$(changed_folders "$MINE_FROM" "$AFTER" | tr '\n' ' ')
+      reply "$(printf '✅ **%s**: %s\n\n```\n%s\n```\n[See changes](%s/%s/compare/%s...%s) · deploying now, live link coming…' \
+        "$FOLDERS" "$INSTRUCTION" "$STAT" "$SERVER_URL" "$R" "${MINE_FROM:0:7}" "${AFTER:0:7}")"
+      echo "deploy=true" >> "$OUT"
+      echo "folders=$SITES" >> "$OUT"
+      ;;
+  esac
+  exit 0
+fi
+
+# =====================================================================
+# MODE=deploy  (runs one at a time, always from the newest main)
+# =====================================================================
 cf_diagnose() {
   local v a w CF=https://api.cloudflare.com/client/v4 H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
   v=$(curl -s -H "$H" "$CF/user/tokens/verify" | jq -r '.success')
@@ -37,110 +144,53 @@ cf_diagnose() {
   if [ "$v" != "true" ]; then
     echo "The **Cloudflare API token** isn't valid (wrong value, expired, or deleted). Make a new one with the *Edit Cloudflare Workers* template and save it as the CLOUDFLARE_API_TOKEN secret."
   elif [ "$a" != "true" ]; then
-    echo "The token works, but it **can't access the account ID** you saved. Either the CLOUDFLARE_ACCOUNT_ID secret is wrong (copy the 32-character ID from your dashboard URL), or the token was limited to a different account. Make a new token with *Account Resources: All accounts*."
+    echo "The token works, but it **can't access the account ID** you saved. Either the CLOUDFLARE_ACCOUNT_ID secret is wrong (copy the 32-character ID from your dashboard URL), or the token was limited to a different account."
   elif [ "$w" != "true" ]; then
-    echo "The token can see your account but **isn't allowed to deploy Workers**. Make a new token using the *Edit Cloudflare Workers* template (it includes *Workers Scripts: Edit*), with *Account Resources: All accounts*, and save it as the CLOUDFLARE_API_TOKEN secret."
-  elif grep -q 'No access\|Authentication error\|10000' /tmp/wr.log; then
-    echo "The token can list Workers but was refused when uploading. Recreate it with the *Edit Cloudflare Workers* template, *Account Resources: All accounts* and *Zone Resources: All zones*, and save it as the CLOUDFLARE_API_TOKEN secret."
+    echo "The token can see your account but **isn't allowed to deploy Workers**. Make a new token using the *Edit Cloudflare Workers* template with *Account Resources: All accounts*."
   else
-    echo "The token and account ID look fine, so this may be a temporary Cloudflare problem. Say \"deploy\" to try again."
+    echo "The token and account look fine, so this may be a temporary Cloudflare problem. Say \"deploy\" to try again."
   fi
 }
-deploy() {
-  local f url err attempt ok_one
-  DEPLOY_MSG=""; DEPLOY_OK=1
-  for f in "$@"; do
-    [ -f "$f/index.html" ] || continue
-    ok_one=0
-    for attempt in 1 2; do
-      if npx --yes wrangler@4 deploy --name "$f" --assets "./$f" \
-           --compatibility-date 2026-11-01 > /tmp/wr.log 2>&1; then
-        ok_one=1; break
-      fi
-      sleep 10
-    done
-    cat /tmp/wr.log
-    if [ $ok_one = 1 ]; then
-      url=$(grep -oE 'https://[A-Za-z0-9._-]+\.workers\.dev' /tmp/wr.log | tail -n1)
-      DEPLOY_MSG+="🌐 **$f** is live: ${url:-deployed}"$'\n'
-    else
-      DEPLOY_OK=0
-      # Never publish the account ID (the repo and its issues are public)
-      err=$(sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{32}/***/g' /tmp/wr.log | grep -A2 'ERROR' | head -4)
-      DEPLOY_MSG+="❌ **$f** didn't deploy."$'\n```\n'"$err"$'\n```\n'"$(cf_diagnose)"$'\n'
-    fi
-  done
-  if [ $DEPLOY_OK = 1 ] && [ -n "$DEPLOY_MSG" ]; then
-    git tag -f last-deploy HEAD && git push -q -f origin refs/tags/last-deploy
+
+# What to deploy: what this request touched + anything changed since the last good deploy
+SITES="$WORK_FOLDERS"
+if [ "${EXPLICIT:-}" != "true" ] || [ -z "${WORK_FOLDERS// /}" ]; then
+  if git rev-parse -q --verify refs/tags/last-deploy >/dev/null 2>&1 || git fetch -q origin tag last-deploy 2>/dev/null; then
+    SITES="$SITES $(changed_folders last-deploy HEAD | tr '\n' ' ')"
   fi
-}
-changed_folders() { # top-level folders touched between two commits
-  git diff --name-only "$1" "$2" | grep / | cut -d/ -f1 | sort -u | while read -r d; do
-    [ -f "$d/index.html" ] && echo "$d"
+fi
+read -r -a SITES <<< "$(echo $SITES | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+
+if [ ${#SITES[@]} -eq 0 ]; then
+  [ "${EXPLICIT:-}" = "true" ] && reply "🤷 Nothing new to deploy. Tell me which site if you want to redeploy one (e.g. \"deploy the snake game\")."
+  exit 0
+fi
+
+MSG=""; OK=1
+for f in "${SITES[@]}"; do
+  [ -f "$f/index.html" ] || continue
+  ok_one=0
+  for attempt in 1 2; do
+    if npx --yes wrangler@4 deploy --name "$f" --assets "./$f" \
+         --compatibility-date 2026-11-01 > /tmp/wr.log 2>&1; then
+      ok_one=1; break
+    fi
+    sleep 10
   done
-}
-push_main() {
-  git push -q origin HEAD:main && return 0
-  git pull -q --rebase origin main && git push -q origin HEAD:main
-}
+  cat /tmp/wr.log
+  if [ $ok_one = 1 ]; then
+    url=$(grep -oE 'https://[A-Za-z0-9._-]+\.workers\.dev' /tmp/wr.log | tail -n1)
+    MSG+="🌐 **$f** is live: ${url:-deployed}"$'\n'
+  else
+    OK=0
+    # Never publish the account ID (the repo and its issues are public)
+    err=$(sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{32}/***/g' /tmp/wr.log | grep -A2 'ERROR' | head -4)
+    MSG+="❌ **$f** didn't deploy."$'\n```\n'"$err"$'\n```\n'"$(cf_diagnose)"$'\n'
+  fi
+done
 
-case "$ACTION" in
-  chat)
-    reply "💬 $(cat /tmp/reply)"
-    ;;
-
-  undo)
-    LAST=$(git log -1 --pretty=%s)
-    git revert --no-edit HEAD || finish_fail "I couldn't undo the last change automatically."
-    push_main || finish_fail "I undid it but couldn't push."
-    mapfile -t SITES < <(changed_folders HEAD~1 HEAD)
-    deploy "${SITES[@]}"
-    reply "$(printf '↩️ Undid: `%s`\n\n%s\n[Run log](%s)' "$LAST" "$DEPLOY_MSG" "$RUN_URL")"
-    ;;
-
-  deploy)
-    if [ ${#FOLDERS[@]} -eq 0 ]; then
-      if git rev-parse -q --verify refs/tags/last-deploy >/dev/null; then
-        mapfile -t FOLDERS < <(changed_folders last-deploy HEAD)
-      fi
-    fi
-    if [ ${#FOLDERS[@]} -eq 0 ]; then
-      reply "🤷 Nothing new to deploy. Tell me which site if you want to redeploy one (e.g. \"deploy the tetris game\")."
-      exit 0
-    fi
-    deploy "${FOLDERS[@]}"
-    reply "$(printf '🚀 Deploy\n\n%s\n[Run log](%s)' "$DEPLOY_MSG" "$RUN_URL")"
-    ;;
-
-  change)
-    mapfile -t FILES < /tmp/files
-    BEFORE=$(git rev-parse HEAD)
-    EXTRA=""
-    for attempt in 1 2; do
-      aider \
-        --model "$MODEL" \
-        --yes-always --no-check-update --no-show-model-warnings \
-        --no-pretty --no-stream --no-gitignore \
-        --message "$INSTRUCTION$EXTRA" \
-        "${FILES[@]}" 2>&1 | tee /tmp/aider.log
-      git add -A
-      git diff --cached --quiet || git commit -q -m "AI: ${INSTRUCTION:0:70}"
-      [ "$(git rev-parse HEAD)" != "$BEFORE" ] && break
-      EXTRA=$'\n\nIMPORTANT: Your previous attempt made no file edits. Edit the provided files directly now using the required edit format. Do not ask questions.'
-    done
-
-    if [ "$(git rev-parse HEAD)" = "$BEFORE" ]; then
-      SAID=$(grep -v -E '^(Tokens:|Aider v|Model:|Git repo:|Repo-map:|Scanning|Added |Warning|https://aider)' /tmp/aider.log | tail -n 12)
-      reply "$(printf '⚠️ I worked on **%s** but no files changed. DeepSeek said:\n\n> %s\n\nTry rephrasing or adding detail. [Run log](%s)' "${FOLDERS[*]}" "$(echo "$SAID" | sed ':a;N;$!ba;s/\n/\n> /g')" "$RUN_URL")"
-      exit 0
-    fi
-
-    push_main || finish_fail "I made the change but couldn't push it to GitHub."
-    AFTER=$(git rev-parse HEAD)
-    STAT=$(git diff --stat "$BEFORE" "$AFTER" | tail -n 15)
-    mapfile -t SITES < <(changed_folders "$BEFORE" "$AFTER")
-    deploy "${SITES[@]}"
-    reply "$(printf '✅ **%s**: %s\n\n```\n%s\n```\n%s\n[See changes](%s/%s/compare/%s...%s) · [Run log](%s)\n\nSay \"undo\" to roll it back.' \
-      "${FOLDERS[*]}" "$INSTRUCTION" "$STAT" "$DEPLOY_MSG" "$SERVER_URL" "$R" "${BEFORE:0:7}" "${AFTER:0:7}" "$RUN_URL")"
-    ;;
-esac
+if [ $OK = 1 ]; then
+  git tag -f last-deploy HEAD && git push -q -f origin refs/tags/last-deploy
+fi
+reply "$(printf '%s\n_Includes everything on main as of %s._ Say "undo" to roll back the last change. [Run log](%s)' \
+  "$MSG" "$(git log -1 --format=%h)" "$RUN_URL")"
