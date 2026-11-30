@@ -18,12 +18,12 @@ report = json.load(open(os.path.join(outdir, "report.json")))
 code = ""
 idx = os.path.join(site, "index.html")
 if os.path.exists(idx):
-    code = open(idx, errors="ignore").read()[:60000]
+    code = open(idx, errors="ignore").read()[:30000]
 
 content = [{
     "type": "text",
     "text": (
-        "You are reviewing a small website/game as it looks on an Android phone. "
+        "You are reviewing a small website/game as it looks on an Android phone. Think briefly, then answer. "
         f"The user asked: {request!r}\n\n"
         f"Test steps performed, in order: {report.get('steps')}\n"
         f"JavaScript errors seen: {report.get('errors') or 'none'}\n\n"
@@ -46,7 +46,7 @@ def call(model, json_mode):
     body = {
         "model": model,
         "messages": [{"role": "user", "content": content}],
-        "max_tokens": 4000,
+        "max_tokens": 16000,  # it thinks before answering; leave room for both
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
@@ -60,6 +60,8 @@ def call(model, json_mode):
     print(f"vision raw reply ({model}, json_mode={json_mode}):", raw[:800])
     msg = json.loads(raw)["choices"][0]["message"]
     text = msg.get("content") or ""
+    if not text and msg.get("reasoning_content"):
+        print("vision: model ran out of room before answering (finish_reason=%s)" % json.loads(raw)["choices"][0].get("finish_reason"))
     start, end = text.find("{"), text.rfind("}")
     if start < 0:
         raise ValueError("no JSON in reply: " + text[:200])
