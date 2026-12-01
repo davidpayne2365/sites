@@ -271,7 +271,16 @@ function harbour(vol, T, seed) {
   const plaster = [B('White Plaster Rough 01'), B('Yellow Plaster'), B('Blue Plaster Wall'), B('White Stucco')], roof = [B('Red Slate Roof Tiles 01'), B('Clay Roof Tiles')];
   const glass = B('Glass'), lamp = B('Amber Lamp'), floor = B('Wood Floor'), hull = B('Dark Wooden Planks'), wool = [B('Red Wool'), B('Blue Wool'), B('Yellow Wool'), B('White Wool')];
   // Level ground on a stone base, the hillside cut back above it.
-  box(-S, Y - 12, -S, S, Y - 2, S, base); box(-S, Y - 1, -S, S, Y - 1, S, street); box(-S, Y, -S, S, Y + 40, S, 0);
+  box(-S, Y - 30, -S, S, Y - 2, S, base); box(-S, Y - 1, -S, S, Y - 1, S, street); box(-S, Y, -S, S, Y + 40, S, 0);
+  // Round the town the hills are graded down to it in grassy slopes (no cliffs over the walls).
+  const grass = B('Grass');
+  vol.each(cx - S - 26, cz - S - 26, cx + S + 26, cz + S + 26, (x, z) => {
+    const rx = x - cx, rz = z - cz, u = rx * ex + rz * ez, v = -rx * ez + rz * ex, o = Math.max(-u - S, Math.abs(v) - S);
+    if (o <= 0 || o > 26 || u > S + 2) return;
+    const cap = Y + Math.floor(o * 0.8), g = Math.round(groundAt(x, z, seed));
+    if (g <= cap) return;
+    vol.fill(x, cap, z, x, g + 30, z, 0); vol.set(x, cap - 1, z, grass);
+  });
   // Walls on three sides (the sea side is the quay), the gate on the road.
   for (let u = -S; u <= S; u++) for (let v = -S; v <= S; v++) if ((u === -S || Math.abs(v) === S) && u < S - 4) { box(u, Y, v, u, Y + 3, v, wall); if ((u + v) % 2 === 0) put(u, Y + 4, v, wall); }
   box(-S, Y, -2, -S, Y + 4, 2, 0); for (const v of [-3, 3]) { box(-S, Y, v, -S, Y + 5, v, log); put(-S, Y + 6, v, lamp); }
