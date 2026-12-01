@@ -19,7 +19,7 @@ import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, 
 import { Music, TRACKS, audio, sfx } from './engine/music.js';
 import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
 import { GROUND, siteKey } from './gen/util.js';
-import { BOWL, CITY, SITES, terrainHeight, trailDistance } from './gen/bowl.js';
+import { BOWL, CITY, SITES, SUMMIT, SUMMIT_BASE, terrainHeight, trailDistance } from './gen/bowl.js';
 import { Motes } from './engine/motes.js';
 
 // ---------------------------------------------------------------------------
@@ -524,9 +524,22 @@ function loadSaved() {
     world.colEdits.get(ck).set(key, id);
   }
 }
-// Where you start: in the city, in front of the keep, looking north up the first path.
+// Where you start: on the summit of the rim, looking down into the valley toward the city.
+function summitSpot() {
+  const y = Math.round(terrainHeight(SUMMIT.x, SUMMIT.z, CFG.seed)) + 1;
+  return { pos: new THREE.Vector3(SUMMIT.x + 0.5, y, SUMMIT.z + 0.5), yaw: SUMMIT.yaw };
+}
+// The courtyard (used by the "back to the courtyard" shortcut and the map's home marker).
 function homeSpot() {
   return { pos: new THREE.Vector3(CITY.x, G + 1, CITY.z + 40), yaw: 0 };
+}
+// Teleport the player back to the summit viewpoint, looking down into the valley.
+function resetToSummit(p) {
+  if (!p || p.vehicle) return;
+  const s = summitSpot();
+  p.pos.copy(s.pos); p.yaw = s.yaw; p.pitch = -0.35; p.vel.set(0, 0, 0);
+  p.zip = null; p.flight = false;
+  toast('Back on the summit, looking down into the valley');
 }
 
 
@@ -1048,7 +1061,7 @@ function freeSlot() { for (let s = 0; s < CFG.maxLocalPlayers; s++) if (!locals.
 function addLocal() {
   const slot = freeSlot(); if (slot < 0) return null;
   const host = locals[0];
-  let { pos, yaw } = savedSpot() || homeSpot();
+  let { pos, yaw } = savedSpot() || summitSpot();
   if (host) {
     yaw = host.yaw;
     pos = host.pos.clone().add(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(1.5 * slot));
@@ -2254,6 +2267,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleMount(locals[0]);
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
+  if (e.code === 'KeyR') resetToSummit(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
   if (e.code === 'KeyE') useAction(locals[0]);
   if (/^Digit[1-9]$/.test(e.code)) selectSlot(locals[0], Number(e.code.slice(5)) - 1);
@@ -2345,6 +2359,7 @@ bindBtn('bShop', () => openShop());
 bindBtn('bCarpet', () => toggleMount(locals[0]));
 setInterval(() => document.body.classList.toggle('hascarpet', MOUNTS.some(m => inv.has(m))), 1000);
 bindBtn('bPal', () => { const p = locals[0]; if (p.palOpen) closePalette(p); else if (!p.vehicle) openPalette(p); });
+bindBtn('bSummit', () => resetToSummit(locals[0]));
 
 // ---------------------------------------------------------------------------
 // Per-player update
@@ -2952,4 +2967,7 @@ setSky('dynamic', true); // photo skies are no longer offered
 addLocal();
 if (inv.fresh) setTimeout(() => toast('Someone left you a letter. Select it on your hotbar (slot 1) to read it'), 4000);
 addEventListener('gamepadconnected', () => { if (!running) goText.textContent = '▶ Play · A'; });
+// Auto-start: dismiss the start menu shortly after load so the game is already running (and the summit view is
+// visible) without needing a click. Audio stays silent until the first real user gesture, which is fine.
+setTimeout(() => { if (!running) startPlaying(false); }, 600);
 requestAnimationFrame(frame);

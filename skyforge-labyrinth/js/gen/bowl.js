@@ -18,6 +18,22 @@ export const BOWL = {
 // The city sits at the centre of the bowl.
 export const CITY = { x: 0, z: 0, r: BOWL.CITY_R };
 
+// The summit the player starts on: a high point on the rim, looking down into the valley toward the city.
+// Placed on the -z side (north) so the view sweeps south across the whole bowl.
+export const SUMMIT = (() => {
+  const a = -Math.PI / 2;                 // north
+  const d = BOWL.RIM_IN + (BOWL.RIM_OUT - BOWL.RIM_IN) * 0.55; // partway up the rim
+  const x = Math.round(Math.cos(a) * d), z = Math.round(Math.sin(a) * d);
+  // Yaw so the camera faces the city (0 = -z, PI/2 = -x, PI = +z, -PI/2 = +x).
+  const yaw = Math.atan2(-(CITY.x - x), -(CITY.z - z));
+  return { x, z, yaw, a, d };
+})();
+// The base of the summit (where the trail down to the city begins).
+export const SUMMIT_BASE = (() => {
+  const d = BOWL.RIM_IN - 20;
+  return { x: Math.round(Math.cos(SUMMIT.a) * d), z: Math.round(Math.sin(SUMMIT.a) * d) };
+})();
+
 // Outlying places, each with a trail from the city. Angles are in radians (0 = +x, PI/2 = +z).
 export const SITES = [
   { id: 'north-keep',   name: 'Northwatch Keep',   a: -Math.PI / 2, d: 900,  kind: 'castle' },
@@ -80,8 +96,28 @@ let TRAILS = null;
 function trails(seed) {
   if (TRAILS && TRAILS.seed === seed) return TRAILS;
   const list = SITES.map(s => ({ site: s, pts: trailPoints(s, seed) }));
+  // A trail from the summit's base down to the city, so the player can always walk down from the peak.
+  list.push({ site: { id: 'summit', a: SUMMIT.a, d: SUMMIT.d }, pts: summitTrail(seed) });
   TRAILS = { seed, list };
   return TRAILS;
+}
+// The summit trail: from the summit's base, curving gently down to the city's edge.
+function summitTrail(seed) {
+  const rng = new RNG(hash(0x5a17, seed, 0x7a11));
+  const pts = [];
+  const N = 40;
+  const bend = (rng.next() - 0.5) * 0.35;
+  const bx = SUMMIT_BASE.x, bz = SUMMIT_BASE.z;
+  const cx = CITY.x, cz = CITY.z;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    // Interpolate from the base to the city edge, with a gentle sideways bend.
+    const ex = cx + Math.cos(SUMMIT.a) * (CITY.r + 4), ez = cz + Math.sin(SUMMIT.a) * (CITY.r + 4);
+    const px = bx + (ex - bx) * t, pz = bz + (ez - bz) * t;
+    const perp = Math.sin(t * Math.PI) * bend * 40;
+    pts.push([px + Math.cos(SUMMIT.a + Math.PI / 2) * perp, pz + Math.sin(SUMMIT.a + Math.PI / 2) * perp]);
+  }
+  return pts;
 }
 export function trailDistance(x, z, seed) {
   const T = trails(seed);
@@ -131,7 +167,7 @@ export function generate(x0, z0, sx, sz, seed, edits) {
     // Clear anything above the surface (so the bowl is open sky).
     vol.fill(x, h + 1, z, x, Math.min(H - 1, h + 40), z, 0);
   });
-  // Trails: flatten and pave a strip from the city to each site.
+  // Trails: flatten and pave a strip from the city to each site (and from the summit's base down to the city).
   const T = trails(seed);
   for (const { pts } of T.list) {
     for (let i = 1; i < pts.length; i++) {
@@ -147,6 +183,22 @@ export function generate(x0, z0, sx, sz, seed, edits) {
           vol.fill(x, h + 1, z, x, h + 6, z, 0);
           vol.set(x, h, z, I.trail);
         }
+      }
+    }
+  }
+  // A clear, walkable path from the summit's base up to the summit itself (so the player can walk back up).
+  {
+    const sx = SUMMIT.x, sz = SUMMIT.z, bx = SUMMIT_BASE.x, bz = SUMMIT_BASE.z;
+    const steps = Math.ceil(Math.hypot(sx - bx, sz - bz));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps, px = bx + (sx - bx) * t, pz = bz + (sz - bz) * t;
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+        if (dx * dx + dz * dz > 4) continue;
+        const x = Math.round(px + dx), z = Math.round(pz + dz);
+        if (!vol.has(x, 0, z)) continue;
+        const h = Math.round(terrainHeight(x, z, seed));
+        vol.fill(x, h + 1, z, x, h + 6, z, 0);
+        vol.set(x, h, z, I.trail);
       }
     }
   }
