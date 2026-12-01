@@ -174,13 +174,13 @@ export class Dinos {
       else if (this.hooks.defend && (d.defT = (d.defT || 0) - dt) <= 0) { // parked: bite back at a foe in reach
         d.defT = 1.8; const yaw = this.hooks.defend(d, sp); if (yaw !== null && yaw !== undefined) { d.yaw = yaw; d.biteT = 1; }
       }
-      m.position.set(d.x, d.y, d.z); m.rotation.y = d.yaw;
+      m.position.set(d.x, r ? d.y - (r.stepEase || 0) + (r.camBob || 0) : d.y, d.z); m.rotation.y = d.yaw; // (ridden: glides up steps with your view, so its head stays put in front of you)
       // Walk (legs swing with speed), sway the tail, breathe, bite.
       d.gait = (d.gait || 0) + dt * speed * 1.4 / sp.s;
       const sw = Math.min(0.8, speed * 0.09);
       u.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(d.gait + (sp.quad ? (i === 0 || i === 3 ? 0 : Math.PI) : i * Math.PI)) * sw; });
       u.tail.rotation.y = Math.sin(d.t * 1.3) * 0.12; u.tip.rotation.y = Math.sin(d.t * 1.3 - 0.8) * 0.2;
-      u.body.position.y = speed > 0.5 ? Math.abs(Math.sin(d.gait)) * 0.08 * sp.s : Math.sin(d.t * 1.6) * 0.015;
+      u.body.position.y = r ? 0 : speed > 0.5 ? Math.abs(Math.sin(d.gait)) * 0.08 * sp.s : Math.sin(d.t * 1.6) * 0.015;
       d.biteT = Math.max(0, (d.biteT || 0) - dt * 4);
       u.head.rotation.x = -sp.up - Math.sin(d.biteT * Math.PI) * 0.35; u.jaw.rotation.x = Math.sin(d.biteT * Math.PI) * 0.5;
       d.flashT = Math.max(0, (d.flashT || 0) - dt);

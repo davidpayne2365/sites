@@ -1908,7 +1908,7 @@ function updatePlayer(p, dt) {
   // Camera: head bob on the ground.
   const hs = Math.hypot(v.x, v.z);
   if (p.onGround && hs > 0.5) p.bob += dt * Math.min(hs, 16) * 0.9; else p.bob *= 0.9;
-  const bobY = p.onGround ? Math.sin(p.bob * 2) * 0.04 * Math.min(1, hs / 10) : 0;
+  const bobY = p.onGround ? Math.sin(p.bob * 2) * 0.04 * Math.min(1, hs / 10) : 0; p.camBob = bobY;
   const cam = p.camera;
   p.stepEase = (p.stepEase || 0) * Math.exp(-dt * 14); // a step up lifts the view smoothly, not in one jerk
   cam.position.set(p.pos.x, p.pos.y + CFG.eyeHeight + bobY - p.stepEase + (p.dino ? dinos.eye(p.dino) : 0), p.pos.z);
