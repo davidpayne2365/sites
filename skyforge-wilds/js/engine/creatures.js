@@ -9,6 +9,7 @@ export const KINDS = {
   goblin:  { name: 'Goblin', hp: 30, speed: 5.4, dmg: 6, reach: 1.8, cd: 0.9, size: 0.72, skin: 0x6f9a3c, cloth: 0x6b4a2b, gear: 'dagger', aggro: 18 },
   orc:     { name: 'Orc', hp: 85, speed: 3.9, dmg: 14, reach: 2.2, cd: 1.3, size: 1.15, skin: 0x55703c, cloth: 0x4a3326, gear: 'axe', aggro: 20 },
   archer:  { name: 'Goblin Archer', hp: 26, speed: 4.6, dmg: 9, range: 24, cd: 2.4, size: 0.78, skin: 0x7a9a4a, cloth: 0x2f4a2a, gear: 'bow', aggro: 26 },
+  king:    { name: 'The Mountain King', hp: 1400, speed: 3.4, dmg: 32, reach: 3.8, cd: 1.7, size: 2.4, skin: 0x3a4a2a, cloth: 0x2a2a44, gear: 'axe', aggro: 34, boss: true },
   warlord: { name: 'Orc Warlord', hp: 320, speed: 3.7, dmg: 24, reach: 3.0, cd: 1.6, size: 1.7, skin: 0x40592f, cloth: 0x7a1e1e, gear: 'axe', aggro: 28, boss: true },
 };
 
@@ -73,7 +74,7 @@ export class Creatures {
     }
     // Guards on the ledge in front of each dwarven door.
     for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: ['orc', 'archer', 'orc', 'goblin'] });
-    for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: ['warlord', 'orc', 'archer', 'goblin'], boss: b });
+    for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: b.king ? ['king', 'orc', 'orc', 'archer', 'archer'] : ['warlord', 'orc', 'archer', 'goblin'], boss: b });
     return out;
   }
   spawn(kind, x, z, camp, boss, y0) {

@@ -83,6 +83,20 @@ export function mountSites(seed) {
     }
     if (found) out.push({ ...found, k, type: ['hall', 'forge', 'deep'][k % 3], seed: (seed * 7919 + k * 104729) >>> 0 });
   }
+  // The Skyforge's sealed door: a great door in a tall rock face, well away from the other doors (it opens only when
+  // every quest is done).
+  { let found = null;
+    for (let off = 0; off < 6.2832 && !found; off += 0.05) {
+      const th = -Math.PI / 2 + off, ux = Math.cos(th), uz = Math.sin(th);
+      let ax = 0, az = 0; if (Math.abs(ux) > Math.abs(uz)) ax = -Math.sign(ux); else az = -Math.sign(uz);
+      for (let d = 950; d <= 1650 && !found; d += 4) {
+        const x = Math.round(ux * d), z = Math.round(uz * d), h0 = Math.round(rawHeight(x + ax * 12, z + az * 12, seed));
+        if (h0 < G + 40 || h0 > G + 200 || out.some(m => Math.hypot(m.x - x, m.z - z) < 260)) continue;
+        if (rawHeight(x - ax * 12, z - az * 12, seed) >= h0 + 24 && rawHeight(x - ax * 60, z - az * 60, seed) >= h0 + 34) found = { x, z, h0, ax, az };
+      }
+    }
+    if (found) out.push({ ...found, k: MOUNT_N, type: 'sealed', seed: (seed * 7919 + 9999 * 104729) >>> 0 });
+  }
   mountCache.set(seed, out);
   return out;
 }

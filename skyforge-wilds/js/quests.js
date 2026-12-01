@@ -1,111 +1,75 @@
-// Questgivers in the White City. Each has a three-step questline: go to a far-off place (a castle in the valley, or a
-// mountain summit), defeat the orc warlord who holds something they want, and bring it back for a reward. The targets
-// are real places in this world (picked from the seed), each farther out than the last.
-import * as THREE from 'three';
+// Thrain Stonebeard's great questline: one quest for every place in the world, nearest the city first and farther and
+// farther out until you've been everywhere. At each place a warlord holds a relic, a piece of the key to the old
+// Skyforge; bring each one back to Thrain for a reward. When all are home, the sealed door in the mountainside opens
+// for the last quest: the Mountain King in the Skyforge itself.
 import { makeBody, pose } from './engine/creatures.js';
-import { siteOf, trailsFor, groundY, mountSites, CITY_H } from './gen/terrain.js';
-import { mountName } from './gen/mountain.js';
-import { RS } from './gen/maze.js';
-import { placeName } from './gen/util.js';
+import { siteOf, trailsFor, mountSites, CITY_H } from './gen/terrain.js';
+import { mountName, sealedGate } from './gen/mountain.js';
+import { placeName, hash } from './gen/util.js';
 
-const LINES = [
-  { name: 'Captain Aldric', role: 'Captain of the Guard', look: { skin: 0xe0b48c, cloth: 0x2f4f8f, hair: 0x3a2a1a, human: true }, angle: 0.6,
-    steps: [
-      { item: 'the Gate Banner', reward: 'steel_sword', rewardName: 'a Steel Sword', what: 'cuts deeper',
-        ask: 'Goblins raided the road and carried off our gate banner. Their warlord flies it at {place}, {far}. Bring it home.' },
-      { item: 'the War Drum', reward: 'chainmail', rewardName: 'Chainmail', what: 'you take a quarter less harm',
-        ask: 'The orcs beat a war drum at {place}, {far}, and every camp in the valley answers it. Silence it. Bring me the drum.' },
-      { item: 'the Iron Crown', reward: 'runeblade', rewardName: 'the Runeblade', what: 'the finest blade in the valley',
-        ask: 'One warlord rules the rest. He wears an iron crown at {place}, {far}. End his reign, and bring me the crown.' },
-    ], done: 'The roads are safer for your sword. The Guard is in your debt.' },
-  { name: 'Mira the Scholar', role: 'Keeper of the Tower Library', look: { skin: 0xd9a77c, cloth: 0x6a3a8a, hair: 0x8a3a1a, human: true }, angle: 2.7,
-    steps: [
-      { item: 'the Star Chart', reward: 'boots', rewardName: 'Spring Boots', what: 'jump over two blocks',
-        ask: 'My star chart was stolen on the road. The thief sold it to a warlord at {place}, {far}. I need it back.' },
-      { item: 'the Ember Lens', reward: 'hammer', rewardName: 'the Stonebreaker Hammer', what: 'breaks any wall',
-        ask: 'An ember lens lies at {place}, {far}. The orcs use it to light their forges. In the right hands it does far more.' },
-      { item: 'the Skyforge Codex', reward: 'plate', rewardName: 'Plate Armour', what: 'you take almost half less harm',
-        ask: 'The old book of the Skyforge was carried up a mountain, to {place}, {far}. A warlord guards it at the very top. Climb, and bring it down.' },
-    ], done: 'Thanks to you the library is whole again. Come and read whenever you like.' },
-  { name: 'Old Bran', role: 'Hunter', look: { skin: 0xc8946a, cloth: 0x4a5a2a, hair: 0xd8d8d8, human: true }, angle: 4.6,
-    steps: [
-      { item: 'the Wolfhide Quiver', reward: 'bow', rewardName: "a Hunter's Bow", what: 'shoots when no foe is in sword reach',
-        ask: 'Goblins took my quiver while I slept. Their warlord camps at {place}, {far}. Fetch it and I\'ll give you a bow to go with it.' },
-      { item: 'the Stolen Saddle', reward: 'horse', rewardName: 'a Horse', what: 'ride with R / X or RIDE',
-        ask: 'They stole my best saddle too, and took it to {place}, {far}. Bring it back and the horse that goes with it is yours.' },
-      { item: "the Eagle's Feather", reward: 'goldbow', rewardName: 'the Golden Bow', what: 'your arrows hit twice as hard',
-        ask: 'One last hunt. A warlord roosts on the peak at {place}, {far}, with a golden eagle feather. Climb up and take it.' },
-    ], done: 'You hunt better than I ever did. The wilds are yours.' },
-  // The mountain dwarf: every step is one of the dwarven doors, nearest first; the warlord waits inside.
-  { name: 'Thrain Stonebeard', role: 'Last of the Mountain Dwarves', look: { skin: 0xd6a27a, cloth: 0x7a3b1e, hair: 0xb8642a, human: true, size: 0.86 }, angle: 1.65, mountain: true,
-    steps: [
-      { item: "the Ancestor's Horn", reward: 'cloak', rewardName: 'a Glide Cloak', what: 'glide farther and faster' },
-      { item: 'the Rune Tablet', reward: 'tome:blade', rewardName: 'the Tome of the Blade', what: '+5 Blade' },
-      { item: 'the Ember Anvil-stone', reward: 'dwarfaxe', rewardName: 'a Dwarven War Axe', what: 'the hardest-hitting weapon there is' },
-      { item: 'the Silver Lantern', reward: 'tome:acrobatics', rewardName: 'the Tome of Acrobatics', what: '+5 Acrobatics' },
-      { item: 'the Deep Crown', reward: 'dwarfplate', rewardName: 'Dwarven Plate', what: 'you take less than half the harm' },
-      { item: 'the Heart of the Mountain', reward: 'heart', rewardName: 'the Heart of the Mountain', what: '+50 health' },
-    ], done: 'Every hall is ours again. Wherever you walk in these mountains, you walk as a dwarf-friend.' },
-];
-// What Thrain asks, by the kind of place behind the door.
-const MOUNT_ASK = {
-  hall: 'Orcs broke into {place}, {far}, and their warlord sits on my grandfather\'s throne with {item} at his feet. Go through the great door and take it back.',
-  forge: 'The fires of {place}, {far}, burn for orcs now. Their warlord guards {item} among the anvils. Bring it out to me.',
-  deep: 'The deep gate at {place}, {far}, leads far down to the old castle under the mountain. A warlord waits in the cavern with {item}. Bring it up into the light.',
-};
-const SAVE = 'skyforge.wilds.quests.v1';
+const THRAIN = { name: 'Thrain Stonebeard', role: 'Last of the Mountain Dwarves', look: { skin: 0xd6a27a, cloth: 0x7a3b1e, hair: 0xb8642a, human: true, size: 0.86 }, angle: 1.65 };
+const ADJ = ['Copper', 'Silver', 'Golden', 'Iron', 'Amber', 'Obsidian', 'Jade', 'Ivory', 'Crystal', 'Ember', 'Frost', 'Moonlit', 'Rune-carved', 'Ancient', 'Bronze', 'Starlit'];
+const NOUN = ['Chalice', 'Horn', 'Key', 'Tablet', 'Banner', 'Lantern', 'Crown', 'Amulet', 'Compass', 'Seal', 'Bell', 'Map', 'Idol', 'Gauntlet', 'Shard', 'Torc'];
+// Rewards: gear every fifth quest, a skill tome (+2) the rest of the time, turning through the skills.
+const GEAR = [['steel_sword', 'a Steel Sword', 'cuts deeper'], ['chainmail', 'Chainmail', 'take a quarter less harm'], ['bow', "a Hunter's Bow", 'shoots when no foe is in sword reach'],
+  ['boots', 'Spring Boots', 'jump over two blocks'], ['horse', 'a Horse', 'ride with R / X or RIDE'], ['runeblade', 'the Runeblade', 'a finer blade'],
+  ['cloak', 'a Glide Cloak', 'glide farther and faster'], ['hammer', 'the Stonebreaker Hammer', 'breaks any wall'], ['plate', 'Plate Armour', 'take almost half less harm'],
+  ['goldbow', 'the Golden Bow', 'arrows hit twice as hard'], ['dwarfaxe', 'a Dwarven War Axe', 'the hardest-hitting weapon there is'],
+  ['dwarfplate', 'Dwarven Plate', 'take less than half the harm'], ['heart', 'the Heart of the Mountain', '+50 health']];
+const TOMES = ['blade', 'acrobatics', 'athletics', 'armour', 'vitality', 'marksman', 'stealth', 'mountaineering', 'exploration', 'swimming', 'riding', 'treasure', 'demolition'];
+const SAVE = 'skyforge.wilds.quests.v2';
 
 export class Quests {
   constructor({ scene, seed, inv, hooks }) {
     Object.assign(this, { scene, seed, inv, hooks });
-    try { this.state = JSON.parse(localStorage.getItem(SAVE)) || null; } catch (e) { this.state = null; }
-    if (!this.state) this.state = [];
-    while (this.state.length < LINES.length) this.state.push({ step: 0, phase: 'offer' }); // (new questgivers join old saves)
-    this.targets_ = this.pickTargets();
-    // The questgivers stand round the plaza at the foot of the white tower.
-    this.npcs = LINES.map((L, i) => {
-      const x = Math.cos(L.angle) * 27, z = Math.sin(L.angle) * 27, root = makeBody(L.look);
-      root.position.set(x, CITY_H, z); scene.add(root);
-      return { i, L, root, x, z, phase: Math.random() * 6 };
-    });
+    this.steps = this.plan();
+    try { this.state = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { this.state = null; }
+    if (!this.state) this.state = { step: 0, phase: 'offer' }; // phase: offer / go / got, then final-offer / final-go / final-got / done
+    const L = { name: THRAIN.name, role: THRAIN.role };
+    const x = Math.cos(THRAIN.angle) * 27, z = Math.sin(THRAIN.angle) * 27, root = makeBody(THRAIN.look);
+    root.position.set(x, CITY_H, z); scene.add(root);
+    this.npcs = [{ i: 0, L, root, x, z, phase: 0 }];
     this.dlg = this.makeDialog(); this.obj = this.makeObjective(); this.objT = 0;
   }
   save() { try { localStorage.setItem(SAVE, JSON.stringify(this.state)); } catch (e) { /* ignore */ } }
-  // Targets: the castles of the valley by distance from the city, in three bands (near, middle, far); the last step
-  // of two lines is a mountain summit instead.
-  pickTargets() {
-    const sites = [];
+  get unlocked() { return this.state.phase.startsWith('final') || this.state.phase === 'done'; }
+  // Every place, nearest the city first: castles and smaller places (at their gate), dwarven halls, forges and deep
+  // gates (inside, where the warlord waits), and the mountain summits.
+  plan() {
+    const out = [];
     for (let rz = -8; rz <= 8; rz++) for (let rx = -8; rx <= 8; rx++) {
-      const s = siteOf(rx, rz, this.seed); if (!s || s.c.kind !== 'castle') continue;
+      const s = siteOf(rx, rz, this.seed); if (!s) continue;
       const c = s.c, [nx, nz] = [[-1, 0], [1, 0], [0, -1], [0, 1]][c.gate ?? 3], cx = (c.bx0 + c.bx1 + 1) / 2, cz = (c.bz0 + c.bz1 + 1) / 2;
       const x = nx ? (nx < 0 ? c.bx0 - 14 : c.bx1 + 15) : cx, z = nz ? (nz < 0 ? c.bz0 - 14 : c.bz1 + 15) : cz;
-      sites.push({ key: `${c.bx0},${c.bz0}`, x, z, d: Math.hypot(x, z), place: placeName(c.seed) });
+      out.push({ kind: c.kind === 'castle' ? 'castle' : 'place', x, z, place: placeName(c.seed), d: Math.hypot(cx, cz) });
     }
-    sites.sort((a, b) => a.d - b.d);
-    const band = k => sites.slice(Math.floor(sites.length * k / 3), Math.floor(sites.length * (k + 1) / 3));
-    const trails = trailsFor(this.seed).filter(t => t.top);
-    // Thrain's line: the dwarven doors, one of each kind in turn, nearest the city first. The warlord waits inside:
-    // in the great hall, among the forge's anvils, or down in the cavern before the deep castle.
-    const inside = m => { const w = m.type === 'hall' ? 48 : m.type === 'forge' ? 32 : 80, y = m.type === 'deep' ? m.h0 - 56 : m.h0;
-      return { key: 'mount' + m.k, x: m.x - m.ax * w, z: m.z - m.az * w, y, place: mountName(m) }; };
-    const byType = t => mountSites(this.seed).filter(m => m.type === t).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-    const H = byType('hall'), F = byType('forge'), D = byType('deep'), mount = [H[0], F[0], D[0], H[1], F[1], D[1]].filter(Boolean).map(inside);
-    return LINES.map((L, i) => L.mountain ? mount : [0, 1, 2].map(k => {
-      if (k === 2 && i > 0) { const tr = trails[i % trails.length]; return { key: 'summit' + i, x: tr.top[0], z: tr.top[1], place: `the summit of ${placeName(this.seed + i * 977)} Peak` }; }
-      const b = band(k); return b.length ? b[(i * 3 + k) % b.length] : sites[sites.length - 1];
-    }));
+    for (const m of mountSites(this.seed)) {
+      if (m.type === 'sealed') continue;
+      const w = m.type === 'hall' ? 48 : m.type === 'forge' ? 32 : 80;
+      out.push({ kind: m.type, x: m.x - m.ax * w, z: m.z - m.az * w, y: m.type === 'deep' ? m.h0 - 56 : m.h0, place: mountName(m), d: Math.hypot(m.x, m.z) });
+    }
+    trailsFor(this.seed).filter(t => t.top).forEach((t, i) => out.push({ kind: 'summit', x: t.top[0], z: t.top[1], place: `the summit of ${placeName(this.seed + i * 977)} Peak`, d: Math.hypot(t.top[0], t.top[1]) }));
+    out.sort((a, b) => a.d - b.d);
+    return out.map((t, i) => {
+      const h = hash(i, this.seed, 0x7e1c), gi = (i + 1) / 5 - 1, g = (i + 1) % 5 === 0 && gi < GEAR.length ? GEAR[gi] : null; // (tomes once the gear runs out)
+      const tome = TOMES[i % TOMES.length];
+      return { ...t, key: 'q' + i, item: `the ${ADJ[h % ADJ.length]} ${NOUN[(h >>> 5) % NOUN.length]}`,
+        reward: g ? g[0] : `tome:${tome}:2`, rewardName: g ? g[1] : `a Tome of ${tome[0].toUpperCase() + tome.slice(1)}`, what: g ? g[2] : `+2 ${tome}` };
+    });
   }
-  // Bosses the creatures should place: one for each quest that's under way.
+  // Where the boss is waiting right now (for the creatures to place).
   targets() {
-    const out = [];
-    this.state.forEach((s, i) => { if (s.phase === 'go') { const t = this.targets_[i][s.step]; out.push({ key: `${i}:${s.step}`, x: t.x, z: t.z, y: t.y, item: LINES[i].steps[s.step].item }); } });
-    return out;
+    const s = this.state;
+    if (s.phase === 'go') { const t = this.steps[s.step]; return [{ key: t.key, x: t.x, z: t.z, y: t.y, item: t.item }]; }
+    if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) return [{ key: 'final', x: g.inside[0], z: g.inside[2], y: g.inside[1], item: 'the Skyforge Hammer', king: true }]; }
+    return [];
   }
   bossDown(key) {
-    const [i, step] = key.split(':').map(Number), s = this.state[i];
-    if (!s || s.step !== step || s.phase !== 'go') return;
+    const s = this.state;
+    if (key === 'final' && s.phase === 'final-go') { s.phase = 'final-got'; this.save(); this.hooks.toast('The Mountain King has fallen! Take the Skyforge Hammer to Thrain.'); this.hooks.sfx('chest'); return; }
+    if (s.phase !== 'go' || this.steps[s.step].key !== key) return;
     s.phase = 'got'; this.save();
-    this.hooks.toast(`You have ${LINES[i].steps[step].item}. Take it back to ${LINES[i].name}.`); this.hooks.sfx('chest');
+    this.hooks.toast(`You have ${this.steps[s.step].item}. Take it back to Thrain.`); this.hooks.sfx('chest');
   }
   nearNpc(p) { for (const n of this.npcs) if (Math.hypot(p.pos.x - n.x, p.pos.z - n.z) < 3.6 && Math.abs(p.pos.y - CITY_H) < 3) return n; return null; }
   where(t, p) {
@@ -113,22 +77,34 @@ export class Quests {
     const dir = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((Math.atan2(dx, -dz) + 6.2832) % 6.2832) / 0.7854) % 8];
     return `${d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m'} to the ${dir}`;
   }
-  // Talking: what the questgiver says depends on where their questline is.
-  talk(n, p) {
-    const s = this.state[n.i], L = n.L;
-    if (s.phase === 'done') return this.show(L, L.done, null);
-    const st = L.steps[s.step], t = this.targets_[n.i][s.step];
-    const kind = t.place.includes('Hall') ? 'hall' : t.place.includes('Forge') ? 'forge' : 'deep';
-    const ask = (st.ask || MOUNT_ASK[kind]).replace('{place}', t.place).replace('{far}', this.where(t, p)).replace('{item}', st.item);
-    if (s.phase === 'offer') return this.show(L, ask + `\n\nReward: ${st.rewardName} (${st.what}).`, 'Accept', () => { s.phase = 'go'; this.save(); this.hooks.toast(`Quest: bring back ${st.item}`); });
-    if (s.phase === 'go') return this.show(L, `${st.item[0].toUpperCase() + st.item.slice(1)} is still at ${t.place}, ${this.where(t, p)}. A warlord guards it.`, null);
-    // 'got': hand it over, get the reward, and hear what's next.
-    if (!st.reward.startsWith('tome:')) this.inv.items.add(st.reward); if (st.reward === 'hammer') this.inv.hammer = this.hooks.hammerLife; this.inv.save();
-    if (this.hooks.reward) this.hooks.reward(st.reward);
-    s.step++; s.phase = s.step >= L.steps.length ? 'done' : 'offer'; this.save();
-    this.hooks.sfx('buy');
-    this.show(L, `You brought ${st.item}! Take ${st.rewardName}: ${st.what}.` + (s.phase === 'offer' ? '\n\nWhen you\'re ready, I have more to ask.' : '\n\n' + L.done), null);
+  ask(t, p) {
+    const far = this.where(t, p), n = `${this.state.step + 1} of ${this.steps.length}`;
+    const line = {
+      castle: `A warlord holds ${t.item} at the gate of ${t.place}, ${far}.`,
+      place: `${t.item[0].toUpperCase() + t.item.slice(1)} was carried off to ${t.place}, ${far}. A warlord guards it there.`,
+      hall: `Orcs broke into ${t.place}, ${far}. Their warlord sits in the great hall with ${t.item}. Go through the great door.`,
+      forge: `The fires of ${t.place}, ${far}, burn for orcs now. Their warlord guards ${t.item} among the anvils.`,
+      deep: `The deep gate at ${t.place}, ${far}, leads down to the castle under the mountain. A warlord waits in the cavern with ${t.item}.`,
+      summit: `A warlord has climbed to ${t.place}, ${far}, with ${t.item}. Climb the trail to the very top.`,
+    }[t.kind];
+    return `Relic ${n}. ${line} Bring it back to me.\n\nReward: ${t.rewardName} (${t.what}).`;
   }
+  talk(n, p) {
+    const s = this.state, t = this.steps[s.step];
+    if (s.phase === 'done') return this.show('The Skyforge burns again, and the mountains remember your name. There is nothing left I could ask of you, friend.', null);
+    if (s.phase === 'offer') return this.show((s.step === 0 ? 'Every relic of the old Skyforge was stolen and scattered across the valley. Bring them home, one by one, and the great door will open again.\n\n' : '') + this.ask(t, p), 'Accept', () => { s.phase = 'go'; this.save(); this.hooks.toast(`Quest: bring back ${t.item}`); });
+    if (s.phase === 'go') return this.show(`${t.item[0].toUpperCase() + t.item.slice(1)} is still at ${t.place}, ${this.where(t, p)}. A warlord guards it.`, null);
+    if (s.phase === 'got') {
+      this.give(t.reward); s.step++;
+      const last = s.step >= this.steps.length; s.phase = last ? 'final-offer' : 'offer'; this.save(); this.hooks.sfx('buy');
+      return this.show(`You brought ${t.item}! Take ${t.rewardName}: ${t.what}.` + (last ? '\n\nThat was the last relic. Speak with me again, and I will open the great door.' : '\n\nWhen you\'re ready, there is another.'), null);
+    }
+    const g = sealedGate(this.seed);
+    if (s.phase === 'final-offer') return this.show(`Every relic is home. Together they make the key of the Skyforge. Go to the great door in the northern mountains, ${g ? this.where({ x: g.m.x, z: g.m.z }, p) : ''}. It will open for you now. Inside waits the Mountain King, who stole the Skyforge Hammer. Bring it to me.`, 'Open the door', () => { s.phase = 'final-go'; this.save(); this.hooks.unlock(); this.hooks.toast('The great door of the Skyforge is open'); });
+    if (s.phase === 'final-go') return this.show(`The Mountain King waits in the Skyforge, ${g ? this.where({ x: g.inside[0], z: g.inside[2] }, p) : ''}.`, null);
+    if (s.phase === 'final-got') { this.give('crown'); s.phase = 'done'; this.save(); this.hooks.sfx('buy'); return this.show('The Skyforge Hammer! The forge will burn again. Take the Crown of the Skyforge: every foe you strike will know it.\n\nThank you, friend. You have walked every road of this valley.', null); }
+  }
+  give(r) { if (!r.startsWith('tome:')) this.inv.items.add(r); if (r === 'hammer') this.inv.hammer = this.hooks.hammerLife; this.inv.save(); if (this.hooks.reward) this.hooks.reward(r); }
   // --- The dialogue box ---
   makeDialog() {
     const el = document.createElement('div');
@@ -139,9 +115,9 @@ export class Quests {
     document.body.appendChild(el);
     return { el, open: false, accept: null };
   }
-  show(L, text, acceptLabel, onAccept) {
+  show(text, acceptLabel, onAccept) {
     const d = this.dlg, el = d.el;
-    el.querySelector('.qn').textContent = L.name; el.querySelector('.qr').textContent = L.role; el.querySelector('.qt').textContent = text;
+    el.querySelector('.qn').textContent = THRAIN.name; el.querySelector('.qr').textContent = THRAIN.role; el.querySelector('.qt').textContent = text;
     const b = el.querySelector('.qb'); b.innerHTML = '';
     const btn = (label, fn, main) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.style.cssText = `padding:8px 16px;border-radius:10px;border:0;font:600 14px system-ui;cursor:pointer;${main ? 'background:#ffcf4a;color:#2a1e0c' : 'background:#4a3f33;color:#f6eedd'}`; x.addEventListener('click', fn); b.appendChild(x); };
     d.accept = onAccept ? () => { onAccept(); this.close(); } : null;
@@ -165,15 +141,12 @@ export class Quests {
       n.phase += dt; pose(n.root, n.phase, 0, 0); n.root.position.y = CITY_H + Math.sin(n.phase * 1.7) * 0.02;
     }
     this.objT -= dt; if (this.objT > 0 || !players[0]) return; this.objT = 0.3;
-    // The nearest thing to do: an item to fetch, or one to hand in.
-    const p = players[0]; let best = null;
-    this.state.forEach((s, i) => {
-      if (s.phase !== 'go' && s.phase !== 'got') return;
-      const L = LINES[i], st = L.steps[s.step], t = s.phase === 'go' ? this.targets_[i][s.step] : { x: this.npcs[i].x, z: this.npcs[i].z };
-      const d = Math.hypot(t.x - p.pos.x, t.z - p.pos.z);
-      const text = s.phase === 'go' ? `⚔ ${st.item}: ${t.place}, ${this.where(t, p)}` : `↩ Take ${st.item} to ${L.name} in the White City, ${this.where(t, p)}`;
-      if (!best || d < best.d) best = { d, text };
-    });
-    this.obj.hidden = !best; if (best) this.obj.textContent = best.text;
+    const p = players[0], s = this.state, n0 = this.npcs[0], k = `${Math.min(s.step + 1, this.steps.length)}/${this.steps.length}`;
+    let text = null;
+    if (s.phase === 'go') { const t = this.steps[s.step]; text = `⚔ ${k} ${t.item}: ${t.place}, ${this.where(t, p)}`; }
+    else if (s.phase === 'got') text = `↩ ${k} Take ${this.steps[s.step].item} to Thrain in the White City, ${this.where(n0, p)}`;
+    else if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) text = `⚔ The Mountain King: the Skyforge, ${this.where({ x: g.inside[0], z: g.inside[2] }, p)}`; }
+    else if (s.phase === 'final-got') text = `↩ Take the Skyforge Hammer to Thrain, ${this.where(n0, p)}`;
+    this.obj.hidden = !text; if (text) this.obj.textContent = text;
   }
 }

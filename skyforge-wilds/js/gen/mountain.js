@@ -15,7 +15,17 @@ const mats = () => M || (M = {
   lamp: B('Amber Lamp'), lava: B('Lava Source'), furnace: B('Furnace'), bars: B('Iron Bars'), moss: B('Moss Block'),
   crystals: [B('Glow Crystal Blue'), B('Glow Crystal Purple'), B('Glow Crystal White')],
 });
-export const mountName = m => `${{ hall: 'Dwarven Hall', forge: 'Dwarven Forge', deep: 'Deep Gate' }[m.type]} of ${placeName(m.seed)}`;
+export const mountName = m => (m.type === 'sealed' ? 'The Skyforge Gate' : `${{ hall: 'Dwarven Hall', forge: 'Dwarven Forge', deep: 'Deep Gate' }[m.type]} of ${placeName(m.seed)}`);
+// The sealed gate of the Skyforge: every block of it (opened by the game once every quest is done).
+export function sealedGate(seed) {
+  const m = mountSites(seed).find(q => q.type === 'sealed'); if (!m) return null;
+  const Ux = -m.az, Uz = m.ax, Wx = -m.ax, Wz = -m.az, cells = [];
+  const add = (u, y) => cells.push([m.x + u * Ux + Wx, m.h0 + y, m.z + u * Uz + Wz]);
+  for (let y = 0; y <= 16; y++) for (let u = -6; u <= 6; u++) add(u, y);
+  for (let u = -5; u <= 5; u++) add(u, 17);
+  for (let u = -3; u <= 3; u++) add(u, 18);
+  return { m, cells, inside: [m.x + Wx * 62, m.h0, m.z + Wz * 62] };
+}
 
 export function buildMountains(vol, seed) {
   for (const m of mountSites(seed)) {
@@ -43,6 +53,30 @@ function buildMountain(vol, m) {
     box(u0, u1, -1, -1, w0, w1, K.floor);
   };
 
+  if (m.type === 'sealed') {
+    // The great door of the Skyforge: a towering arch between giant pillars, sealed by a dark gate banded in gold.
+    box(-14, 14, -1, 26, 0, 0, K.wall);
+    box(-14, -12, -1, 26, -2, 0, K.pillar); box(12, 14, -1, 26, -2, 0, K.pillar); box(-14, -12, 26, 26, -2, 0, K.gold); box(12, 14, 26, 26, -2, 0, K.gold);
+    box(-6, 6, 0, 16, 0, 1, 0); box(-5, 5, 17, 17, 0, 1, 0); box(-3, 3, 18, 18, 0, 1, 0);
+    box(-7, -7, 0, 18, 0, 0, K.gold); box(7, 7, 0, 18, 0, 0, K.gold); box(-6, 6, 19, 19, 0, 0, K.gold); box(-4, 4, 20, 20, 0, 0, K.gold);
+    for (let u = -6; u <= 6; u += 3) set(u, 22, 0, K.lamp);
+    box(-6, 6, 0, 16, 1, 1, K.dark); box(-5, 5, 17, 17, 1, 1, K.dark); box(-3, 3, 18, 18, 1, 1, K.dark);
+    box(-6, 6, 5, 5, 1, 1, K.gold); box(-6, 6, 11, 11, 1, 1, K.gold); box(0, 0, 0, 16, 1, 1, K.gold);
+    for (const u of [-3, 3]) set(u, 8, 1, K.lamp);
+    for (const u of [-10, 10]) { set(u, 0, -8, K.steel); set(u, 1, -8, K.fire); }
+    // The Skyforge: a grand way in, then the great forge hall.
+    room(-6, 6, 16, 2, 20);
+    for (const w of [5, 10, 15]) { set(-6, 0, w, K.torch); set(6, 0, w, K.torch); }
+    room(-20, 20, 28, 21, 90, K.dark);
+    for (let w = 26; w <= 86; w += 8) for (const u of [-13, 12]) { box(u, u + 1, 0, 28, w, w + 1, K.pillar); box(u, u + 1, 26, 26, w, w + 1, K.gold); }
+    box(-7, 7, -1, -1, 65, 79, K.steel); box(-6, 6, -1, -1, 66, 78, K.lava);
+    box(-2, 2, 0, 2, 56, 60, K.steel); box(-3, 3, 3, 3, 56, 60, K.gold);
+    for (const [u, w] of [[-9, 64], [9, 64], [-9, 80], [9, 80]]) { set(u, 0, w, K.steel); set(u, 1, w, K.fire); }
+    for (let w = 26; w <= 86; w += 10) set(0, 28, w, K.lamp);
+    chest(-4, 0, 88, 3000, 6); chest(0, 0, 89, 5000, 6); chest(4, 0, 88, 3000, 6);
+    const [sx, sz] = at(0, 2); vol.marks.push(['castle', sx, Y, sz, mountName(m), 'dwarf']);
+    return;
+  }
   // --- The door: a dressed rock face, a tall arched doorway framed in gold, runes, pillars and fires on the ledge.
   box(-7, 7, -1, 14, 0, 0, K.wall);
   box(-3, 3, 0, 8, 0, 0, 0); box(-2, 2, 9, 9, 0, 0, 0); box(-1, 1, 10, 10, 0, 0, 0);

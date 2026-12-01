@@ -27,6 +27,7 @@ import { Creatures } from './engine/creatures.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Signposts } from './signposts.js';
+import { sealedGate } from './gen/mountain.js';
 import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
 import { Motes } from './engine/motes.js';
 
@@ -551,13 +552,17 @@ const farStructs = new FarStructures({ scene, world, textures, materials: lodMat
 let questRelock = false;
 const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   toast: m => toast(m), sfx: k => sfx(k), hammerLife: HAMMER_LIFE,
-  reward: r => { if (r.startsWith('tome:')) { const id = r.slice(5); skills.s.lv[id] = Math.min(100, skills.lv(id) + 5); skills.save(); } },
+  reward: r => { if (r.startsWith('tome:')) { const [, id, n] = r.split(':'); skills.s.lv[id] = Math.min(100, skills.lv(id) + (Number(n) || 5)); skills.save(); } },
+  unlock: () => { gateT = 0; },
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
 const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0); // (the Heart of the Mountain: +50)
+// The Skyforge's sealed door: unbreakable until every quest is done, then opened (and kept open in your saves).
+const sealed = sealedGate(CFG.seed), sealedSet = new Set(sealed ? sealed.cells.map(c => c.join(',')) : []);
+let gateT = 0;
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
   hurtPlayer: (p, dmg) => hurtPlayer(p, dmg), bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
@@ -593,7 +598,7 @@ function attack(p) {
   const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
   if (!p.swingFx) { p.swingFx = new THREE.Mesh(swingGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); scene.add(p.swingFx); }
   const m = p.swingFx; m.position.set(p.pos.x, p.pos.y + 1.4, p.pos.z).addScaledVector(fwd, 1.3); m.lookAt(p.pos.x, p.pos.y + 1.4, p.pos.z); m.rotation.z += Math.random() * 2; m.material.opacity = 0.7;
-  const dmg = (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade'));
+  const dmg = (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
   const hits = creatures.strike(p, flat, 3.4, dmg);
   if (hits) { sfx('break'); skills.add('blade', 2 * hits); return true; }
   if (inv.has('bow') || inv.has('goldbow')) { creatures.shoot(p.pos.x, p.pos.y + 1.55, p.pos.z, 0, 0, 0, 45 * (1 + 0.3 * skills.f('marksman')), (inv.has('goldbow') ? 36 : 18) * (1 + skills.f('marksman')), true, fwd); sfx('click'); }
@@ -613,11 +618,12 @@ function updateCombat(dt) {
   hpBar.hidden = p0.hp >= maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
   hpBar.firstChild.style.width = (100 * p0.hp / maxHp()) + '%';
   skills.tick(dt);
+  if (sealed && quests.unlocked && (gateT -= dt) <= 0) { gateT = 1; if (Math.hypot(p0.pos.x - sealed.m.x, p0.pos.z - sealed.m.z) < 90) for (const [x, y, z] of sealed.cells) if (world.isSolid(x, y, z)) world.set(x, y, z, 0); }
   signposts.update(dt, p0);
   const h = skills.explore(p0, dt); hintEl.hidden = !h; if (h) hintEl.textContent = `✧ Something undiscovered lies ${quests.where(h, p0)}`;
   hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
-  bossBar.hidden = !near; if (near) bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%';
+  bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%'; bossBar.firstChild.textContent = b.K.name; }
   const n = quests.nearNpc(p0);
   talkPrompt.hidden = !n || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
@@ -1237,7 +1243,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, quests, skills, signposts, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, quests, skills, signposts, sealed, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1483,6 +1489,7 @@ function unlinkPair(list, pos) {
 const partnerOf = (list, t) => { const k = `${t.x},${t.y},${t.z}`; for (const q of list) { if (q.a && q.b && q.a.join(',') === k) return q.b; if (q.a && q.b && q.b.join(',') === k) return q.a; } return null; };
 function breakBlock(p) {
   if (attack(p)) return; // a foe nearby: the click is a sword blow
+  if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) { notice('The great door is sealed. Bring Thrain every relic first.'); return; }
   const t = p.target; if (!t || t.y < 1) return;
   const key = `${t.x},${t.y},${t.z}`;
   if (t.id === BID.Portal) { notice('Portals can\u2019t be broken'); return; }
