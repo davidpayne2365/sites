@@ -10,6 +10,7 @@ import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
 import { Dinos, SPECIES } from './engine/dinos.js';
 import { FarTrees } from './engine/fartrees.js';
+import { Loot, makeItem } from './engine/loot.js';
 import { ExploreMap } from './engine/map.js';
 import { DaySky } from './engine/sky.js';
 import { FarStructures } from './engine/lod.js';
@@ -283,6 +284,24 @@ const lodUniforms = { ...chunkUniforms, clipInner: { value: 0 }, clipOuter: { va
 const lodMats = textures.makeMaterials(lodUniforms);
 const treasure = new Treasure(scene);
 const inv = new Inventory();
+// Loot (see loot.js). The old fixed swords and armour become loot items, and quests still hand them out.
+let gearRelock = false;
+const loot = new Loot(scene, { toast: m => toast(m), sfx: k => sfx(k), closed: () => { if (gearRelock) { gearRelock = false; paletteUnlock = false; relocking = true; requestLock(); } } });
+const LEGACY = { steel_sword: ['weapon', 1, 0.1, 'sword', 'Steel Sword'], runeblade: ['weapon', 2, 0.4, 'sword', 'the Runeblade'], dwarfaxe: ['weapon', 3, 0.8, 'axe', 'Dwarven War Axe'],
+  chainmail: ['armour', 1, 0.2, 'chain', 'Chainmail'], plate: ['armour', 2, 0.5, 'plate', 'Plate Armour'], dwarfplate: ['armour', 3, 0.85, 'plate', 'Dwarven Plate'] };
+function grantLegacy(k, quiet) { const L = LEGACY[k]; if (!L) return; inv.items.delete(k); inv.save(); loot.take(makeItem(...L), quiet); }
+for (const k of Object.keys(LEGACY)) if (inv.items.has(k)) grantLegacy(k, true);
+const randomSlot = () => (Math.random() < 0.45 ? 'weapon' : Math.random() < 0.6 ? 'armour' : 'charm');
+// Rarity: luck pushes it up (0 Common, 1 Rare, 2 Epic, 3 Legendary).
+function rollRarity(luck = 0) { const r = Math.random() / (1 + luck); return r < 0.015 ? 3 : r < 0.07 ? 2 : r < 0.3 ? 1 : 0; }
+const DROP = { goblin: 0.1, orc: 0.18, archer: 0.12, warg: 0.1 };
+function lootDrop(c) {
+  const luck = loot.stats().fx.luck || 0;
+  if (c.K.boss) { const r = Math.random() / (1 + luck); loot.drop(makeItem(randomSlot(), c.kind === 'king' || r < 0.3 ? 3 : 2, c.t ?? 0), c.pos.x, c.pos.y, c.pos.z); return; }
+  if (Math.random() > (DROP[c.kind] ?? 0.12) * (1 + luck) * (c.elite ? 8 : 1)) return;
+  loot.drop(makeItem(randomSlot(), Math.max(c.elite ? 1 : 0, rollRarity(luck)), c.t ?? 0), c.pos.x, c.pos.y, c.pos.z);
+}
+function openGear() { if (document.pointerLockElement) { gearRelock = true; paletteUnlock = true; document.exitPointerLock(); } loot.open(); }
 const world = new World({
   scene, textures, materials: chunkMats, seed: CFG.seed,
   onColumn: c => { treasure.addColumn(c); exploreMap.onColumn(c); },
@@ -341,21 +360,21 @@ const farStructs = new FarStructures({ scene, world, textures, materials: lodMat
 let questRelock = false;
 const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   toast: m => toast(m), sfx: k => sfx(k),
-  reward: r => { if (r.startsWith('dino:')) giftDino(Number(r.slice(5))); },
+  reward: r => { if (r.startsWith('dino:')) giftDino(Number(r.slice(5))); else grantLegacy(r); },
   unlock: () => { gateT = 0; },
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
-const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0); // (the Heart of the Mountain: +50)
+const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0) + loot.stats().hp; // (the Heart of the Mountain: +50)
 // The Skyforge's sealed door: unbreakable until every quest is done, then opened (and kept open in your saves).
 const sealed = sealedGate(CFG.seed), sealedSet = new Set(sealed ? sealed.cells.map(c => c.join(',')) : []);
 let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
-  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
+  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => lootDrop(c), bossTargets: () => quests.targets(),
   busy: p => quests.dlg.open,
 } });
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
@@ -414,6 +433,23 @@ function dodge(p) {
   sfx('tap'); return true;
 }
 const foesNear = p => creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 28);
+// Weapon effects, on each foe a blow lands on.
+const zaps = [];
+function onHitFx(p, c, dmg, g) {
+  const f = g.fx;
+  if (f.fire) c.burn = { t: 3, dps: f.fire };
+  if (f.frost) c.slowT = 2.5;
+  if (f.leech && p.hp > 0) p.hp = Math.min(maxHp(), p.hp + dmg * f.leech);
+  if (f.shock) {
+    let n = 0;
+    for (const o of creatures.list) {
+      if (n >= 2 || o === c || o.hp <= 0 || o.pos.distanceTo(c.pos) > 7) continue;
+      creatures.hit(o, dmg * f.shock, 0, 0, 0, true); n++;
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([c.pos.clone().setY(c.pos.y + 1.2), o.pos.clone().setY(o.pos.y + 1.2)]), new THREE.LineBasicMaterial({ color: 0xbfe8ff }));
+      scene.add(line); zaps.push({ line, t: 0.18 });
+    }
+  }
+}
 function healPlayer(p, frac) { const max = maxHp(); if (p.hp > 0 && p.hp < max) { p.hp = Math.min(max, p.hp + max * frac); if (p.slot === 0) toast('Healing herb'); sfx('coin'); } }
 // Blocking (hold right-click / LT / the shield button): a block facing the blow takes 70% off; one timed just as
 // the blow lands (within 0.25s of raising the guard) is perfect: no harm, and the attacker is staggered.
@@ -440,7 +476,9 @@ function hurtPlayer(p, dmg, from) {
     skills.add('riding', dmg * 0.1); if (p.slot === 0) hurtFx.style.opacity = '0.3';
     return;
   }
-  p.hp -= dmg * (inv.has('dwarfplate') ? 0.45 : inv.has('plate') ? 0.55 : inv.has('chainmail') ? 0.75 : 1) * (1 - 0.35 * skills.f('armour')); p.hurtT = 6;
+  const g = loot.stats();
+  if (g.fx.thorns && from && from.K && from.hp > 0) creatures.hit(from, dmg * g.fx.thorns, 0, 0, 0, false);
+  p.hp -= dmg * (1 - Math.min(0.7, g.armor)) * (1 - 0.35 * skills.f('armour')); p.hurtT = 6;
   skills.add('armour', dmg * 0.2);
   if (p.slot === 0) hurtFx.style.opacity = '0.6';
   sfx('tap');
@@ -450,7 +488,8 @@ function hurtPlayer(p, dmg, from) {
 function attack(p) {
   if (!creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 40)) return false; // nothing to fight: clicks work as before
   if ((p.atkCd || 0) > 0 || p.blocking) return true; // (can't swing while the shield is up)
-  p.atkCd = 0.42 * (1 - 0.35 * skills.f('blade'));
+  const g = loot.stats();
+  p.atkCd = 0.42 / g.speed * (1 - 0.35 * skills.f('blade'));
   p.combo = (p.comboT || 0) > 0 ? (p.combo || 0) + 1 : 1; p.comboT = 0.9;
   const heavy = p.combo >= 3; if (heavy) p.combo = 0; // the third blow in a row hits twice as hard and staggers
   const fwd = new THREE.Vector3(); p.camera.getWorldDirection(fwd);
@@ -458,12 +497,13 @@ function attack(p) {
   if (!p.swingFx) { p.swingFx = new THREE.Mesh(swingGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); scene.add(p.swingFx); }
   const m = p.swingFx; m.position.set(p.pos.x, p.pos.y + 1.4, p.pos.z).addScaledVector(fwd, 1.3); m.lookAt(p.pos.x, p.pos.y + 1.4, p.pos.z); m.rotation.z += Math.random() * 2; m.material.opacity = 0.7;
   const slip = p.slipT > 0 ? 1.5 : 1; p.slipT = 0;
-  const dmg = slip * (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
+  const crit = !p.dino && g.fx.crit && Math.random() < g.fx.crit ? 2 : 1;
+  const dmg = slip * crit * g.dmg * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
   const sp = p.dino && SPECIES[p.dino.sp];
   if (sp) dinos.bite(p.dino);
   const hitDmg = sp ? slip * sp.bite * (1 + 0.5 * skills.f('riding')) * (inv.has('crown') ? 1.5 : 1) : dmg;
-  const hits = creatures.strike(p, flat, sp ? sp.reach * (0.8 + 0.2 * sp.s) : 3.4, heavy ? hitDmg * 2 : hitDmg, heavy ? 1.2 : 0);
-  if (hits) { sfx('break'); skills.add(sp ? 'riding' : 'blade', 2 * hits); if (heavy) toast('Heavy blow!'); return true; }
+  const hits = creatures.strike(p, flat, sp ? sp.reach * (0.8 + 0.2 * sp.s) : 3.4 + g.reach, heavy ? hitDmg * 2 : hitDmg, heavy ? (g.stagger ? 1.8 : 1.2) : g.stagger && !sp ? 0.5 : 0, sp ? null : c => onHitFx(p, c, hitDmg, g));
+  if (hits) { sfx('break'); skills.add(sp ? 'riding' : 'blade', 2 * hits); if (crit > 1) toast('Critical!'); else if (heavy) toast('Heavy blow!'); return true; }
   p.combo = 0;
   if (sp) return true; // (no bow from the saddle)
   if (inv.has('bow') || inv.has('goldbow')) { creatures.shoot(p.pos.x, p.pos.y + 1.55, p.pos.z, 0, 0, 0, 45 * (1 + 0.3 * skills.f('marksman')), (inv.has('goldbow') ? 36 : 18) * (1 + skills.f('marksman')), true, fwd); sfx('click'); }
@@ -477,10 +517,12 @@ function updateCombat(dt) {
     p.dodgeT = Math.max(0, (p.dodgeT || 0) - dt); p.iframes = Math.max(0, (p.iframes || 0) - dt); p.dodgeCd = Math.max(0, (p.dodgeCd || 0) - dt); p.slipT = Math.max(0, (p.slipT || 0) - dt);
     { const b = !!(p.blockMouse || p.blockPad || (p.slot === 0 && touchBlock)) && p.hp > 0; if (b && !p.blocking) p.blockT = 0; p.blocking = b; p.blockT = (p.blockT || 0) + dt; }
     p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
-    if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
+    if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * (1 + (loot.stats().fx.regen || 0)) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
   }
   creatures.update(dt, locals.filter(p => p.ready), dinos.targets());
+  loot.update(dt, locals.filter(p => p.ready));
+  for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
   const p0 = locals[0]; if (!p0) return;
   hpBar.hidden = p0.hp >= maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
@@ -901,7 +943,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, dinos, farTrees, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, dinos, farTrees, loot, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -922,6 +964,11 @@ function goCity(p) {
 }
 // The pause screen's Skills button (press again to close: handy on a controller).
 {
+  const gb = document.getElementById('gearBtn');
+  if (gb) {
+    for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) gb.addEventListener(ev, e => e.stopPropagation());
+    gb.addEventListener('click', () => loot.open()); gb.addEventListener('touchend', e => { e.preventDefault(); loot.open(); });
+  }
   const sb = document.getElementById('skillsBtn');
   if (sb) {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) sb.addEventListener(ev, e => e.stopPropagation());
@@ -1117,6 +1164,13 @@ function openChest(p) {
   // Prizes: health (more from richer chests, and more with Treasure Hunting), and torches from the big hoards.
   const heal = Math.min(0.8, (0.2 + 0.1 * Math.min(t.tier || 1, 5)) * (1 + 0.5 * skills.f('treasure')));
   healPlayer(p, heal);
+  { // and loot: a good chance in any chest, always in a place's final one (better in bigger hoards)
+    const luck = loot.stats().fx.luck || 0, lt = Math.max(0, Math.min(1, (Math.hypot(x, z) - 400) / 1200));
+    if (t.tier >= 3 || Math.random() < 0.45 * (1 + luck)) {
+      const r = t.tier >= 5 ? 3 : t.tier >= 4 ? Math.max(2, rollRarity(luck)) : t.tier >= 3 ? Math.max(1, rollRarity(luck)) : rollRarity(luck);
+      loot.drop(makeItem(randomSlot(), r, lt), x + 0.5, y + 1, z + 0.5);
+    }
+  }
   const blocks = t.tier >= 4 ? [[BID.Torch, t.tier === 5 ? 4 : t.tier === 6 ? 3 : 2]] : [];
   giveBlocks(blocks);
   const what = t.tier === 6 ? 'Supply crate' : t.tier >= 5 ? 'THE CASTLE HOARD' : t.tier >= 4 ? 'LEGENDARY TREASURE' : t.tier >= 3 ? 'A great treasure' : t.tier >= 2 ? 'Treasure' : 'A small treasure';
@@ -1440,6 +1494,15 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (!running || !locals[0]) return;
   if (skills.isOpen) { if (['Escape', 'KeyK', 'KeyE', 'Enter'].includes(e.code)) skills.close(); return; }
+  if (loot.isOpen) {
+    if (['Escape', 'KeyI', 'KeyE'].includes(e.code)) loot.close();
+    else if (e.code === 'ArrowUp' || e.code === 'KeyW') loot.move(-1);
+    else if (e.code === 'ArrowDown' || e.code === 'KeyS') loot.move(1);
+    else if (e.code === 'Enter' || e.code === 'Space') loot.use();
+    else if (e.code === 'KeyX' || e.code === 'Delete') loot.toss();
+    return;
+  }
+  if (e.code === 'KeyI' && !e.repeat) { openGear(); return; }
   if (e.code === 'KeyK' && !e.repeat) { skills.open(); return; }
   if (quests.dlg.open) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') quests.primary(); else if (e.code === 'Escape') quests.close(); return; }
   if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
@@ -1567,7 +1630,10 @@ function updatePlayer(p, dt) {
 
   p.placeCd -= dt; p.breakCd -= dt;
   const pad = readPad(p);
-  if (p.slot === 0 && skills.isOpen) {
+  if (p.slot === 0 && loot.isOpen) {
+    mx = 0; mz = 0; jump = false;
+    if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.B) || pressed(PAD.Y) || pressed(PAD.MENU)) loot.close(); }
+  } else if (p.slot === 0 && skills.isOpen) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); }
   } else if (quests.dlg.open) {
@@ -1651,7 +1717,7 @@ function updatePlayer(p, dt) {
     p.sneaking = !swim && !mount && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (mount) sp *= 1 + 0.3 * skills.f('riding');
-    else sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
+    else sp *= (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
     p.wishX = wish.x; p.wishZ = wish.z;
     if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
     if (swim) {

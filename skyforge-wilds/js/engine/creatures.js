@@ -108,7 +108,7 @@ export class Creatures {
     const K = KINDS[kind], y = (y0 ?? groundY(Math.floor(x), Math.floor(z), this.seed)) + 0.5; // (y0: inside a mountain hall)
     const root = makeBody(kind); root.position.set(x, y, z); this.scene.add(root);
     const maxHp = Math.round(K.hp * (1 + 1.8 * t)), dmg = K.dmg * (1 + 0.9 * t);
-    const c = { kind, K, root, pos: root.position, vel: new THREE.Vector3(), yaw: Math.random() * 6.28, hp: maxHp, maxHp, dmg, wind: 0, stun: 0, cd: 1 + Math.random(),
+    const c = { kind, K, root, pos: root.position, vel: new THREE.Vector3(), yaw: Math.random() * 6.28, hp: maxHp, maxHp, dmg, t, wind: 0, stun: 0, cd: 1 + Math.random(),
       home: new THREE.Vector3(x, y, z), phase: 0, atk: 0, hitT: 0, dead: 0, camp, boss, wander: null, wanderT: 0, ground: false };
     if (!K.boss) { c.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.barMap(20), depthWrite: false, transparent: true })); c.bar.scale.set(1.5, 0.19, 1); c.bar.renderOrder = 6; c.bar.visible = false; c.barN = 20; this.scene.add(c.bar); }
     this.list.push(c); return c;
@@ -194,7 +194,11 @@ export class Creatures {
       c.bar.position.set(c.pos.x, c.pos.y + (K.barY ?? 2.0) * K.size + 0.35, c.pos.z);
     }
     const wf = c.wind > 0 ? 1 - c.wind / K.wind : 0;
-    for (const m of c.root.userData.mats) m.emissive.setRGB(c.hitT > 0 ? 0.6 : wf * 0.7, c.hitT > 0 ? 0 : wf * 0.3, 0);
+    // Burning (from a fire weapon) and frozen (frost: slower in everything).
+    if (c.burn) { c.burn.t -= dt; if ((c.burnTick = (c.burnTick || 0) - dt) <= 0) { c.burnTick = 0.5; this.hit(c, c.burn.dps * 0.5, 0, 0, 0, false, true); } if (c.burn.t <= 0 || c.hp <= 0) c.burn = null; }
+    const slow = c.slowT > 0 ? ((c.slowT -= dt), 0.55) : 1; dt *= slow;
+    for (const m of c.root.userData.mats) m.emissive.setRGB(c.hitT > 0 ? 0.6 : c.burn ? 0.55 : wf * 0.7, c.hitT > 0 ? 0 : c.burn ? 0.2 : wf * 0.3, slow < 1 ? 0.45 : 0);
+    if (c.hp <= 0) return;
     c.cd -= dt; c.atk = Math.max(0, c.atk - dt * 3);
     const enraged = K.boss && c.hp < c.maxHp * 0.5; // bosses fight harder at half health
     // The nearest player in reach of its notice (not one who's talking or reading), unless it's strayed too far from home.
@@ -261,25 +265,29 @@ export class Creatures {
     pose(c.root, c.phase, mx || mz ? 1 : 0, c.atk, c.wind > 0 ? 1 - c.wind / K.wind : 0);
   }
   // Player attacks: everything within `reach` in front of the player (a sweeping blow); returns how many it hit.
-  strike(p, fwd, reach, dmg, stagger = 0) {
+  strike(p, fwd, reach, dmg, stagger = 0, onHit = null) {
     let n = 0;
     for (const c of this.list) {
       if (c.hp <= 0) continue;
       tmp.set(c.pos.x - p.pos.x, 0, c.pos.z - p.pos.z); const d = tmp.length(); if (d > reach + 0.5 * c.K.size || Math.abs(c.pos.y - p.pos.y) > 2.5) continue;
       if (d > 0.8 && tmp.normalize().dot(fwd) < 0.45) continue;
-      this.hit(c, dmg, fwd.x * 6, fwd.z * 6, stagger); n++;
+      this.hit(c, dmg, fwd.x * 6, fwd.z * 6, stagger); n++; if (onHit) onHit(c);
     }
     return n;
   }
-  hit(c, dmg, kx, kz, stagger = 0, interrupt = true) {
-    c.hp -= dmg; c.hitT = 0.15; c.vel.y = 3; c.wanderT = 0; c.leap = null;
-    this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
-    if (this.hooks.juice) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
+  // dot: damage over time (a burn): no hop, no shake, a small orange number.
+  hit(c, dmg, kx, kz, stagger = 0, interrupt = true, dot = false) {
+    if (c.hp <= 0) return;
+    c.hp -= dmg; c.wanderT = 0;
+    if (!dot) { c.hitT = 0.15; c.vel.y = 3; c.leap = null; }
+    this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), dot ? '#ff9a3a' : stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
+    if (this.hooks.juice && !dot) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
     const k = c.K.boss ? 0.04 : 0.15; c.pos.x += kx * k; c.pos.z += kz * k;
     if (interrupt && (!c.K.boss || stagger > 0)) { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
     if (c.hp <= 0) {
       const camp = c.camp;
       if (c.K.boss || Math.random() < 0.35) this.dropHerb(c.pos);
+      if (this.hooks.died) this.hooks.died(c);
       if (c.boss) this.hooks.bossDown(c.boss.key);
       if (camp.members.every(m => m.hp <= 0)) this.cleared.set(camp.key, performance.now());
     }
