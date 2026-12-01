@@ -551,11 +551,13 @@ const farStructs = new FarStructures({ scene, world, textures, materials: lodMat
 let questRelock = false;
 const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   toast: m => toast(m), sfx: k => sfx(k), hammerLife: HAMMER_LIFE,
+  reward: r => { if (r.startsWith('tome:')) { const id = r.slice(5); skills.s.lv[id] = Math.min(100, skills.lv(id) + 5); skills.save(); } },
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
+const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0); // (the Heart of the Mountain: +50)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
   hurtPlayer: (p, dmg) => hurtPlayer(p, dmg), bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
@@ -576,11 +578,11 @@ const swingGeo = new THREE.RingGeometry(0.9, 1.25, 18, 1, Math.PI * 0.15, Math.P
 // Being hit: armour takes some of it; at zero you're carried back to the summit (nothing is lost).
 function hurtPlayer(p, dmg) {
   if (!(p.hp > 0)) return;
-  p.hp -= dmg * (inv.has('plate') ? 0.55 : inv.has('chainmail') ? 0.75 : 1) * (1 - 0.35 * skills.f('armour')); p.hurtT = 6;
+  p.hp -= dmg * (inv.has('dwarfplate') ? 0.45 : inv.has('plate') ? 0.55 : inv.has('chainmail') ? 0.75 : 1) * (1 - 0.35 * skills.f('armour')); p.hurtT = 6;
   skills.add('armour', dmg * 0.2);
   if (p.slot === 0) hurtFx.style.opacity = '0.6';
   sfx('tap');
-  if (p.hp <= 0) { p.hp = 0; toast('You were defeated. Back to the summit…'); setTimeout(() => { goHome(p); p.hp = skills.maxHp(); }, 900); }
+  if (p.hp <= 0) { p.hp = 0; toast('You were defeated. Back to the summit…'); setTimeout(() => { goHome(p); p.hp = maxHp(); }, 900); }
 }
 // The sword (and, once you have one, the bow): a sweeping blow at whatever is in front of you.
 function attack(p) {
@@ -591,7 +593,7 @@ function attack(p) {
   const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
   if (!p.swingFx) { p.swingFx = new THREE.Mesh(swingGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); scene.add(p.swingFx); }
   const m = p.swingFx; m.position.set(p.pos.x, p.pos.y + 1.4, p.pos.z).addScaledVector(fwd, 1.3); m.lookAt(p.pos.x, p.pos.y + 1.4, p.pos.z); m.rotation.z += Math.random() * 2; m.material.opacity = 0.7;
-  const dmg = (inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade'));
+  const dmg = (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade'));
   const hits = creatures.strike(p, flat, 3.4, dmg);
   if (hits) { sfx('break'); skills.add('blade', 2 * hits); return true; }
   if (inv.has('bow') || inv.has('goldbow')) { creatures.shoot(p.pos.x, p.pos.y + 1.55, p.pos.z, 0, 0, 0, 45 * (1 + 0.3 * skills.f('marksman')), (inv.has('goldbow') ? 36 : 18) * (1 + skills.f('marksman')), true, fwd); sfx('click'); }
@@ -599,7 +601,7 @@ function attack(p) {
 }
 function updateCombat(dt) {
   for (const p of locals) {
-    const max = skills.maxHp();
+    const max = maxHp();
     if (p.hp === undefined) p.hp = max;
     p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
     if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
@@ -608,8 +610,8 @@ function updateCombat(dt) {
   creatures.update(dt, locals.filter(p => p.ready));
   quests.update(dt, locals);
   const p0 = locals[0]; if (!p0) return;
-  hpBar.hidden = p0.hp >= skills.maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
-  hpBar.firstChild.style.width = (100 * p0.hp / skills.maxHp()) + '%';
+  hpBar.hidden = p0.hp >= maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
+  hpBar.firstChild.style.width = (100 * p0.hp / maxHp()) + '%';
   skills.tick(dt);
   signposts.update(dt, p0);
   const h = skills.explore(p0, dt); hintEl.hidden = !h; if (h) hintEl.textContent = `✧ Something undiscovered lies ${quests.where(h, p0)}`;
@@ -2718,7 +2720,7 @@ function updatePlayer(p, dt) {
     const fly = p.freeFly || (p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount));
     const horse = p.mount === 'horse' && inv.has('horse');
     p.gliding = !fly && !swim && jump && !p.onGround && v.y < -1; // anyone can glide
-    if (p.gliding) { wish.copy(fwd).multiplyScalar(9 * (1 + 0.3 * skills.f('acrobatics'))).addScaledVector(right, mx * 4); }
+    if (p.gliding) { wish.copy(fwd).multiplyScalar(9 * (1 + 0.3 * skills.f('acrobatics')) * (inv.has('cloak') ? 1.4 : 1)).addScaledVector(right, mx * 4); }
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : fly ? 6 : p.gliding ? 1.5 : 5));
     let sp = swim && !p.freeFly ? (horse ? 1 : 0.65) : fly ? (p.freeFly ? 5 : p.mount === 'cloud' ? 1.7 : 2.4) : horse ? 2.3 : 1;
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
@@ -2744,7 +2746,7 @@ function updatePlayer(p, dt) {
     } else {
       v.y = Math.max(-60, v.y - CFG.gravity * dt);
       if (jump && p.onGround) { v.y = (inv.has('boots') || horse ? 11.6 : CFG.jumpVelocity) * (horse ? 1 + 0.12 * skills.f('riding') : 1 + 0.22 * skills.f('acrobatics')); p.onGround = false; if (!horse) skills.add('acrobatics', 1); }
-      if (p.gliding) v.y = Math.max(v.y, -2.4 * (1 - 0.45 * skills.f('acrobatics')));
+      if (p.gliding) v.y = Math.max(v.y, -2.4 * (1 - 0.45 * skills.f('acrobatics')) * (inv.has('cloak') ? 0.6 : 1));
     }
     // Collide in small substeps so fast movement never tunnels through blocks.
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt / 0.2));

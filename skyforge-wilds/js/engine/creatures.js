@@ -73,11 +73,11 @@ export class Creatures {
     }
     // Guards on the ledge in front of each dwarven door.
     for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: ['orc', 'archer', 'orc', 'goblin'] });
-    for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, team: ['warlord', 'orc', 'archer', 'goblin'], boss: b });
+    for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: ['warlord', 'orc', 'archer', 'goblin'], boss: b });
     return out;
   }
-  spawn(kind, x, z, camp, boss) {
-    const K = KINDS[kind], y = groundY(Math.floor(x), Math.floor(z), this.seed) + 0.5;
+  spawn(kind, x, z, camp, boss, y0) {
+    const K = KINDS[kind], y = (y0 ?? groundY(Math.floor(x), Math.floor(z), this.seed)) + 0.5; // (y0: inside a mountain hall)
     const root = makeBody(kind); root.position.set(x, y, z); this.scene.add(root);
     const c = { kind, K, root, pos: root.position, vel: new THREE.Vector3(), yaw: Math.random() * 6.28, hp: K.hp, cd: 1 + Math.random(),
       home: new THREE.Vector3(x, y, z), phase: 0, atk: 0, hitT: 0, dead: 0, camp, boss, wander: null, wanderT: 0, ground: false };
@@ -97,7 +97,7 @@ export class Creatures {
       if (this.camps.has(key)) continue;
       const t = this.cleared.get(key); if (t && performance.now() - t < 6 * 60000) continue; // cleared: back in 6 minutes
       const camp = { key, members: [] };
-      k.team.forEach((kind, i) => { const a = i * 2.4, r = i ? 4 + i : 0; camp.members.push(this.spawn(kind, k.x + Math.cos(a) * r, k.z + Math.sin(a) * r, camp, i === 0 ? k.boss : null)); });
+      k.team.forEach((kind, i) => { const a = i * 2.4, r = i ? 4 + i : 0; camp.members.push(this.spawn(kind, k.x + Math.cos(a) * r, k.z + Math.sin(a) * r, camp, i === 0 ? k.boss : null, k.y)); });
       this.camps.set(key, camp);
     }
     for (const [key, camp] of this.camps) {
