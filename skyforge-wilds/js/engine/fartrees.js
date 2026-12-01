@@ -13,7 +13,8 @@ const SHAPES = [
   [[0.7, 4.5, 0.7, 2.25, 0x6a4a2e], [7, 1.4, 7, 5, 0x6a7a2e]],
 ];
 function shape(boxes) {
-  return mergeGeometries(boxes.map(([w, h, d, y, c]) => {
+  return mergeGeometries(boxes.map(([w, h, d, y, c], i) => {
+    if (i === 0) { h += 4; y += 2; } else y += 4; // (four blocks taller, like the real ones)
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(0, y, 0); g.deleteAttribute('uv');
     const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3);

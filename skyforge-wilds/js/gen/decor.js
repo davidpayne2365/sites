@@ -42,6 +42,11 @@ const TREES = {
 export function tree(vol, x, y, z, kind = 'oak', scale = 1) {
   const t = TREES[kind] || TREES.oak, rng = new RNG(hash(x, y, z, 0x7ee));
   const log = B(t.log), leaves = B(t.leaves);
+  // Tall trunks: four blocks of bare trunk under every tree, so you can walk between them under the leaves.
+  const LIFT = 4;
+  vol.fill(x, y, z, x, y + LIFT - 1, z, log);
+  if (kind === 'jungle' && scale > 0.9) vol.fill(x, y, z, x + 1, y + LIFT - 1, z + 1, log);
+  y += LIFT;
   if (kind === 'pine') {
     const h = Math.round(rng.int(9, 13) * scale);
     vol.fill(x, y, z, x, y + h - 1, z, log);
