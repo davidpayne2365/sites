@@ -1881,7 +1881,9 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.UP)) useAbility(p, 2);
     if (pressed(PAD.DOWN)) useAbility(p, 3);
     if (pressed(PAD.LEFT) && p.slot === 0) { openFullMap(p); return; } // D-pad ←: the map
-    if (pressed(PAD.RIGHT)) toggleTorch(p); // D-pad →: torch on / off
+    // D-pad →: tap for the torch on / off; hold for the Homestone (it asks first: A yes, B no).
+    if (now[PAD.RIGHT]) { p.rightT = (p.rightT || 0) + dt; if (p.rightT > 0.6 && !p.rightDone) { p.rightDone = true; askRecall(p); } }
+    else if (p.rightT) { if (!p.rightDone) toggleTorch(p); p.rightT = 0; p.rightDone = false; }
     // RT attacks, LT blocks. Hold RT to keep swinging.
     p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
