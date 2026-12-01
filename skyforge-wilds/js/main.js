@@ -10,6 +10,7 @@ import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
 import { Dinos, SPECIES } from './engine/dinos.js';
 import { FarTrees } from './engine/fartrees.js';
+import { Weather } from './engine/weather.js';
 import { Loot, makeItem } from './engine/loot.js';
 import { ExploreMap } from './engine/map.js';
 import { DaySky } from './engine/sky.js';
@@ -222,6 +223,7 @@ skyDome.layers.set(FAR_LAYER);
 const daySky = new DaySky(scene);
 const music = new Music(); // the soundtrack (see the Music panel below)
 daySky.mesh.layers.set(FAR_LAYER); daySky.mesh.visible = false;
+const weather = new Weather(scene, daySky, FAR_LAYER); // rain, storms, lightning (see weather.js)
 const farCam = new THREE.PerspectiveCamera(75, 1, 6, 16000);
 farCam.layers.set(FAR_LAYER);
 hemi.layers.enableAll(); sun.layers.enableAll(); // light both passes
@@ -966,7 +968,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, dinos, farTrees, loot, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, dinos, farTrees, loot, weather, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1987,6 +1989,8 @@ function frame(now) {
   const fogBase = tmpFog2;
   let minL = 0.04;
   if (skyKind === 'dynamic') {
+    { const q = locals[0]; if (q) weather.update(dt, time, q.camera.position, 1 - Math.max(0, Math.min(1, ((q.skyU ?? 1) - 0.3) / 0.4)), q.pos.y); }
+    chunkUniforms.haze.value = 0.5 + 0.45 * weather.v.storm + 0.2 * weather.v.rain;
     daySky.update(running ? dt : dt * 0.3, time);
     chunkUniforms.dayColor.value.copy(daySky.ambient);
     chunkUniforms.sunColor.value.copy(daySky.direct);
@@ -2031,7 +2035,7 @@ function frame(now) {
     chunkUniforms.glowColor.value.copy(chunkUniforms.torchColor.value);
     chunkUniforms.caveFill.value.set(0);
     chunkUniforms.minLight.value = inv.has('lantern') && u < 0.6 ? 0.2 : minL;
-    const surfaceFar = 60000;
+    const surfaceFar = 60000 * (1 - 0.98 * Math.min(1, weather.v.storm + 0.25 * weather.v.rain)); // (a storm closes the distance in)
     chunkUniforms.fogFar.value = 60 + (surfaceFar - 60) * u * u;
     chunkUniforms.fogNear.value = chunkUniforms.fogFar.value * (0.25 + 0.5 * u); // clear view almost to the edge
     farUniforms.center.value.set(p.pos.x, p.pos.z); farUniforms.inner.value = loadedR;

@@ -1,0 +1,130 @@
+// Weather: clear skies, soft spring rain, and thunderstorms (racing dark clouds, heavy slanting rain, lightning
+// bolts and thunder that rolls in after the flash, later the farther away it struck). It changes every few minutes
+// and blends in slowly. The sky (sky.js) reads storm / rain / flash / wind from here; the sounds are made on the fly
+// (no recordings) and follow the "Weather & ambience" switch.
+import * as THREE from 'three';
+import { audio, soundOn } from './music.js';
+
+const STATES = {
+  clear: { cover: 0.5, storm: 0, rain: 0, wind: 1 },
+  rain: { cover: 0.3, storm: 0.25, rain: 0.55, wind: 2.5 },
+  storm: { cover: 0.06, storm: 1, rain: 1, wind: 6 },
+};
+const N = 7000; // rain streaks at full strength
+
+function rainMesh() {
+  const seed = new Float32Array(N * 2 * 3), tail = new Float32Array(N * 2), pos = new Float32Array(N * 2 * 3);
+  for (let i = 0; i < N; i++) {
+    const a = Math.random(), b = Math.random(), c = Math.random();
+    for (let k = 0; k < 2; k++) { seed.set([a, b, c], (i * 2 + k) * 3); tail[i * 2 + k] = k; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 3)); g.setAttribute('tail', new THREE.BufferAttribute(tail, 1));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector2() }, alpha: { value: 0.35 } },
+    vertexShader: `uniform float time; uniform vec3 center; uniform vec2 wind; attribute vec3 seed; attribute float tail;
+      void main() {
+        const float S = 48.0, HT = 40.0, FALL = 28.0;
+        float y = HT * 0.5 - mod(seed.y * HT + time * FALL * (0.85 + 0.3 * seed.z), HT);
+        vec2 xz = (fract((seed.xz * S - center.xz) / S) - 0.5) * S + center.xz;
+        vec3 p = vec3(xz.x, center.y + y, xz.y) - vec3(wind.x, -FALL, wind.y) * 0.035 * tail;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: 'uniform float alpha; void main() { gl_FragColor = vec4(0.72, 0.77, 0.86, alpha); }',
+    transparent: true, depthWrite: false,
+  });
+  const mesh = new THREE.LineSegments(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; g.setDrawRange(0, 0);
+  return mesh;
+}
+// A jagged lightning bolt from the clouds to the ground (a few thin glowing boxes).
+function bolt(x, z, y0, y1) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xeef2ff, transparent: true, opacity: 1, depthWrite: false, fog: false });
+  let px = x, pz = z, py = y0;
+  while (py > y1) {
+    const ny = Math.max(y1, py - 8 - Math.random() * 14), nx = px + (Math.random() - 0.5) * 14, nz = pz + (Math.random() - 0.5) * 14;
+    const a = new THREE.Vector3(px, py, pz), b = new THREE.Vector3(nx, ny, nz), len = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, len, 1.2), mat); m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m);
+    px = nx; pz = nz; py = ny;
+  }
+  return g;
+}
+
+export class Weather {
+  constructor(scene, sky, layer) {
+    Object.assign(this, { scene, sky, layer });
+    this.state = 'clear'; this.next = 150 + Math.random() * 150;
+    this.v = { ...STATES.clear }; this.flash = 0; this.strikeT = 6; this.flashes = []; this.bolts = []; this.thunders = [];
+    this.rain = rainMesh(); scene.add(this.rain);
+  }
+  set(name) { if (STATES[name]) { this.state = name; this.next = 240 + Math.random() * 240; } }
+  // indoor: 0 out under the sky .. 1 inside (no rain, muffled sound); cam: where to rain around; ground: height below.
+  update(dt, time, cam, indoor, ground) {
+    // Every few minutes, the weather turns: clear → rain or a storm → clear (rain sometimes builds to a storm).
+    if ((this.next -= dt) <= 0) {
+      const r = Math.random();
+      this.set(this.state === 'clear' ? (r < 0.62 ? 'rain' : 'storm') : this.state === 'rain' && r < 0.25 ? 'storm' : 'clear');
+      if (this.state === 'clear') this.next = 200 + Math.random() * 260;
+    }
+    const goal = STATES[this.state], k = 1 - Math.exp(-dt / 20);
+    for (const key of ['cover', 'storm', 'rain', 'wind']) this.v[key] += (goal[key] - this.v[key]) * k;
+    // Lightning, in a storm: a bolt somewhere around you, a flicker or two, and thunder after it.
+    if (this.v.storm > 0.7 && (this.strikeT -= dt) <= 0) {
+      this.strikeT = 4 + Math.random() * 11;
+      const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 700, x = cam.x + Math.cos(a) * d, z = cam.z + Math.sin(a) * d;
+      const b = bolt(x, z, ground + 260, ground); b.layers.set(this.layer); b.children.forEach(m => m.layers.set(this.layer)); this.scene.add(b); this.bolts.push({ b, t: 0.25 });
+      const bright = 1.2 - Math.min(0.8, d / 900);
+      this.flashes.push({ at: 0, v: bright }, { at: 0.12, v: 0 }, { at: 0.2, v: bright * 0.7 });
+      this.thunders.push({ at: d / 340, near: 1 - Math.min(1, d / 820) });
+    }
+    this.flash = Math.max(0, this.flash - dt * 6);
+    this.flashes = this.flashes.filter(f => { f.at -= dt; if (f.at <= 0) { this.flash = Math.max(this.flash, f.v); return false; } return true; });
+    this.bolts = this.bolts.filter(o => { o.t -= dt; if (o.t <= 0) { this.scene.remove(o.b); o.b.children.forEach(m => m.geometry.dispose()); return false; } return true; });
+    this.thunders = this.thunders.filter(t => { t.at -= dt; if (t.at <= 0) { this.thunder(t.near, indoor); return false; } return true; });
+    // Tell the sky.
+    const W = this.sky.w; W.storm = this.v.storm; W.rain = this.v.rain; W.wind = this.v.wind; W.flash = this.flash;
+    this.sky.uniforms.cover.value = this.v.cover;
+    // The rain itself, around you (none inside a mountain or under deep cover).
+    const out = 1 - indoor, amount = this.v.rain * out;
+    const u = this.rain.material.uniforms; u.time.value = time; u.center.value.copy(cam);
+    u.wind.value.set(this.v.wind * 1.1, this.v.wind * 0.5); u.alpha.value = 0.22 + 0.2 * this.v.storm;
+    this.rain.geometry.setDrawRange(0, Math.floor(N * Math.min(1, amount)) * 2);
+    this.sound(amount, indoor);
+  }
+  // Rain: filtered noise, a soft hiss in spring rain, a roar with a low rumble in a storm.
+  sound(amount, indoor) {
+    const ctx = audio.ctx; if (!ctx) return;
+    const want = soundOn.ambience ? amount : 0;
+    if (!this.rs) {
+      if (want < 0.01) return;
+      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.6 + last * 3; }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 350;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(audio.sfx); src.start();
+      this.rs = { g, lp };
+    }
+    const t = ctx.currentTime;
+    this.rs.g.gain.setTargetAtTime(want * (0.16 + 0.14 * this.v.storm) * (1 - 0.7 * indoor), t, 0.5);
+    this.rs.lp.frequency.setTargetAtTime(indoor > 0.5 ? 700 : 1600 + 1400 * this.v.storm, t, 0.5);
+  }
+  // Thunder: a crack (when it's close) and a long low roll.
+  thunder(near, indoor) {
+    if (!soundOn.ambience) return;
+    const ctx = audio.ctx; if (!ctx) return;
+    const dur = 4 + 3 * Math.random(), len = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / ctx.sampleRate, w = Math.random() * 2 - 1; b = (b + 0.03 * w) / 1.03;
+      const roll = Math.exp(-t / (dur * 0.35)) * (0.6 + 0.4 * Math.sin(t * 3.1) * Math.sin(t * 1.7));
+      const crack = near > 0.5 ? Math.exp(-t * 9) * w * near : 0;
+      d[i] = b * 9 * roll + crack * 0.8;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = indoor > 0.5 ? 220 : 380 + 900 * near;
+    const g = ctx.createGain(); g.gain.value = (0.35 + 0.6 * near) * (1 - 0.5 * indoor);
+    src.connect(lp); lp.connect(g); g.connect(audio.sfx); src.start();
+  }
+}
