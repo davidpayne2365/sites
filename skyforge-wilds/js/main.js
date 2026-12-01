@@ -21,7 +21,7 @@ import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
-import { Inventory, TORCH_TIME } from './engine/inventory.js';
+import { Inventory } from './engine/inventory.js';
 import { GROUND } from './gen/util.js';
 import { spawnPoint, CITY_H, siteOf, mountSites } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
@@ -809,20 +809,16 @@ const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
 // The hotbar only ever holds torches (held to light the way).
 const onBar = id => id === BID.Torch; // (the hotbar only ever holds torches)
-function loadHotbar(slot) {
-  let ids = null;
-  try { ids = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.' + slot)); } catch (e) { /* ignore */ }
-  if (!Array.isArray(ids) || ids.length !== HOTBAR_SIZE) ids = [BID.Torch, 0, 0, 0, 0, 0, 0, 0, 0];
-  ids = ids.map(id => (id && blockById(id) && !blockById(id).hidden && onBar(id) ? id : 0));
-  if (inv.count(BID.Torch) && !ids.includes(BID.Torch)) { const k = ids.indexOf(0); if (k >= 0) ids[k] = BID.Torch; }
-  return ids;
+function loadHotbar() {
+  // Slot 1 is always your torch (it never burns out); the rest are empty for now.
+  return [BID.Torch, 0, 0, 0, 0, 0, 0, 0, 0];
 }
 function saveHotbar(p) { try { localStorage.setItem('skyforge.wilds.hotbar.v2.' + p.slot, JSON.stringify(p.favs)); } catch (e) { /* ignore */ } }
 function renderHotbar(p) {
   [...p.hud.bar.children].forEach((el, i) => {
     const id = p.favs[i], n = id ? inv.count(id) : 0, b = n ? blockById(id) : null;
     const img = el.querySelector('img'), cnt = el.querySelector('b');
-    if (b) { if (img.getAttribute('src') !== b.icon) img.src = b.icon; img.style.visibility = 'visible'; img.alt = b.name; el.title = `${b.name} ×${n}`; cnt.textContent = n; }
+    if (b) { if (img.getAttribute('src') !== b.icon) img.src = b.icon; img.style.visibility = 'visible'; img.alt = b.name; el.title = id === BID.Torch ? 'Torch (never burns out)' : `${b.name} ×${n}`; cnt.textContent = id === BID.Torch ? '' : n; }
     else { img.style.visibility = 'hidden'; el.title = 'Empty'; cnt.textContent = ''; }
     el.classList.toggle('sel', i === p.favIdx);
   });
@@ -1207,21 +1203,12 @@ function breakBlock(p) {
   if (attack(p)) return;
   if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) notice('The great door is sealed. Bring Thrain every relic first.');
 }
-// Torches: hold one (select it on the hotbar) and it lights up around you. Each burns for TORCH_TIME seconds,
-// then the next one lights, until you run out.
-let torchSaveT = 0;
+// Your torch: hold it (slot 1 on the hotbar) and it lights up around you. It never burns out.
 function updateTorch(dt, time) {
   const p = locals[0], u = chunkUniforms.heldLight.value;
   const n = inv.count(BID.Torch);
   const lit = p && running && p.selected === BID.Torch && n > 0;
   if (lit) {
-    inv.torchT -= dt;
-    if (inv.torchT <= 0) {
-      inv.take(BID.Torch); inv.torchT = TORCH_TIME; refreshHotbars();
-      const left = inv.count(BID.Torch);
-      toast(left ? `A torch burned out: ${left} left` : 'Your last torch burned out');
-    }
-    torchSaveT -= dt; if (torchSaveT <= 0) { torchSaveT = 5; inv.save(); }
     const flick = 0.9 + 0.06 * Math.sin(time * 11.3) + 0.04 * Math.sin(time * 23.7);
     u.set(p.pos.x, p.pos.y + 1.4, p.pos.z, flick);
   } else if (p && inv.has('lantern') && (p.skyU ?? 1) < 0.45) {
@@ -1252,7 +1239,7 @@ function openChest(p) {
       loot.drop(makeItem(themedSlot(siteKind(x, z)), r, lt), x + 0.5, y + 1, z + 0.5);
     }
   }
-  const blocks = t.tier >= 4 ? [[BID.Torch, t.tier === 5 ? 4 : t.tier === 6 ? 3 : 2]] : [];
+  const blocks = []; // (no torches: yours lasts for ever)
   giveBlocks(blocks);
   const what = t.tier === 6 ? 'Supply crate' : t.tier >= 5 ? 'THE CASTLE HOARD' : t.tier >= 4 ? 'LEGENDARY TREASURE' : t.tier >= 3 ? 'A great treasure' : t.tier >= 2 ? 'Treasure' : 'A small treasure';
   const bl = blocks.slice(0, 3).map(([id, n]) => `${n} ${blockById(id).name}${n > 1 && id === BID.Torch ? 'es' : ''}`).join(', ') + (blocks.length > 3 ? ` +${blocks.length - 3} more` : '');
