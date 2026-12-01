@@ -50,13 +50,14 @@ export function rawHeight(x, z, seed) {
   // The outer range: a towering wall of sharp, snowy peaks all the way round.
   h += ring * (220 + Math.pow(r, 1.25) * 200);
   // The edge of the world: a sheer wall nobody climbs over.
-  h += sm(R_EDGE - 10, R_EDGE, d) * 60;
   // Rivers wind across the valley floor (and fade out as the land climbs into the range).
   const rv = Math.abs(fbm2(x / 700, z / 700, s + 53, 3) - 0.5), w = 0.02;
   const carve = (1 - sm(w * 0.35, w * 2.4, rv)) * (1 - sm(0.05, 0.3, ring)) * (1 - peaks);
   h += (WATER - 4 - h) * carve;
   // Lakes in the lowest hollows of the valley.
   h -= sm(0.3, 0.12, fbm2(x / 800, z / 800, s + 11, 3)) * 14 * (1 - ring);
+  // The edge of the world: past the outer crest the mountains fall away into the sea.
+  h += (WATER - 12 - h) * sm(R_EDGE - 380, R_EDGE, d);
   return Math.max(4, Math.min(H - 8, h));
 }
 

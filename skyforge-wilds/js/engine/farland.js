@@ -4,7 +4,7 @@
 // blocks, blended by height and slope, so the step from real blocks to far land is hard to see. Each ring rebuilds a
 // few rows per frame when you've moved far enough (no hitch, no fans).
 import * as THREE from 'three';
-import { groundAt, WATER, SNOW } from '../gen/terrain.js';
+import { groundAt, WATER, SNOW, R_EDGE } from '../gen/terrain.js';
 import { fbm2 } from '../gen/util.js';
 import { texUrl } from '../blocks.js';
 
@@ -28,6 +28,7 @@ function material(uniforms, extra) {
       uniform sampler2D tG, tR, tS, tD; varying vec4 vW4; varying vec2 vAux; varying vec3 vN, vP; varying float vD;
       void main() {
         if (length(vP.xz - center) < inner - 24.0) discard;                       // the real blocks are there
+        if (length(vP.xz) > ${(R_EDGE + 40).toFixed(1)}) discard;                       // past the edge of the world: the sea
         vec2 hd = abs(vP.xz - holeCenter); if (max(hd.x, hd.y) < holeHalf) discard; // the finer ring is there
         vec2 uv = vP.xz;                                                          // one photo per block, like the blocks
         vec3 g = mix(vec3(0.085, 0.15, 0.045), texture2D(tG, uv).rgb, 0.3) * (1.0 - 0.45 * vAux.x); // green, with the photo's grain (darker under forest)
@@ -107,8 +108,25 @@ export class FarLand {
     const none = { holeCenter: { value: new THREE.Vector2() }, holeHalf: { value: -1 } };
     this.fine = new Ring(scene, layer, material(uniforms, none), seed, 96, 8, 0.6);        // ~770 blocks across
     this.coarse = new Ring(scene, layer, material(uniforms, this.hole), seed, 120, 44, 1.4); // the whole world
+    // The sea round the world, out to the horizon: one big flat sheet that follows you (it costs next to nothing).
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: `varying vec3 vP; varying float vD; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vec4 mv = viewMatrix * p; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze; varying vec3 vP; varying float vD;
+        void main() {
+          if (length(vP.xz) < ${(R_EDGE - 60).toFixed(1)}) discard;
+          vec3 col = vec3(0.05, 0.1, 0.14) * (dayColor + sunColor * max(sunDir.y, 0.0));
+          col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(1500.0, 12000.0, vD)));
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.sea.rotation.x = -Math.PI / 2; this.sea.position.y = WATER - 0.15; this.sea.frustumCulled = false; this.sea.layers.set(layer);
+    scene.add(this.sea);
   }
   update(px, pz) {
+    this.sea.position.x = px; this.sea.position.z = pz;
     this.coarse.update(px, pz, 6);
     if (this.fine.update(px, pz, 8)) {
       // The coarse ring leaves out what the fine ring covers (less a margin, so there's never a gap).
