@@ -756,6 +756,7 @@ const online = createOnline({ creatures, remotePlayers, world, locals, toast: m 
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), busy: p => quests.dlg.open || !!p.dead,
   died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); }, scene,
   parked: () => dinos.list.filter(d => !d.rider && d.hp > 0),
+  scale: n => { if (n !== (creatures.scale || 1) && n > 1) toast(`Foes are ${n === 2 ? 'twice' : n + ' times'} as tough with ${n} of you`); creatures.setScale(n); },
   // Joined: the host's time of day and weather (yours stop changing on their own until you leave).
   sky: { get: () => ({ tod: +daySky.tod.toFixed(4), w: weather.state }),
     set: s => { if (daySky.mode === 'cycle' && typeof s.tod === 'number' && Math.abs(s.tod - daySky.tod) > 0.003) daySky.tod = s.tod; if (s.w && s.w !== weather.state) weather.set(s.w); weather.next = 1e9; },

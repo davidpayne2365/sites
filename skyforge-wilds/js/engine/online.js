@@ -36,34 +36,67 @@ export function createOnline(ctx) {
   O.connect = (code, role) => {
     if (!/^[A-Z0-9-]{3,16}$/.test(code)) { setStatus('That code doesn\'t look right (like WOLF-4821)'); return; }
     O.leave(true);
-    O.room = code; O.role = role; O.hostId = role === 'host' ? me : null;
+    O.room = code; O.role = role; O.hostId = role === 'host' ? me : null; O.everJoined = false; O.tries = 0; O.reconnecting = false;
     setStatus(role === 'host' ? `Starting room ${code}…` : `Joining ${code}…`);
-    const url = location.origin.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(code) + '&id=' + me;
-    let ws; try { ws = new WebSocket(url); } catch (e) { setStatus('Could not connect'); return; }
-    O.ws = ws;
-    ws.onopen = () => { send({ t: 'hello', id: me, name, host: role === 'host', seed: cfg.seed }); setStatus(role === 'host' ? `Hosting ${code}: waiting for players` : `Connected to ${code}: looking for the host…`); };
-    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } handle(m); };
-    ws.onclose = () => { if (O.ws !== ws) return; O.ws = null; cleanup(); setStatus(O.room ? 'Disconnected' : 'Not connected'); if (O.room) toast('Online: disconnected'); };
-    ws.onerror = () => setStatus('Could not reach the room');
+    open();
   };
+  function open() {
+    const code = O.room, role = O.role;
+    const url = location.origin.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(code) + '&id=' + me;
+    let ws; try { ws = new WebSocket(url); } catch (e) { lost(); return; }
+    O.ws = ws; O.lastMsg = performance.now();
+    ws.onopen = () => {
+      O.tries = 0; clearTimeout(O.giveUp);
+      send({ t: 'hello', id: me, name, host: role === 'host', seed: cfg.seed });
+      if (O.reconnecting) toast('Online: reconnected');
+      O.reconnecting = false;
+      setStatus(role === 'host' ? `Hosting ${code}: ${O.peers.size ? O.peers.size + 1 + ' playing' : 'waiting for players'}` : `Connected to ${code}: looking for the host…`);
+    };
+    ws.onmessage = e => { O.lastMsg = performance.now(); let m; try { m = JSON.parse(e.data); } catch (err) { return; } handle(m); };
+    ws.onclose = () => { if (O.ws !== ws) return; O.ws = null; if (O.room) lost(); else cleanup(); };
+    ws.onerror = () => {};
+  }
+  // A dropped connection (flickering internet): keep trying, quietly. For 20 seconds everything waits just as it was
+  // (the others, the foes); after that you play on your own until it's back, and then you're straight back in.
+  function lost() {
+    if (!O.reconnecting) {
+      O.reconnecting = true; toast('Online: connection lost, reconnecting…');
+      clearTimeout(O.giveUp); O.giveUp = setTimeout(() => { if (!O.active() && O.room) { cleanup(); setStatus(`Reconnecting to ${O.room}… (on your own meanwhile)`); } }, 20000);
+    }
+    setStatus(`Reconnecting to ${O.room}…`);
+    const wait = Math.min(8000, 1000 * 2 ** Math.min(O.tries++, 3));
+    clearTimeout(O.retryT); O.retryT = setTimeout(() => { if (O.room && !O.ws) open(); }, wait);
+  }
+  // Every two seconds: a small "still here" (so a quiet game isn't mistaken for a dead line), and a check that the
+  // line hasn't gone silently dead (no word from anyone for 8 seconds while others are in the room).
+  setInterval(() => {
+    if (!O.active()) return;
+    send({ t: 'k', id: me });
+    if (O.peers.size && performance.now() - O.lastMsg > 8000) { const ws = O.ws; O.ws = null; try { ws.close(); } catch (e) { /* ignore */ } lost(); }
+  }, 2000);
   O.leave = quiet => {
-    const ws = O.ws; O.ws = null; O.room = null; O.role = null; O.hostId = null;
+    const ws = O.ws; O.ws = null; O.room = null; O.role = null; O.hostId = null; O.reconnecting = false;
+    clearTimeout(O.retryT); clearTimeout(O.giveUp);
     if (ws) try { ws.close(); } catch (e) { /* ignore */ }
     cleanup(); if (!quiet) setStatus('Not connected');
   };
+  // Foes get tougher with company (hosting): twice the health and the hurt for two players, three times for three...
+  function rescale() { if (ctx.scale) ctx.scale(O.isHost() ? 1 + O.peers.size : 1); }
   // Back to a game of your own: no copies of someone else's foes, no one else's avatar.
   function cleanup() {
-    for (const id of [...O.peers.keys()]) dropPeer(id);
+    for (const id of [...O.peers.keys()]) dropPeer(id, true);
     if (ctx.sky) ctx.sky.follow(false);
+    if (ctx.scale) ctx.scale(1);
     if (creatures.puppet) { creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); }
     creatures.onShot = null;
   }
-  function dropPeer(id) {
+  function dropPeer(id, quiet) {
     const p = O.peers.get(id); if (!p) return;
+    clearTimeout(p.awayT);
     O.peers.delete(id); O.proxies.delete(id); remotePlayers.remove(id); showDinos(id, []);
     if (id === O.hostId && O.role === 'guest') { O.hostId = null; if (ctx.sky) ctx.sky.follow(false); creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); toast('The host left: your world runs its own foes again'); setStatus(`In ${O.room}: the host left`); }
-    else toast(`${p.name} left`);
-    O.onChange();
+    else if (!quiet) toast(`${p.name} left`);
+    rescale(); O.onChange();
   }
   function becomeGuestOf(id) {
     O.hostId = id;
@@ -74,17 +107,27 @@ export function createOnline(ctx) {
   function handle(m) {
     if (m.t === 'room') { if (O.role === 'guest' && !m.ids.length) setStatus(`No one is in ${O.room} yet: check the code`); return; }
     if (m.t === 'join') { send({ t: 'hello', id: me, name, host: O.role === 'host', seed: cfg.seed, to: m.id }); return; }
-    if (m.t === 'leave') { dropPeer(m.id); return; }
+    if (m.t === 'leave') { // (gone: maybe just a flicker, so they get 20 seconds to come back before they're dropped)
+      const p = O.peers.get(m.id); if (!p) return;
+      p.away = true; O.proxies.delete(m.id); toast(`${p.name} lost connection…`);
+      clearTimeout(p.awayT); p.awayT = setTimeout(() => dropPeer(m.id), 20000); return;
+    }
+    if (m.t === 'k') return;
     if (m.to && m.to !== me) return;
     if (m.t === 'hello') {
-      const fresh = !O.peers.has(m.id);
-      O.peers.set(m.id, { id: m.id, name: String(m.name || 'Player').slice(0, 16), host: !!m.host });
-      if (fresh) { toast(`${O.peers.get(m.id).name} joined`); if (!O.peers.get(m.id).seen) send({ t: 'hello', id: me, name, host: O.role === 'host', seed: cfg.seed, to: m.id }); }
-      O.peers.get(m.id).seen = true;
+      const old = O.peers.get(m.id), fresh = !old;
+      if (old && old.away) { clearTimeout(old.awayT); old.away = false; toast(`${old.name} is back`); }
+      if (fresh) {
+        O.peers.set(m.id, { id: m.id, name: String(m.name || 'Player').slice(0, 16), host: !!m.host });
+        toast(`${O.peers.get(m.id).name} joined`);
+        send({ t: 'hello', id: me, name, host: O.role === 'host', seed: cfg.seed, to: m.id });
+      }
       if (m.host && O.role === 'guest' && O.hostId !== m.id) {
         if (m.seed !== cfg.seed) toast('Different worlds! Both of you need the same world seed');
-        becomeGuestOf(m.id); O.teleport = true;
+        becomeGuestOf(m.id); if (!O.everJoined) O.teleport = true; // (only the first time: back after a drop, you stay where you are)
+        O.everJoined = true;
       }
+      rescale();
       if (O.role === 'host') creatures.onShot = a => send({ t: 'shot', a });
       setStatus(O.role === 'host' ? `Hosting ${O.room}: ${O.peers.size + 1} playing` : `In ${O.room}: ${O.peers.size + 1} playing`);
       return;

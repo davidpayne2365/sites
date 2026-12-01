@@ -215,6 +215,7 @@ export class Creatures {
       g.strokeText(`${c.elite} ${K.name}`, 128, 28); g.fillText(`${c.elite} ${K.name}`, 128, 28);
       c.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthWrite: false, transparent: true })); c.tag.scale.set(3.2, 0.5, 1); this.scene.add(c.tag);
     }
+    c.baseMax = c.maxHp; c.baseDmg = c.dmg; if ((this.scale || 1) !== 1) { c.maxHp = c.hp = Math.round(c.baseMax * this.scale); c.dmg = c.baseDmg * this.scale; } // (online: tougher with company)
     if (!K.boss) { c.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.barMap(20), depthWrite: false, transparent: true })); c.bar.scale.set(1.5, 0.19, 1); c.bar.renderOrder = 6; c.bar.visible = false; c.barN = 20; this.scene.add(c.bar); }
     this.list.push(c); return c;
   }
@@ -447,6 +448,12 @@ export class Creatures {
       if (c.boss) this.hooks.bossDown(c.boss.key);
       if (camp.members.every(m => m.hp <= 0)) { this.cleared.set(camp.key, performance.now()); if (this.hooks.campCleared) this.hooks.campCleared(camp, c.pos); }
     }
+  }
+  // Online, hosting: foes scale with how many are playing (health and hurt), keeping how hurt they already are.
+  setScale(n) {
+    if (n === (this.scale || 1)) return;
+    this.scale = n;
+    for (const c of this.list) if (c.hp > 0 && c.baseMax) { const f = c.hp / c.maxHp; c.maxHp = Math.round(c.baseMax * n); c.hp = Math.max(1, c.maxHp * f); c.dmg = c.baseDmg * n; }
   }
   // --- Online play --------------------------------------------------------------------------------------------
   // Hosting: the foes near any of the given spots, small enough to send ten times a second.
