@@ -364,6 +364,7 @@ export class Creatures {
     if (!dot) { c.hitT = 0.15; c.vel.y = 3; c.leap = null; }
     this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), dot ? '#ff9a3a' : stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
     if (this.hooks.juice && !dot) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
+    if (c.K.dino !== undefined && c.hp > 0 && c.hp <= c.maxHp * (c.K.boss ? 0.16 : 0.25) && !c.toldTame) { c.toldTame = true; this.floatNum(c.pos, 'TAME IT!', '#7dff8a', true); if (this.hooks.notice2) this.hooks.notice2(`The ${c.K.name} is weak: get close and press E / A / tap to tame it`); }
     const k = c.K.boss ? 0.04 : 0.15; c.pos.x += kx * k; c.pos.z += kz * k;
     if (interrupt && (!c.K.boss || stagger > 0)) { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
     if (c.hp <= 0) {

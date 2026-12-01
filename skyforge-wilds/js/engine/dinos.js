@@ -104,7 +104,7 @@ export class Dinos {
     this.s = { gifted: 0, list: [], ...(s || {}) };
     this.meshes = new Map(); this.dying = []; this.saveT = 0;
   }
-  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw }) => ({ id, sp, name, hp, x, y, z, yaw })) })); } catch (e) { /* ignore */ } }
+  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, wild: this.s.wild || 0, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw }) => ({ id, sp, name, hp, x, y, z, yaw })) })); } catch (e) { /* ignore */ } }
   get list() { return this.s.list; }
   sp(d) { return SPECIES[d.sp]; }
   // Reward k (counting from 0), standing at (x, y, z).
@@ -112,6 +112,12 @@ export class Dinos {
     const sp = speciesOf(k), d = { id: k, sp, name: NAMES[k % NAMES.length], hp: SPECIES[sp].hp, x, y, z, yaw };
     this.s.list.push(d); this.s.gifted = Math.max(this.s.gifted, k + 1); this.save();
     return d;
+  }
+  // A wild one you've tamed (it starts at half health).
+  adopt(sp, x, y, z, yaw) {
+    const n = this.s.wild = (this.s.wild || 0) + 1;
+    const d = { id: 1000 + n, sp, name: NAMES[(n * 7 + 3) % NAMES.length], hp: SPECIES[sp].hp * 0.5, x, y, z, yaw };
+    this.s.list.push(d); this.save(); return d;
   }
   nearest(pos, r) {
     let best = null, bd = Infinity;

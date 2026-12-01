@@ -478,6 +478,7 @@ function healPlayer(p, frac) { const max = maxHp(); if (p.hp > 0 && p.hp < max) 
 function hurtPlayer(p, dmg, from) {
   if (!(p.hp > 0)) return;
   if (p.iframes > 0) { p.slipT = 1.5; toast('Slipped past!'); return; }
+  if (p.tame) { p.tame = null; notice('Taming broken: you were hit'); }
   if (p.blocking && from && from.pos && p.camera) {
     const f = new THREE.Vector3(); p.camera.getWorldDirection(f);
     const dx = from.pos.x - p.pos.x, dz = from.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -564,9 +565,12 @@ function updateCombat(dt) {
   if (rideBtn) rideBtn.style.display = dinos.list.length ? '' : 'none';
   dinoBar.hidden = !p0.dino;
   if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
-  const n = quests.nearNpc(p0);
-  talkPrompt.hidden = !n || quests.dlg.open;
+  for (const p of locals) updateTame(p, dt);
+  const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
+  talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+  else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
+  else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
 }
 let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : isTouch ? 2400 : 2800; // (the city must show from the peaks)
 let lodT = 0;
@@ -1367,7 +1371,31 @@ function updateMusic(dt) {
 }
 
 function useAction(p) {
+  if (startTame(p)) return;
   if (targetIsChest(p)) openChest(p);
+}
+// Taming: wear a wild dinosaur down (a raptor below a quarter of its health, the tyrannosaurus below a sixth), then
+// stay beside it for two seconds (E / A / tap). It joins your dinosaurs. Being hit or walking off breaks it.
+function tameable(p) {
+  if (p.dino) return null;
+  let best = null, bd = 4.5;
+  for (const c of creatures.list) {
+    if (c.hp <= 0 || c.K.dino === undefined || c.hp > c.maxHp * (c.K.boss ? 0.16 : 0.25)) continue;
+    const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) - c.K.size; if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+function startTame(p) { if (p.tame) return true; const c = tameable(p); if (!c) return false; p.tame = { c, t: 0 }; sfx('click'); return true; }
+function updateTame(p, dt) {
+  const T = p.tame; if (!T) return;
+  const c = T.c;
+  if (c.hp <= 0 || Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) > 6 + c.K.size) { p.tame = null; notice('Taming broken'); return; }
+  c.stun = Math.max(c.stun, 0.3); c.wind = 0; // (it holds still while you calm it)
+  if ((T.t += dt) < 2) return;
+  p.tame = null;
+  const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw);
+  creatures.removeBody(c); c.hp = 0; c.dead = 9; creatures.list = creatures.list.filter(x => x !== c);
+  toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big');
 }
 addEventListener('pagehide', () => { clearTimeout(saveTimer); saveNow(); });
 
@@ -1676,6 +1704,7 @@ function updatePlayer(p, dt) {
       p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - ry * curve * CFG.padPitchSpeed * dt));
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
+    if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
     if (pressed(PAD.X)) toggleMount(p);
