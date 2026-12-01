@@ -26,6 +26,7 @@ import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
+import { Signposts } from './signposts.js';
 import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
 import { Motes } from './engine/motes.js';
 
@@ -554,6 +555,7 @@ const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
+const signposts = new Signposts(scene, CFG.seed);
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
   hurtPlayer: (p, dmg) => hurtPlayer(p, dmg), bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
@@ -609,6 +611,7 @@ function updateCombat(dt) {
   hpBar.hidden = p0.hp >= skills.maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
   hpBar.firstChild.style.width = (100 * p0.hp / skills.maxHp()) + '%';
   skills.tick(dt);
+  signposts.update(dt, p0);
   const h = skills.explore(p0, dt); hintEl.hidden = !h; if (h) hintEl.textContent = `✧ Something undiscovered lies ${quests.where(h, p0)}`;
   hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
@@ -1232,7 +1235,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, quests, skills, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, quests, skills, signposts, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;

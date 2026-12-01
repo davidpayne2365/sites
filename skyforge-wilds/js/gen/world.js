@@ -19,6 +19,7 @@ function init() {
     snow: mix([[B('snow_02'), 8], [B('snow_01'), 2]], 0xf300, 6), sand: B('Sand'),
     bed: mix([[B('Gravel'), 5], [B('Sand'), 3], [B('gravel_stones'), 2]], 0xf400, 3), water: B('Water Source'),
     path: mix([[B('cobblestone_floor_08'), 6], [B('grassy_cobblestone'), 2], [B('Gravel'), 2]], 0xf500, 3),
+    tunnel: B('stone_brick_wall_001'), lamp: B('Amber Lamp'),
   };
   // Labyrinth wall themes: stone with moss, mixed per block, mossier toward the ground.
   const T = (base, moss, top) => ({ base: mix(base, 11, 5), moss: mix(moss, 12, 4), top: Array.isArray(top) ? mix(top, 13, 3) : null });
@@ -84,6 +85,14 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     vol.fill(x, 0, z, x, g - 1 - depth, z, I.stone);
     vol.fill(x, g - depth, z, x, g - 2, z, sub);
     vol.set(x, g - 1, z, top);
+    // A road tunnel through here: carve the passage, line its walls and roof, light it.
+    if (tr && tr.tunnel && tr.d <= tr.half + 1.5) {
+      const Y = Math.round(tr.h);
+      if (tr.d <= tr.half) {
+        vol.fill(x, Y, z, x, Y + 4, z, 0); vol.set(x, Y - 1, z, I.path);
+        vol.set(x, Y + 5, z, tr.d < 0.8 && ((x * 7 + z * 13) & 15) === 0 ? I.lamp : I.tunnel);
+      } else vol.fill(x, Y - 1, z, x, Y + 5, z, I.tunnel);
+    }
     if (wet) { vol.fill(x, g, z, x, WATER - 1, z, I.water); return; }
     // 2. Life: forests in patches (pines up high), bushes, grass and flowers on the open slopes.
     if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < tr.half + 3) || x * x + z * z < 255 * 255 || nearDoor(x, z)) return;

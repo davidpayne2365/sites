@@ -390,7 +390,19 @@ function pathsFor(seed) {
   const segs = [], tops = trailsFor(seed).filter(t => t.top), buckets = new Map();
   for (const tr of trailsFor(seed)) if (!tr.top) for (const g of tr.segs) segs.push({ ...g, T: tr.T, n: tr.n, half: HALF });
   for (const tr of tops) for (const g of tr.segs) segs.push({ ...g, T: tr.T, n: tr.n, half: HALF });
-  for (const rd of roadsFor(seed)) for (const g of rd.segs) segs.push({ ...g, T: rd.T, n: rd.n, half: ROAD_HALF });
+  // Roads go through the mountain instead of cutting deep into it: wherever a road would sit more than 10 blocks
+  // below the ground for 10 blocks or more, it's a tunnel (the ground above stays).
+  for (const rd of roadsFor(seed)) {
+    const tun = new Uint8Array(rd.n); let si = 0, run = 0;
+    for (let i = 0; i < rd.n; i++) {
+      while (si < rd.segs.length - 1 && i > rd.segs[si].s0 + rd.segs[si].L) si++;
+      const g = rd.segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L));
+      const deep = rawHeight(g.ax + (g.bx - g.ax) * t, g.az + (g.bz - g.az) * t, seed) - rd.T[i] > 10;
+      run = deep ? run + 1 : 0;
+      if (run === 10) tun.fill(1, i - 9, i + 1); else if (run > 10) tun[i] = 1;
+    }
+    for (const g of rd.segs) segs.push({ ...g, T: rd.T, n: rd.n, half: ROAD_HALF, tun });
+  }
   for (const g of segs) {
     const r = g.half + EDGE + 1;
     for (let bz = Math.floor((Math.min(g.az, g.bz) - r) / 32); bz <= Math.floor((Math.max(g.az, g.bz) + r) / 32); bz++)
@@ -416,7 +428,7 @@ export function trailAt(x, z, seed) {
     const d = Math.hypot(x - g.ax - vx * t, z - g.az - vz * t);
     // (on its own width a trail wins over a road crossing it, so walking a trail is always smooth)
     const score = d - g.half - (g.half === HALF && d <= HALF + 0.5 ? 100 : 0);
-    if (d < g.half + EDGE && (!best || score < best.score)) best = { h: g.T[Math.min(g.n - 1, Math.round(g.s0 + t * g.L))], d, half: g.half, score };
+    if (d < g.half + EDGE && (!best || score < best.score)) { const i = Math.min(g.n - 1, Math.round(g.s0 + t * g.L)); best = { h: g.T[i], d, half: g.half, score, tunnel: g.tun ? g.tun[i] === 1 : false }; }
   }
   return best;
 }
@@ -450,5 +462,6 @@ export const TRAIL_HALF = HALF;
 // Ground after every trail has cut into it: the lowest of each nearby leg's cut (smooth where legs meet at a bend).
 function trailGround(x, z, seed, h) {
   const tr = trailAt(x, z, seed);
+  if (tr && tr.tunnel) return h; // a tunnel: the mountain above stays
   return tr ? h + (tr.h - h) * (1 - sm(tr.half || 0.01, (tr.half || 0.01) + EDGE, tr.d)) : h;
 }
