@@ -16,12 +16,10 @@ import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { OPENING, BOUGHT, STORY, ENDLESS } from './story.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
-import { Music, TRACKS, audio, sfx } from './engine/music.js';
+import { audio, sfx } from './engine/music.js';
 import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
-import { regionPlan, RS } from './gen/maze.js';
 import { GROUND, siteKey } from './gen/util.js';
-import { floatingInfo } from './gen/castle.js';
-import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
+import { BOWL, CITY, SITES, SUMMIT, SUMMIT_BASE, terrainHeight, trailDistance } from './gen/bowl.js';
 import { Motes } from './engine/motes.js';
 
 // ---------------------------------------------------------------------------
@@ -80,7 +78,16 @@ if (isTouch) document.body.classList.add('touch');
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setSize(innerWidth, innerHeight, false);
+// The visible viewport size. On phones innerHeight can include (or exclude) the address bar, so prefer the
+// visual viewport when the browser has one; everything (canvas, renderer, HUDs, split-screen rects) uses this.
+function viewSize() {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv ? vv.width : innerWidth));
+  const h = Math.max(1, Math.round(vv ? vv.height : innerHeight));
+  return { w, h };
+}
+let VW = viewSize().w, VH = viewSize().h;
+renderer.setSize(VW, VH, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -202,7 +209,6 @@ scene.add(skyDome);
 const FAR_LAYER = 12; // (layers 1-8 are the players' avatars and block highlights)
 skyDome.layers.set(FAR_LAYER);
 const daySky = new DaySky(scene);
-const music = new Music(); // the soundtrack (see the Music panel below)
 daySky.mesh.layers.set(FAR_LAYER); daySky.mesh.visible = false;
 const farCam = new THREE.PerspectiveCamera(75, 1, 6, 16000);
 farCam.layers.set(FAR_LAYER);
@@ -325,7 +331,6 @@ function conquer(entry, box) {
   world.done = conquered.map(c => c.key);
   try { localStorage.setItem(CONQ_KEY, JSON.stringify(conquered)); } catch (e) { /* ignore */ }
   world.regen(box[0], box[1], box[2], box[3]);
-  trails.plans.delete(entry.key); if (trails.site === entry.key) { trails.site = null; trails.shown = ''; treasure.setTrail([]); }
 }
 
 // Coin trails: every place with a final chest (a castle, sky or floating castle, a dungeon, caves or a mine) gets a
@@ -337,46 +342,25 @@ world.onTrail = m => {
   if (m.error) { p.failed = performance.now(); return; } // (e.g. you were flying: try again in a few seconds)
   p.segs = m.segs; trails.shown = '';
 };
-// The place you're in, if it's one with a final chest.
+// The place you're in, if it's one with a final chest (the city or an outlying site).
 function siteAt(x, y, z) {
-  const rx = Math.floor(x / RS), rz = Math.floor(z / RS), plan = regionPlan(rx, rz, CFG.seed);
-  // Down in a cavern region: the castle in the cavern (the tunnels round it count too).
-  const d = deepInfo(plan);
-  if (d && y < d.ceil + 2) { // (under a castle, its crypt is higher up)
-    const box = [rx * RS, rz * RS, rx * RS + RS - 1, rz * RS + RS - 1], clr = [d.c.bx0, d.c.bz0, d.c.bx1, d.c.bz1];
-    return { key: d.key, box, area: clr, under: true, clr, floor: DEEP_FLOOR, deep: true };
+  // The city at the centre of the bowl.
+  if (Math.hypot(x - CITY.x, z - CITY.z) < CITY.r + 20) {
+    const box = [CITY.x - CITY.r - 20, CITY.z - CITY.r - 20, CITY.x + CITY.r + 20, CITY.z + CITY.r + 20];
+    return { key: 'city', box, area: box, under: false, clr: box };
   }
-  for (const c of plan.clearings) {
-    if (!['castle', 'ruins', 'skycastle', 'floating'].includes(c.kind)) continue;
-    let box = [c.bx0 - 8, c.bz0 - 8, c.bx1 + 8, c.bz1 + 8], area = [c.bx0, c.bz0, c.bx1, c.bz1];
-    if (c.kind === 'floating') { const f = floatingInfo(plan); if (f) { const R = f.R + 8; box = [Math.min(box[0], f.cx - R), Math.min(box[1], f.cz - R), Math.max(box[2], f.cx + R), Math.max(box[3], f.cz + R)]; area = box; } }
-    if (x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3]) return { key: siteKey(c), box, area, under: false, clr: [c.bx0, c.bz0, c.bx1, c.bz1] };
-  }
-  const c = plan.under ? (plan.under === 'tunnels' && plan.type === 'spawn' ? plan.underEntrance : plan.main) : null;
-  if (c && ((x >= c.bx0 - 4 && x <= c.bx1 + 4 && z >= c.bz0 - 4 && z <= c.bz1 + 4) || y < GROUND - 3)) {
-    const box = [rx * RS, rz * RS, rx * RS + RS - 1, rz * RS + RS - 1];
-    return { key: siteKey(c), box, area: box, under: true };
+  // Outlying sites.
+  for (const s of SITES) {
+    const sx = Math.cos(s.a) * s.d, sz = Math.sin(s.a) * s.d;
+    if (Math.hypot(x - sx, z - sz) < 30) {
+      const box = [sx - 30, sz - 30, sx + 30, sz + 30];
+      return { key: s.id, box, area: box, under: false, clr: box };
+    }
   }
   return null;
 }
 function updateTrails(dt) {
-  trails.t -= dt; if (trails.t > 0) return; trails.t = 0.5;
-  const p = locals[0]; if (!p || !p.ready || p.vehicle) return;
-  const s = siteAt(p.pos.x, p.pos.y, p.pos.z);
-  if (s && !world.done.includes(s.key)) {
-    trails.site = s.key;
-    const had = trails.plans.get(s.key);
-    if (!had || (had.failed && performance.now() - had.failed > 4000)) {
-      const id = ++trails.seq;
-      trails.plans.set(s.key, { id, segs: null });
-      world.requestTrail({ id, site: s.key, box: s.box, area: s.area, under: s.under, start: { x: p.pos.x, y: p.pos.y, z: p.pos.z }, final: null, opened: [...treasure.opened] });
-    }
-  }
-  // Show the stretch to the first chest of the tour that's still shut.
-  const plan = trails.site && trails.plans.get(trails.site);
-  let coins = [], sig = '';
-  if (plan && plan.segs) { const k = plan.segs.findIndex(sg => !treasure.opened.has(sg.to)); if (k >= 0) { coins = plan.segs[k].coins; sig = `${trails.site}:${k}`; } }
-  if (sig !== trails.shown) { trails.shown = sig; treasure.setTrail(coins); }
+  // Trails are baked into the world now; nothing to do here.
 }
 
 // Vehicles and the multiplayer hooks use world.set / get; local edits are saved and reported.
@@ -499,10 +483,7 @@ world.onFarMap = m => {
   farMap.visible = true; farRing.visible = true;
 };
 function updateFarMap(p) {
-  const ext = FAR.size * FAR.scale;
-  if (FAR.cx !== null && Math.hypot(p.pos.x - FAR.cx, p.pos.z - FAR.cz) < ext * 0.2) return;
-  FAR.cx = Math.round(p.pos.x / 64) * 64; FAR.cz = Math.round(p.pos.z / 64) * 64;
-  world.requestFarMap(FAR.cx - ext / 2, FAR.cz - ext / 2, FAR.size, FAR.scale, ++FAR.req);
+  // (the far height-map is disabled in the bowl world)
 }
 // Plain ground beyond the labyrinth map, out to the horizon.
 const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), new THREE.ShaderMaterial({
@@ -551,10 +532,22 @@ function loadSaved() {
     world.colEdits.get(ck).set(key, id);
   }
 }
-// Where you start: in the courtyard, in front of the fountain, looking north up the first path.
+// Where you start: on the summit of the rim, looking down into the valley toward the city.
+function summitSpot() {
+  const y = Math.round(terrainHeight(SUMMIT.x, SUMMIT.z, CFG.seed)) + 1;
+  return { pos: new THREE.Vector3(SUMMIT.x + 0.5, y, SUMMIT.z + 0.5), yaw: SUMMIT.yaw };
+}
+// The courtyard (used by the "back to the courtyard" shortcut and the map's home marker).
 function homeSpot() {
-  const c = regionPlan(0, 0, CFG.seed).main;
-  return { pos: new THREE.Vector3((c.bx0 + c.bx1 + 1) / 2, G, (c.bz0 + c.bz1 + 1) / 2 + 13), yaw: 0 };
+  return { pos: new THREE.Vector3(CITY.x, G + 1, CITY.z + 40), yaw: 0 };
+}
+// Teleport the player back to the summit viewpoint, looking down into the valley.
+function resetToSummit(p) {
+  if (!p || p.vehicle) return;
+  const s = summitSpot();
+  p.pos.copy(s.pos); p.yaw = s.yaw; p.pitch = -0.35; p.vel.set(0, 0, 0);
+  p.zip = null; p.flight = false;
+  toast('Back on the summit, looking down into the valley');
 }
 
 
@@ -633,6 +626,7 @@ class LocalPlayer {
     this.bob = 0; this.fovBoost = 0;
     this.gamepadIndex = null; this.prev = []; this.placeCd = 0; this.breakCd = 0;
     this.target = null; this.netT = 0; this.vehicle = null;
+    this.flight = false; this.lastJumpTap = 0; this.prevJumpBtn = false;
     this.vp = { x: 0, y: 0, w: innerWidth, h: innerHeight };
 
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 4000);
@@ -1061,7 +1055,7 @@ function renderPreviews(now) {
     const item = p.palOpen && p.pvRect && curItem(p);
     if (!item || item.sky) continue;
     const { x, y, size } = p.pvRect;
-    const px = Math.round(x), py = Math.round(innerHeight - y - size), ps = Math.round(size);
+    const px = Math.round(x * pr), py = Math.round((VH - y - size) * pr), ps = Math.round(size * pr);
     pvMesh.material = blockMats(blockById(item.id));
     pvMesh.rotation.set(0, now * 0.0008, 0);
     renderer.setViewport(px, py, ps, ps);
@@ -1075,7 +1069,7 @@ function freeSlot() { for (let s = 0; s < CFG.maxLocalPlayers; s++) if (!locals.
 function addLocal() {
   const slot = freeSlot(); if (slot < 0) return null;
   const host = locals[0];
-  let { pos, yaw } = savedSpot() || homeSpot();
+  let { pos, yaw } = savedSpot() || summitSpot();
   if (host) {
     yaw = host.yaw;
     pos = host.pos.clone().add(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(1.5 * slot));
@@ -1095,7 +1089,7 @@ function removeLocal(p) {
 // Screen regions. Two players: side by side (default) or top/bottom (View button / V key).
 let splitMode = 'v';
 function layoutViewports() {
-  const W = innerWidth, H = innerHeight, n = locals.length;
+  const W = VW, H = VH, n = locals.length;
   let rects;
   if (n <= 1) rects = [[0, 0, 1, 1]];
   else if (n === 2) rects = splitMode === 'h' ? [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] : [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]];
@@ -1120,13 +1114,38 @@ function toggleSplit() {
 // Resolution: always full (up to 4K width); the view distance is what adapts to keep the frame rate up.
 let maxPR = 1, pr = 1;
 function resetResolution() {
-  maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, 2, CFG.maxRenderWidth / innerWidth));
+  // The canvas fills the visible viewport (CSS 100dvh / visualViewport); its drawing buffer is that size times
+  // the pixel ratio. Both must be set together, or the buffer and the CSS box disagree and part of the screen
+  // is never drawn (a black band at the bottom on phones).
+  maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, 2, CFG.maxRenderWidth / VW));
   pr = maxPR;
   renderer.setPixelRatio(pr);
-  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setSize(VW, VH, false);
+  canvas.style.width = VW + 'px';
+  canvas.style.height = VH + 'px';
+}
+// Keep the canvas, the renderer and every HUD in step with the visible viewport. Called on resize, orientation
+// change, visual-viewport changes (mobile address bar) and from the frame loop if the size drifted.
+function syncViewport() {
+  const { w, h } = viewSize();
+  // Also catch the case where the CSS box and the drawing buffer have drifted apart (mobile address bar,
+  // orientation change) even when the reported size looks unchanged.
+  const bufW = Math.round(VW * pr), bufH = Math.round(VH * pr);
+  const drifted = renderer.domElement.width !== bufW || renderer.domElement.height !== bufH;
+  if (w === VW && h === VH && !drifted) return false;
+  VW = w; VH = h;
+  resetResolution();
+  layoutViewports();
+  for (const p of locals) if (p.palOpen) layoutCarousel(p);
+  return true;
 }
 resetResolution();
-addEventListener('resize', () => { resetResolution(); layoutViewports(); for (const p of locals) if (p.palOpen) layoutCarousel(p); });
+addEventListener('resize', syncViewport);
+addEventListener('orientationchange', () => { syncViewport(); setTimeout(syncViewport, 120); setTimeout(syncViewport, 400); });
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', syncViewport);
+  visualViewport.addEventListener('scroll', syncViewport);
+}
 
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
@@ -1138,7 +1157,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.labyrinth.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1358,12 +1377,11 @@ function breakBlock(p) {
     return;
   }
   if (CHEST_IDS.has(t.id) && treasure.chestAt(t.x, t.y, t.z) && !treasure.isOpened(t.x, t.y, t.z)) { notice('Open the chest first (E / A)'); return; }
-  // One tool breaks everything: the hammer (walls, stone, wood, plants, leaves...).
-  if (!inv.has('hammer')) { notice('You need the Stonebreaker Hammer to break things (shop: B)'); return; }
+  // Bare hands break anything: walls, stone, wood, plants, leaves... (no tool needed).
   // The ground itself can't be dug from the surface (no holes by accident): only once you're down in a dungeon,
   // cave, mine or crypt (a few blocks below the ground, so not just standing in a pond).
   if (t.y < GROUND && p.pos.y > GROUND - 2.5) return; // the ground can't be dug from the surface (quietly)
-  if (world.set(t.x, t.y, t.z, 0)) { rumble(p, 0.4, 0.2, 70); sfx('break'); wearHammer(); }
+  if (world.set(t.x, t.y, t.z, 0)) { rumble(p, 0.4, 0.2, 70); sfx('break'); }
 }
 // Each block broken wears the hammer a little; when it's used up it breaks and you need a new one.
 function updateHammerBadge(p) {
@@ -1500,14 +1518,10 @@ function bringDown(p, home) {
   const s = siteAt(p.pos.x, p.pos.y, p.pos.z) || { key: home.site, box: [p.pos.x - 90, p.pos.z - 90, p.pos.x + 90, p.pos.z + 90] };
   const key = home.site || s.key, deep = !!s.deep, floor = deep ? s.floor : GROUND;
   const box = deep ? [s.clr[0] - 3, s.clr[1] - 3, s.clr[2] + 3, s.clr[3] + 3] : s.box;
-  // Coins from the chests you skipped go into your purse.
-  const plan = trails.plans.get(key);
+  // (no trail plans in the bowl world)
   let bonus = 0;
-  if (plan && plan.segs) for (const sg of plan.segs) if (!treasure.opened.has(sg.to)) { bonus += sg.value || 0; treasure.opened.add(sg.to); }
-  if (bonus) { treasure.purse += bonus; treasure.save(); }
   if (!deep) world.hideAbove(box[0], box[1], box[2], box[3], GROUND); // (a cavern's floor and walls share those chunks: they stay until rebuilt)
   conquer({ key, kind: 'castle', x: (box[0] + box[2]) / 2, z: (box[1] + box[3]) / 2, b: s.clr, ...(deep ? { y: floor } : {}) }, [box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8]);
-  farStructs.forget(key);
   // Down on the meadow, where the castle stood.
   const c = s.clr || [p.pos.x, p.pos.z, p.pos.x, p.pos.z];
   const x = Math.floor((c[0] + c[2]) / 2) + 0.5, z = Math.floor((c[1] + c[3]) / 2) + 0.5, y = s.clr ? floor : p.pos.y;
@@ -1783,9 +1797,6 @@ function closeShop() {
   if (shop.unlock) { shop.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
 }
 // ---------------------------------------------------------------------------
-// Music: pick an album (or Auto, which fits where you are), set the volumes.
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
 // Controls: remap keyboard keys and controller buttons (pause screen → Controls).
 // ---------------------------------------------------------------------------
 const bindsUI = { el: document.getElementById('binds'), open: false, tab: 'keys', wait: null, padStart: null };
@@ -1851,58 +1862,8 @@ for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
   e.stopImmediatePropagation(); e.preventDefault();
   if (m) { const ev = new KeyboardEvent(type, { code: m, key: e.key, repeat: e.repeat, bubbles: true }); ev.__remapped = true; window.dispatchEvent(ev); }
 }, true);
-const musicUI = { el: document.getElementById('music'), open: false, unlock: false };
-function renderMusic() {
-  const el = musicUI.el, playing = music.mode === 'off' ? null : music.playing;
-  const now = music.mode === 'off' ? 'Music is off' : playing ? `Now playing: ${TRACKS.find(t => t.id === playing).title} · ${TRACKS.find(t => t.id === playing).mood}` : music.mode === 'auto' ? 'Auto: the next piece begins soon' : 'Starting soon';
-  el.querySelector('.mnow').textContent = now;
-  el.querySelectorAll('.mmodes button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === music.mode));
-  el.querySelector('.mgrid').innerHTML = TRACKS.map(t => `<button type="button" class="malb${music.mode === 'track' && music.trackId === t.id ? ' on' : ''}${playing === t.id ? ' playing' : ''}" data-id="${t.id}">
-    <img src="${music.coverOf(t.id)}" alt=""><span class="mt">${t.title}</span><span class="mm">${t.mood}</span><span class="eq">♪ playing</span></button>`).join('');
-}
-function openMusic() {
-  if (musicUI.open) { closeMusic(); return; }
-  music.start();
-  musicUI.open = true; musicUI.el.hidden = false; document.body.classList.add('musicopen');
-  if (document.pointerLockElement) { musicUI.unlock = true; paletteUnlock = true; document.exitPointerLock(); }
-  renderMusic();
-}
-function closeMusic() {
-  musicUI.open = false; musicUI.el.hidden = true; document.body.classList.remove('musicopen');
-  if (musicUI.unlock) { musicUI.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
-}
-{
-  const el = musicUI.el;
-  for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation());
-  el.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    music.start();
-    if (b.classList.contains('mclose')) { closeMusic(); return; }
-    if (b.classList.contains('mnext')) music.next();
-    else if (b.dataset.mode) music.choose(b.dataset.mode);
-    else if (b.dataset.id) music.choose('track', b.dataset.id);
-    sfx('click');
-    renderMusic();
-  });
-  const vm = el.querySelector('#volMusic'), vs = el.querySelector('#volSfx');
-  vm.value = Math.round(audio.vMusic * 100); vs.value = Math.round(audio.vSfx * 100);
-  vm.addEventListener('input', () => { audio.setVolumes(vm.value / 100); music.save(); });
-  vs.addEventListener('input', () => { audio.setVolumes(undefined, vs.value / 100); music.save(); sfx('coin'); });
-  const btn = document.getElementById('musicBtn');
-  for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) btn.addEventListener(ev, e => e.stopPropagation());
-  btn.addEventListener('click', () => openMusic());
-  btn.addEventListener('touchend', e => { e.preventDefault(); openMusic(); });
-}
-let musicT = 0;
-function updateMusic(dt) {
-  const p = locals[0]; if (!p) return;
-  const u = Math.min(1, (p.skyU ?? 1) * 1.6), h = daySky.uniforms.sunDir.value.y;
-  music.update({ under: u < 0.35, surface: u > 0.6 && p.pos.y < 110, high: p.pos.y > 110 && u > 0.6, night: daySky.night > 0.6, dusk: h > -0.08 && h < 0.16, day: daySky.day });
-  musicT -= dt;
-  if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
-}
 function shopKey(e) {
-  const n = shopItems().length, cols = innerWidth > 900 ? 2 : 1;
+  const n = shopItems().length, cols = VW > 900 ? 2 : 1;
   if (e.code === 'Escape' || e.code === 'KeyB' || e.code === 'Tab') closeShop();
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') { shop.sel = Math.min(n - 1, shop.sel + cols); renderShop(); }
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') { shop.sel = Math.max(0, shop.sel - cols); renderShop(); }
@@ -2212,7 +2173,7 @@ function keyboardLock(on) {
   try { if (on) { const r = kb.lock(['Escape']); if (r && r.catch) r.catch(() => {}); } else kb.unlock(); } catch (e) { /* not allowed */ }
 }
 function startPlaying(withMouse) {
-  music.start(); // a tap or click: browsers let sound start now
+  audio.init(); // a tap or click: browsers let sound start now
   overlay.classList.add('hidden');
   running = true;
   for (const gp of padsNow) if (gp) padPrev.set(gp.index, padButtons(gp)); // the press that started play doesn't also act in it
@@ -2249,8 +2210,6 @@ addEventListener('keydown', e => {
   if (shop.open) { shopKey(e); return; }
   if (confirmUI.open && confirmUI.p === locals[0]) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') closeConfirm(true); else if (['Escape', 'KeyQ', 'Backspace', 'Tab'].includes(e.code)) closeConfirm(false); return; }
   if (reader.open) { if (['Escape', 'KeyE', 'Enter', 'Tab'].includes(e.code)) closeReader(); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') readerStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') readerStep(1); return; }
-  if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
-  if (e.code === 'KeyN') { openMusic(); return; }
   if (exploreMap.isFull) {
     exploreMap.lastPad = false;
     if (e.code === 'KeyM') closeMap(0);
@@ -2285,6 +2244,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF') toggleMount(locals[0]);
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
+  if (e.code === 'KeyR') resetToSummit(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
   if (e.code === 'KeyE') useAction(locals[0]);
   if (/^Digit[1-9]$/.test(e.code)) selectSlot(locals[0], Number(e.code.slice(5)) - 1);
@@ -2344,16 +2304,25 @@ dpad.addEventListener('touchcancel', dpadEnd);
 const touches = new Map();
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, moved: 0 });
 }, { passive: false });
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
   for (const t of e.changedTouches) {
     const s = touches.get(t.identifier); if (!s) continue;
-    look(locals[0], t.clientX - s.x, t.clientY - s.y, 0.0055); s.x = t.clientX; s.y = t.clientY;
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    s.moved += Math.abs(dx) + Math.abs(dy);
+    look(locals[0], dx, dy, 0.0055); s.x = t.clientX; s.y = t.clientY;
   }
 }, { passive: false });
-function endTouch(e) { for (const t of e.changedTouches) touches.delete(t.identifier); }
+function endTouch(e) {
+  for (const t of e.changedTouches) {
+    const s = touches.get(t.identifier);
+    // A tap (not a drag) on the world breaks the block you're looking at, with bare hands.
+    if (s && s.moved < 12 && running && locals[0] && !locals[0].palOpen && !locals[0].vehicle) breakBlock(locals[0]);
+    touches.delete(t.identifier);
+  }
+}
 canvas.addEventListener('touchend', endTouch);
 canvas.addEventListener('touchcancel', endTouch);
 function bindBtn(id, down, up) {
@@ -2361,7 +2330,14 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
-bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
+let lastJumpTouch = 0;
+bindBtn('bJump', () => {
+  touchJump = true;
+  const now = performance.now();
+  const p = locals[0];
+  if (p && now - lastJumpTouch < 350) { p.flight = !p.flight; p.vel.set(0, 0, 0); toast(p.flight ? '✈ Flight mode: double-tap jump to land' : 'Walking'); }
+  lastJumpTouch = now;
+}, () => { touchJump = false; });
 bindBtn('bPlace', () => placeBlock(locals[0]));
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
@@ -2369,6 +2345,7 @@ bindBtn('bShop', () => openShop());
 bindBtn('bCarpet', () => toggleMount(locals[0]));
 setInterval(() => document.body.classList.toggle('hascarpet', MOUNTS.some(m => inv.has(m))), 1000);
 bindBtn('bPal', () => { const p = locals[0]; if (p.palOpen) closePalette(p); else if (!p.vehicle) openPalette(p); });
+bindBtn('bSummit', () => resetToSummit(locals[0]));
 
 // ---------------------------------------------------------------------------
 // Per-player update
@@ -2524,10 +2501,24 @@ function updatePlayer(p, dt) {
   }
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
 
+  // Double-tap jump toggles fast flight mode.
+  const jumpBtn = jump || (pad && pad.now[PAD.A]);
+  if (jumpBtn && !p.prevJumpBtn) {
+    const now = performance.now();
+    if (now - p.lastJumpTap < 350) { p.flight = !p.flight; p.vel.set(0, 0, 0); toast(p.flight ? '✈ Flight mode: double-tap jump to land' : 'Walking'); }
+    p.lastJumpTap = now;
+  }
+  p.prevJumpBtn = jumpBtn;
+
   fwd.set(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
   right.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
-  const speed = CFG.walkSpeed;
+  const speed = p.flight ? 60 : CFG.walkSpeed;
   wish.copy(fwd).multiplyScalar(mz).addScaledVector(right, mx).multiplyScalar(speed);
+  // In flight, also move vertically with the look direction.
+  if (p.flight) {
+    const pitchMove = -Math.sin(p.pitch) * mz * speed;
+    wish.y = pitchMove;
+  }
 
   const v = p.vel;
   const fx = Math.floor(p.pos.x), fz = Math.floor(p.pos.z);
@@ -2555,6 +2546,13 @@ function updatePlayer(p, dt) {
     if (z.t >= 1) { p.pos.copy(z.b); p.pos.y -= 0.2; p.zip = null; }
   } else {
     p.ready = true;
+    if (p.flight) {
+      // Fast flight: move in the look direction, no gravity.
+      const k = 1 - Math.exp(-dt * 8);
+      v.x += (wish.x - v.x) * k; v.y += (wish.y - v.y) * k; v.z += (wish.z - v.z) * k;
+      if (jump) v.y += 30 * dt;
+      if (down) v.y -= 30 * dt;
+    } else {
     const fly = p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount);
     const horse = p.mount === 'horse' && inv.has('horse');
     p.gliding = !fly && !swim && inv.has('glider') && jump && !p.onGround && v.y < -1;
@@ -2580,6 +2578,7 @@ function updatePlayer(p, dt) {
       v.y = Math.max(-60, v.y - CFG.gravity * dt);
       if (jump && p.onGround) { v.y = inv.has('boots') || horse ? 11.6 : CFG.jumpVelocity; p.onGround = false; }
       if (p.gliding) v.y = Math.max(v.y, -2.4);
+    }
     }
     // Collide in small substeps so fast movement never tunnels through blocks.
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt / 0.2));
@@ -2647,7 +2646,7 @@ function fitCamera(p) {
 // between buttons, sliders, boxes and lists; A presses, left / right moves a slider or changes a choice, the right
 // stick scrolls, B goes back, Menu plays. Physical buttons are used here, whatever the game's remapping.
 const padNav = { el: null, sig: '', back: null, shown: false, dir: '', hold: 0, prev: new Map() };
-function navRoot() { return running ? null : bindsUI.open ? bindsUI.el : musicUI.open ? musicUI.el : overlay.querySelector('.card'); }
+function navRoot() { return running ? null : bindsUI.open ? bindsUI.el : overlay.querySelector('.card'); }
 function navItems(root) {
   return [...root.querySelectorAll('button, input, select, summary')].filter(e => !e.disabled && e.getClientRects().length && e.offsetParent !== null);
 }
@@ -2695,14 +2694,13 @@ function navAdjust(el, dir) {
 }
 function navPress(el) {
   if (el === goText) { startPlaying(false); return; }
-  if (el.id === 'musicBtn' || el.id === 'bindsBtn') padNav.back = el.id;
+  if (el.id === 'bindsBtn') padNav.back = el.id;
   if (el.tagName === 'SELECT') { navAdjust(el, 'r'); return; }
   if (el.tagName === 'INPUT' && el.type === 'range') return;
   el.click();
 }
 function navBack() {
   if (bindsUI.open) { if (bindsUI.wait) { bindsUI.wait = null; renderBinds(); } else closeBinds(); }
-  else if (musicUI.open) closeMusic();
   else return;
   sfx('click');
 }
@@ -2727,7 +2725,7 @@ function updatePadNav(dt) {
   const items = navItems(root);
   if (padNav.el && !root.contains(padNav.el)) padNav.el = items.find(e => navSig(e) === padNav.sig) || null;
   // The pause screen itself: Start or B plays on at once, and so does A until you've moved to a button.
-  if (!bindsUI.open && !musicUI.open && (menu || b || (a && !padNav.shown))) { navHide(); startPlaying(false); return; }
+  if (!bindsUI.open && (menu || b || (a && !padNav.shown))) { navHide(); startPlaying(false); return; }
   const used = a || b || menu || dir || scroll;
   if (used && !padNav.shown) {
     padNav.shown = true;
@@ -2745,7 +2743,7 @@ function updatePadNav(dt) {
   if (dir && padNav.el) { if (!((dir === 'l' || dir === 'r') && navAdjust(padNav.el, dir))) navMove(items, dir); }
   if (a && padNav.el) navPress(padNav.el);
   else if (b) navBack();
-  else if (menu) { if (bindsUI.open) closeBinds(); else if (musicUI.open) closeMusic(); else startPlaying(false); }
+  else if (menu) { if (bindsUI.open) closeBinds(); else startPlaying(false); }
 }
 // The outline goes away when the mouse or a finger takes over (browsers send still 'moves' after scrolling: ignored).
 addEventListener('mousemove', e => { if (padNav.shown && Math.abs(e.movementX) + Math.abs(e.movementY) > 3) navHide(); }, { passive: true });
@@ -2766,16 +2764,11 @@ const DEEP_COL = [new THREE.Color(0.55, 0.8, 1.0), new THREE.Color(0.78, 0.56, 1
 const motes = new Motes(scene), deepCol = new THREE.Color(), deepFog = new THREE.Color();
 const deepState = { cave: 0, cavern: 0, col: new THREE.Color(0.55, 0.88, 1.0), t: 0, plan: null };
 function updateDeep(p, dt) {
-  const rx = Math.floor(p.pos.x / RS), rz = Math.floor(p.pos.z / RS);
-  deepState.t -= dt;
-  if (deepState.t <= 0 || !deepState.plan || deepState.plan.rx !== rx || deepState.plan.rz !== rz) { deepState.t = 0.5; deepState.plan = regionPlan(rx, rz, CFG.seed); }
-  const plan = deepState.plan, d = deepInfo(plan), y = p.pos.y;
-  const inCavern = !!d && y < d.ceil + 2 && Math.hypot((p.pos.x - d.cx) / CAV_RX, (p.pos.z - d.cz) / CAV_RZ) < 1.05;
-  const want = inCavern ? 1 : y < 36 ? 0.7 : 0, k = 1 - Math.exp(-dt * 1.5);
-  deepState.cave += (want - deepState.cave) * k;
-  deepState.cavern += ((inCavern ? 1 : 0) - deepState.cavern) * k;
-  if (want) deepState.col.lerp(DEEP_COL[biomeOf(plan)], k);
-  motes.set(d && y < d.ceil + 2 && Math.hypot(p.pos.x - d.cx, p.pos.z - d.cz) < 160 ? { key: d.key, cx: d.cx, cz: d.cz, rx: CAV_RX - 6, rz: CAV_RZ - 6, floor: DEEP_FLOOR, top: d.ceil, biome: biomeOf(plan) } : null);
+  // No deep world any more: just fade the cave lighting out.
+  const k = 1 - Math.exp(-dt * 1.5);
+  deepState.cave += (0 - deepState.cave) * k;
+  deepState.cavern += (0 - deepState.cavern) * k;
+  motes.set(null);
 }
 
 // Never more than 60 frames a second, even on faster screens: smooth enough, and kind to the fans.
@@ -2812,7 +2805,7 @@ function frame(now) {
   world.flushDirty();
   // The deep (caverns, their castles, the tunnel network) isn't drawn while everyone is up on the ground, apart
   // from right round you; it all comes back the moment you go below ground level.
-  world.setDeepNear(locals.length && locals.every(p => p.pos.y > GROUND - 0.5) ? locals.map(p => [Math.floor(p.pos.x / 32), Math.floor(p.pos.z / 32)]) : null);
+  // (no deep world in the bowl)
   textures.flush(now);
   const time = now / 1000;
   chunkUniforms.time.value = time;
@@ -2860,15 +2853,20 @@ function frame(now) {
   // How far the real chunks reach right now (while they stream in, the far copies fill the gap).
   const loadedR = Math.max(8, Math.min(CFG.viewBlocks, world.missR));
   lodT -= dt;
-  if (lodT <= 0 && locals[0]) { lodT = 0.5; farStructs.update(locals[0].pos.x, locals[0].pos.z, LOD_RADIUS, loadedR, 6); }
+  // (far structures are disabled in the bowl world)
 
   // Render each player's region: the far pass (sky, distant labyrinth and castles), then the world.
+  // The visible viewport can change without a resize event on phones (address bar): catch it here.
+  syncViewport();
   renderer.setScissorTest(false);
   renderer.clear();
   renderer.setScissorTest(true);
-  const H = innerHeight;
+  // WebGL viewport / scissor rects are in drawing-buffer pixels, not CSS pixels: scale by the pixel ratio
+  // (on phones pr is 2-3, so using CSS units left the bottom of the buffer undrawn: a black band).
+  const H = VH * pr;
   for (const p of locals) {
     const { x, y, w, h } = p.vp;
+    const px = Math.round(x * pr), py = Math.round(y * pr), pw = Math.round(w * pr), ph = Math.round(h * pr);
     fitCamera(p);
     const cp = p.camera.position;
     const sky = (world.light(Math.floor(cp.x), Math.floor(cp.y), Math.floor(cp.z)) >> 4) / 15;
@@ -2897,13 +2895,13 @@ function frame(now) {
     daySky.uniforms.brightness.value = 0.15 + 0.85 * u;
     skyDome.position.copy(p.camera.position); daySky.mesh.position.copy(p.camera.position);
     farGround.position.set(p.pos.x, G - 0.3, p.pos.z);
-    renderer.setViewport(x, H - y - h, w, h);
-    renderer.setScissor(x, H - y - h, w, h);
+    renderer.setViewport(px, H - py - ph, pw, ph);
+    renderer.setScissor(px, H - py - ph, pw, ph);
     p.camera.updateMatrixWorld();
     farCam.fov = p.camera.fov; farCam.aspect = p.camera.aspect; farCam.updateProjectionMatrix();
     farCam.position.copy(p.camera.position); farCam.quaternion.copy(p.camera.quaternion); farCam.updateMatrixWorld();
     farUniforms.uVP.value.multiplyMatrices(farCam.projectionMatrix, farCam.matrixWorldInverse);
-    farUniforms.pixAngle.value = 2 * Math.tan(THREE.MathUtils.degToRad(farCam.fov / 2)) / Math.max(1, h * pr);
+    farUniforms.pixAngle.value = 2 * Math.tan(THREE.MathUtils.degToRad(farCam.fov / 2)) / Math.max(1, ph);
     if (u < 0.02 && cp.y < GROUND - 4) { // underground: no sky and no far labyrinth, just the dark
       renderer.getClearColor(clearKeep); const ca = renderer.getClearAlpha();
       renderer.setClearColor(tmpFog, 1); renderer.clear(); renderer.setClearColor(clearKeep, ca);
@@ -2915,10 +2913,9 @@ function frame(now) {
   }
   renderPreviews(now);
   if (exploreMap.isFull) panMap(dt);
-  updateMusic(dt);
   updateMounts(dt);
   updateRoar(dt);
-  if (running) gates.update(dt, locals, CFG.viewBlocks + 6);
+  // (gates are disabled in the bowl world)
   updateTorch(dt, now / 1000);
   exploreMap.draw(locals, { x: homeSpot().pos.x, z: homeSpot().pos.z - 13 });
   for (const p of locals) drawCompass(p);
@@ -2942,7 +2939,7 @@ function frame(now) {
       const i = viewStep(), ni = stepAutoView(viewAuto.ctl, i, fps, loading, now);
       if (ni !== i) setView(VIEW_STEPS[ni]);
     }
-    const lines = [`${fps} fps   ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}`];
+    const lines = [`${fps} fps   ${Math.round(VW * pr)}×${Math.round(VH * pr)}`];
     for (const p of locals) lines.push(`P${p.slot + 1} ${p.vehicle ? `DRIVE ${Math.abs(p.vehicle.speed).toFixed(0)} b/s` : 'WALK'} ${p.gamepadIndex !== null ? '🎮' : '⌨'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
     const st = world.stats, n = Math.max(1, st.n);
     lines.push(`chunks ${world.cols.size} (+${world.pending.size})  gen ${(st.gen / n).toFixed(0)} light ${(st.light / n).toFixed(0)} mesh ${(st.mesh / n).toFixed(0)} ms   sky ${skyStatus}`);
@@ -2959,4 +2956,7 @@ setSky('dynamic', true); // photo skies are no longer offered
 addLocal();
 if (inv.fresh) setTimeout(() => toast('Someone left you a letter. Select it on your hotbar (slot 1) to read it'), 4000);
 addEventListener('gamepadconnected', () => { if (!running) goText.textContent = '▶ Play · A'; });
+// Auto-start: dismiss the start menu shortly after load so the game is already running (and the summit view is
+// visible) without needing a click. Audio stays silent until the first real user gesture, which is fine.
+setTimeout(() => { if (!running) startPlaying(false); }, 600);
 requestAnimationFrame(frame);

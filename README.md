@@ -54,9 +54,7 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 ## How they deploy
 
 - Live host: Cloudflare Workers (account `davidpayne2365`). Each folder is uploaded as its own Worker named after the folder.
-- Pushing to `main` deploys every folder that changed, automatically (`.github/workflows/deploy.yml`), as Cloudflare static files. Other branches never deploy.
-- To deploy by hand: GitHub, Actions tab, "Deploy sites to Cloudflare", Run workflow (folder names, or `all`).
-- Needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- `main` holds the source of truth. Changes come from the phone: comment in plain English on the pinned "AI control" issue (e.g. "make the snake game faster", "undo that", "deploy the tetris one"). DeepSeek picks the site, edits it, and deploys it to Cloudflare straight away. See `.github/workflows/assistant.yml` and `.github/scripts/`.
 - The old Netlify copies still run until you decide to remove them.
 
 ## Not in this repo

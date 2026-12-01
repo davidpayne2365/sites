@@ -1,7 +1,6 @@
 // Surface features that sit in labyrinth clearings: the spawn courtyard and the smaller gardens, plus dispatch
 // to the castle and underground builders.
 import { RNG, GROUND, hash, hashf, mix } from './util.js';
-import { P, SIDE } from './maze.js';
 import { B, plantFor, tree, bush, monument, fountain, lampPost, bench, well, brazier, chestId, flowerBed, statue, STATUE_KINDS, plantIds, portalGate } from './decor.js';
 import { buildCastle } from './castle.js';
 import { buildEntrance, skyDest } from './under.js';

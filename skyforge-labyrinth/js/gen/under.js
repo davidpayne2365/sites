@@ -6,7 +6,6 @@
 // A region's layout is computed once (and cached) as a list of clipped operations: wall linings, then carving,
 // then decorations, so any chunk can draw just its own part.
 import { RNG, GROUND, hash, hashf, fbm2, noise2, mix, placeName, DONE, siteKey } from './util.js';
-import { RS, P } from './maze.js';
 // Portals up to the floating castles (at the ends of dungeons, caves and mines, and on watchtowers) are switched
 // off: the castles in the sky are something to look up at and save for (a Magic Carpet gets you there). Set this
 // to true to bring the portals back.

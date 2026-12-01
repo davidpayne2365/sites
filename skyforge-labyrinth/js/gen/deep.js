@@ -8,11 +8,9 @@
 //  - Each region has its own glow: blue and white crystals, purple crystals, green and teal mushrooms (with giant
 //    glowing mushrooms in the chambers), or all of them.
 // Everything comes from the seed and each region's plan, so every chunk draws its own part the same way.
-import { RS, P } from './maze.js';
 import { GROUND, hash, hashf, siteKey, Vol, H } from './util.js';
 import { B } from './decor.js';
 import { buildDeepCastle, deepIdentity } from './castle.js';
-import { SIDE } from './maze.js';
 
 const G = GROUND;
 export const DEEP_FLOOR = 14;

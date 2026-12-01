@@ -2,7 +2,6 @@
 // shrunk (2x just past the loaded chunks, 4x and 8x farther), so the skyline shows the actual towers, spires and islands you can go to.
 // The copies fade into the real chunks: their shader skips everything inside the loaded radius.
 import * as THREE from 'three';
-import { regionPlan, RS } from '../gen/maze.js';
 
 const BIG = { castle: 40, ruins: 40, skycastle: 40, floating: 72 };
 
@@ -16,19 +15,8 @@ export class FarStructures {
     world.onLod = m => this.receive(m);
   }
   structuresOf(rx, rz) {
-    const key = rx + ',' + rz;
-    if (this.plans.has(key)) return this.plans.get(key);
-    const plan = regionPlan(rx, rz, this.seed), out = [];
-    for (const c of plan.clearings) {
-      const m = BIG[c.kind];
-      if (!m || (this.world.done || []).includes(`${c.bx0},${c.bz0}`)) continue; // brought down: nothing on the skyline
-      const x0 = Math.floor((c.bx0 - m) / 4) * 4, z0 = Math.floor((c.bz0 - m) / 4) * 4;
-      const sx = Math.ceil((c.bx1 + m + 1 - x0) / 4) * 4, sz = Math.ceil((c.bz1 + m + 1 - z0) / 4) * 4;
-      out.push({ key: `${c.bx0},${c.bz0}`, x0, z0, sx, sz, box: [c.bx0, c.bz0, c.bx1, c.bz1], cx: x0 + sx / 2, cz: z0 + sz / 2, r: Math.hypot(sx, sz) / 2, kind: c.kind });
-    }
-    this.plans.set(key, out);
-    if (this.plans.size > 4000) this.plans.clear();
-    return out;
+    // (no far structures in the bowl world)
+    return [];
   }
   // radius: how far to show structures; loadedR: how far the real chunks are all in.
   update(px, pz, radius, loadedR, budget) {

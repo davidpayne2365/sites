@@ -136,17 +136,22 @@ function cover(id) {
 // Tracks stream from <audio> elements (no big decode in memory) through the music bus. Two elements take turns so
 // one can fade out while the next fades in; both are unlocked by the first tap or click (phones need that).
 export class Music {
+  // Background music has been removed from the game: this class is kept only so old imports don't break, and it
+  // never plays anything. Sound effects (sfx) and the audio bus still work.
   constructor() {
-    // 'auto', 'track' or 'off'. Phones start with the music off until the player turns it on there; sounds stay on.
-    this.phone = PHONE;
-    this.mode = PHONE ? (store.phoneMode || 'off') : (store.mode || 'auto');
-    this.trackId = TRACKS.some(t => t.id === store.track) ? store.track : 'lantern';
-    this.seed = (Date.now() & 0xffff) + 1;
-    this.playing = null; this.started = false; this.restUntil = 0; this.began = 0;
+    this.mode = 'off';
+    this.trackId = 'lantern';
+    this.playing = null; this.started = false;
     this.decks = []; this.cur = null;
     this.amb = {};
     this.covers = {};
   }
+  start() {}
+  choose() {}
+  next() {}
+  update() {}
+  tick() {}
+  ambience() {}
   coverOf(id) { return this.covers[id] || (this.covers[id] = cover(id)); }
   save() {
     // A phone keeps its own choice (phoneMode); a computer's stays in mode.

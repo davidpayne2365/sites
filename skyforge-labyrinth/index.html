@@ -24,10 +24,12 @@
   }
   * { box-sizing: border-box; }
   /* Pinned in place: no pull-to-refresh, no rubber-band scrolling, no accidental reloads on phones. */
-  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; position: fixed; inset: 0; width: 100%; background: #0b0f16; color: var(--hud-fg);
+  html, body { margin: 0; height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none; position: fixed; inset: 0; width: 100%; background: #0b0f16; color: var(--hud-fg);
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* The canvas fills the visible viewport exactly. JS sets its CSS width/height (and drawing buffer) from the
+     visual viewport on load, resize and orientation change; the 100dvh here is only the pre-JS fallback. */
+  #game { position: fixed; left: 0; top: 0; width: 100%; height: 100%; height: 100dvh; display: block; }
 
   #info { position: fixed; left: calc(10px + env(safe-area-inset-left, 0px)); top: calc(10px + env(safe-area-inset-top, 0px)); padding: 6px 10px; border-radius: 8px; background: var(--hud-bg);
     font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; white-space: pre; }
@@ -247,6 +249,16 @@
   #bShop { left: 18px; top: calc(210px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; background: rgba(255,210,74,0.45); }
   #bCarpet { right: 18px; bottom: calc(190px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 10px; display: none; }
   body.touch.hascarpet #bCarpet { display: flex; }
+  /* Reset to Summit: always visible, on every device (touch and desktop). */
+  #bSummit { position: fixed; right: calc(18px + env(safe-area-inset-right, 0px)); top: calc(70px + env(safe-area-inset-top, 0px));
+    width: 64px; height: 64px; font-size: 10px; background: rgba(120,180,255,0.45); border-color: rgba(180,220,255,0.7);
+    z-index: 5; display: flex; }
+  #bSummit:hover { background: rgba(120,180,255,0.65); }
+  body.mapopen #bSummit, body.palopen #bSummit, body.shopopen #bSummit, body.readeropen #bSummit,
+  body.musicopen #bSummit, body.bindsopen #bSummit { display: none; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #bSummit { top: calc(58px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); width: 52px; height: 52px; font-size: 9px; }
+  }
   #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); padding: 10px 18px; border-radius: 10px; background: rgba(12,16,24,0.8);
     font-weight: 700; font-size: clamp(14px, 1.4vw, 30px); opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 20;
     width: max-content; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box; text-align: center; line-height: 1.3; } /* long messages wrap on phones */
@@ -428,13 +440,6 @@
   <div class="blist"></div>
   <div class="mhelp">Keys or buttons already used by another action swap with it. Esc cancels. Mouse look, arrow keys, number keys and Esc stay as they are.</div>
 </div>
-<div id="music" hidden>
-  <div class="mhead"><h2>MUSIC</h2><span class="mnow"></span><button type="button" class="mclose" aria-label="Close">✕</button></div>
-  <div class="mmodes"><button type="button" data-mode="auto">✨ Auto: fits where you are</button><button type="button" data-mode="off">Off</button><button type="button" class="mnext">Next piece ▸▸</button></div>
-  <div class="mgrid"></div>
-  <div class="mvol"><label>Music <input type="range" id="volMusic" min="0" max="100"></label><label>Sounds <input type="range" id="volSfx" min="0" max="100"></label></div>
-  <div class="mhelp">Calm music by Tsorthan Grove, The Cynic Project and RandomMind (CC0, from OpenGameArt.org). Auto fits the music to where you are; tap an album to keep playing it. N / Esc closes.</div>
-</div>
 
 <div id="touch">
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
@@ -445,6 +450,7 @@
   <div class="tbtn" id="bMenu">MENU</div>
   <div class="tbtn" id="bShop">SHOP</div>
   <div class="tbtn" id="bCarpet">RIDE</div>
+  <div class="tbtn" id="bSummit">SUMMIT</div>
 </div>
 
 <div id="overlay">
@@ -473,7 +479,6 @@
           <tr class="desk-only"><td>Right / left click</td><td>Use (chests, portals) / break with the hammer</td></tr>
           <tr class="desk-only"><td>Tab</td><td>Mini map on / off</td></tr>
           <tr class="desk-only"><td>M</td><td>Map: corner → full screen (drag, wheel zoom, U underground) → off</td></tr>
-          <tr class="desk-only"><td>N</td><td>Music (albums, Auto, volumes)</td></tr>
           <tr class="desk-only"><td>H</td><td>Back to the courtyard</td></tr>
           <tr class="desk-only"><td>B</td><td>Shop: gear, tools and blocks</td></tr>
           <tr class="desk-only"><td>F</td><td>Ride: horse → flying cloud → magic carpet → off · Space rise, C sink</td></tr>
@@ -507,7 +512,7 @@
       <p class="note">No monsters, just exploring. Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>
     </details>
-    <div class="setting musicrow"><button type="button" id="musicBtn">♪ Music</button><button type="button" id="bindsBtn">⌨ Controls</button><span>Music albums · change your keys and controller buttons</span></div>
+    <div class="setting musicrow"><button type="button" id="bindsBtn">⌨ Controls</button><span>Change your keys and controller buttons</span></div>
     <div class="setting perfrow"><span class="plabel">Frame rate</span><b id="perfFps">…</b><span id="perfLoad"></span></div>
     <button type="button" class="go" id="goText">Click to play</button>
   </div>
