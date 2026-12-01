@@ -22,7 +22,9 @@ export const WATER = G;            // water fills every column whose ground is b
 export const SNOW = G + 225;       // snow line (with a ragged edge): the outer range's upper slopes
 export const R_VALLEY = 900;       // the valley floor reaches about this far from the middle of the world
 export const R_RING = 1700;        // ...the outer range has climbed to its full height by here
-export const R_EDGE = 2200;        // ...and here the world ends in a sheer wall
+export const R_EDGE = 2200;        // ...the outer crest is behind you by here: steep seaward slopes come down to
+export const R_SHORE = R_EDGE + 220; // ...a coastal shelf (beaches, coves, headlands) that ends at the shore,
+export const R_WORLD = R_SHORE + 120; // ...and past it the sea (chunks are built this far from the middle)
 // The city in the middle of the valley: an island plateau in a ring-shaped lake (see city.js).
 export const CITY_H = G + 14, CITY_WALL = 200, CITY_ISLE = 245, CITY_LAKE0 = 252, CITY_LAKE1 = 276, CITY_OUT = 340;
 export const CITY_ROAD_R = 300, CITY_CLEAR = 430;
@@ -56,8 +58,10 @@ export function rawHeight(x, z, seed) {
   h += (WATER - 4 - h) * carve;
   // Lakes in the lowest hollows of the valley.
   h -= sm(0.3, 0.12, fbm2(x / 800, z / 800, s + 11, 3)) * 14 * (1 - ring);
-  // The edge of the world: past the outer crest the mountains fall away into the sea.
-  h += (WATER - 12 - h) * sm(R_EDGE - 380, R_EDGE, d);
+  // Past the outer crest: steep seaward slopes down to a coastal shelf of rolling land and headlands, then the shore.
+  const shelf = G + 5 + hills * 9 + sm(0.55, 0.8, fbm2(x / 300, z / 300, s + 97, 2)) * 22;
+  h += (shelf - h) * sm(R_EDGE - 380, R_EDGE - 130, d);
+  h += (WATER - 10 - h) * sm(R_SHORE - 30, R_SHORE + 50, d + (fbm2(x / 260, z / 260, s + 99, 2) - 0.5) * 160);
   return Math.max(4, Math.min(H - 8, h));
 }
 

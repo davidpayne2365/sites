@@ -4,7 +4,7 @@
 // blocks, blended by height and slope, so the step from real blocks to far land is hard to see. Each ring rebuilds a
 // few rows per frame when you've moved far enough (no hitch, no fans).
 import * as THREE from 'three';
-import { groundAt, WATER, SNOW, R_EDGE } from '../gen/terrain.js';
+import { groundAt, WATER, SNOW, R_EDGE, R_WORLD } from '../gen/terrain.js';
 import { fbm2 } from '../gen/util.js';
 import { texUrl } from '../blocks.js';
 
@@ -28,7 +28,7 @@ function material(uniforms, extra) {
       uniform sampler2D tG, tR, tS, tD; varying vec4 vW4; varying vec2 vAux; varying vec3 vN, vP; varying float vD;
       void main() {
         if (length(vP.xz - center) < inner - 24.0) discard;                       // the real blocks are there
-        if (length(vP.xz) > ${(R_EDGE + 40).toFixed(1)}) discard;                       // past the edge of the world: the sea
+        if (length(vP.xz) > ${R_WORLD.toFixed(1)}) discard;                       // past the edge of the world: the sea
         vec2 hd = abs(vP.xz - holeCenter); if (max(hd.x, hd.y) < holeHalf) discard; // the finer ring is there
         vec2 uv = vP.xz;                                                          // one photo per block, like the blocks
         vec3 g = mix(vec3(0.085, 0.15, 0.045), texture2D(tG, uv).rgb, 0.3) * (1.0 - 0.45 * vAux.x); // green, with the photo's grain (darker under forest)

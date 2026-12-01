@@ -1,6 +1,7 @@
 // Skyforge Labyrinth — an endless overgrown stone labyrinth full of castles, dungeons, caves and tunnels, each
 // hiding treasure chests full of coins. Streamed in chunks built by worker threads (js/gen, js/engine).
 // Built so multiplayer (e.g. Firebase Realtime Database) can be plugged in later via `window.Game.net`.
+import { coastPlan } from './gen/coast.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { SKIES } from './skies.js';
@@ -332,7 +333,8 @@ world.set = (x, y, z, id, source = 'local') => {
 };
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
-exploreMap.extra = () => dinos.marks(); // your parked dinosaurs
+const coast = coastPlan(CFG.seed), coastMarks = coast ? [{ x: coast.ax, z: coast.az, icon: '◖', col: '#ffd27a' }, ...(coast.light ? [{ x: coast.light.x, z: coast.light.z, icon: '⛯', col: '#ffd27a' }] : [])] : [];
+exploreMap.extra = () => [...dinos.marks(), ...coastMarks]; // your parked dinosaurs, the way to the coast
 
 // No distance fog on the surface, ever (underground still closes in and turns dark).
 // One-time tidy-up: forget settings and saves from earlier versions that nothing reads any more (the old distance

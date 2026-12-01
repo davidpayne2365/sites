@@ -7,6 +7,7 @@ import { B, plantFor, tree, bush } from './decor.js';
 import { buildFeature } from './features.js';
 import { buildCity } from './city.js';
 import { buildMountains } from './mountain.js';
+import { buildCoast } from './coast.js';
 
 const G = GROUND;
 let ids = null;
@@ -104,6 +105,8 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   buildCity(vol, seed);
   // Dwarven doors in the mountainsides, and the halls, forges and deep caverns behind them.
   buildMountains(vol, seed);
+  // The great tunnel through the outer range to the coast, and the lighthouse on the shore.
+  buildCoast(vol, seed);
   // 3. Castles, keeps, palaces, fortresses and tower clusters, each on its own plateau.
   for (const { s, rx, rz } of near) {
     if (!vol.overlaps(s.x0 - 72, s.z0 - 72, s.x1 + 72, s.z1 + 72)) continue;

@@ -8,7 +8,7 @@
 // opened chests are marked with a gold star. One marker of your own: click / tap a spot on the full map (or A at the
 // crosshair with a controller) to place it, again on it to remove it; the compass at the top of the screen points to it.
 import { regionPlan } from '../gen/maze.js';
-import { siteOf, R_EDGE, mountSites } from '../gen/terrain.js';
+import { siteOf, R_SHORE, mountSites } from '../gen/terrain.js';
 import { mountName } from '../gen/mountain.js';
 import { placeName } from '../gen/util.js';
 import { T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
@@ -111,7 +111,7 @@ export class ExploreMap {
     if (m) { for (let i = 0; i < C * C; i++) if (m.s[i] & 1) { m.t[i] = c.topId[i]; m.y[i] = c.topY[i]; } this.touchRegion(k); }
     for (const mk of c.marks) {
       let x, z, icon, label;
-      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
+      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = mk[5] === 'tunnel' ? '◖' : mk[5] === 'lighthouse' ? '⛯' : /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
       else continue;
       const key = `${Math.round(x)},${Math.round(z)}`, have = this.marks.get(key);
       // The real name replaces the rumour (keeping whether you've found it).
@@ -365,7 +365,7 @@ export class ExploreMap {
     const x0 = v.x - cv.width / 2 / scale, z0 = v.z - cv.height / 2 / scale, x1 = v.x + cv.width / 2 / scale, z1 = v.z + cv.height / 2 / scale;
     const sx = x => (x - x0) * scale, sz = z => (z - z0) * scale;
     // The world: a disc of land (the bowl of mountains) in the sea.
-    if (!under) { g.fillStyle = '#163248'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#0d1117'; g.beginPath(); g.arc(sx(0), sz(0), R_EDGE * scale, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(160,200,230,0.5)'; g.lineWidth = 1.5 * dpr; g.stroke(); }
+    if (!under) { g.fillStyle = '#163248'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#0d1117'; g.beginPath(); g.arc(sx(0), sz(0), R_SHORE * scale, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(160,200,230,0.5)'; g.lineWidth = 1.5 * dpr; g.stroke(); }
     let shown = 0;
     for (let rz = Math.floor(z0 / RS); rz <= Math.floor(z1 / RS); rz++) for (let rx = Math.floor(x0 / RS); rx <= Math.floor(x1 / RS); rx++) {
       const t = this.regionCanvas(rx, rz, under);

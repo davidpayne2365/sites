@@ -1,7 +1,7 @@
 // The streamed world on the main thread: chunk columns arrive from a pool of workers (blocks, light and meshes);
 // players' edits change blocks, relight around them and remesh just the touched sections.
-import { R_EDGE } from '../gen/terrain.js';
-const WORLD_R = R_EDGE + 40; // the world is the bowl: chunks are built only this far from the middle
+import { R_WORLD } from '../gen/terrain.js';
+const WORLD_R = R_WORLD; // the bowl and its coast: chunks are built only this far from the middle
 import * as THREE from 'three';
 import { T_OPAQUE, T_EMIT, T_DIM, T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
 import { meshSection } from './mesher.js';
