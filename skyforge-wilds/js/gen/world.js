@@ -107,15 +107,14 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   // 3. Castles, keeps, palaces, fortresses and tower clusters, each on its own plateau.
   for (const { s, rx, rz } of near) {
     if (!vol.overlaps(s.x0 - 72, s.z0 - 72, s.x1 + 72, s.z1 + 72)) continue;
-    const L = [vol.coins.length, vol.chests.length, vol.fx.length, vol.marks.length];
+    const L = [vol.chests.length, vol.fx.length, vol.marks.length];
     vol.dy = s.dy;
     buildFeature(vol, regionPlan(rx, rz, seed), s.c);
     vol.dy = 0;
     // Everything the feature recorded was in its own (ground-level) frame: lift it onto the plateau.
-    for (let i = L[0]; i < vol.coins.length; i++) vol.coins[i][1] += s.dy;
-    for (let i = L[1]; i < vol.chests.length; i++) vol.chests[i][1] += s.dy;
-    for (let i = L[2]; i < vol.fx.length; i++) vol.fx[i][2] += s.dy;
-    for (let i = L[3]; i < vol.marks.length; i++) vol.marks[i][2] += s.dy;
+    for (let i = L[0]; i < vol.chests.length; i++) vol.chests[i][1] += s.dy;
+    for (let i = L[1]; i < vol.fx.length; i++) vol.fx[i][2] += s.dy;
+    for (let i = L[2]; i < vol.marks.length; i++) vol.marks[i][2] += s.dy;
   }
   // Players' own changes.
   if (edits) for (const [x, y, z, id] of edits) vol.set(x, y, z, id);

@@ -7,7 +7,7 @@
 //   towers    — a cluster of tall towers joined by bridges high above the ground
 //   ruins     — a crumbling, overgrown castle swallowed by the labyrinth
 //   sky       — a castle on a rock spire you climb by a spiral path, or on a floating island reached by a stair tower
-import { RNG, GROUND, hash, hashf, mix, fbm2, placeName, DONE, siteKey } from './util.js';
+import { RNG, GROUND, hash, hashf, mix, fbm2, placeName, siteKey } from './util.js';
 import { B, tree, bush, monument, fountain, well, brazier, chestId, flowerBed, chandelier, plantFor, statue, plantIds } from './decor.js';
 import { facingOf } from '../blocks.js';
 import { clearingGround } from './features.js';
@@ -50,9 +50,7 @@ class TVol {
   cyl(cu, cw, r, y0, y1, m, t = 0) { const [x, z] = this.pt(cu, cw); this.vol.cyl(x, z, r, y0, y1, m, t); }
   sphere(cu, cy, cw, r, m, onlyAir, minY) { const [x, z] = this.pt(cu, cw); this.vol.sphere(x, cy, z, r, m, onlyAir, minY); }
   chest(u, y, w, facing, coins, tier, home) { const [x, z] = this.cell(u, w); this.vol.chest(x, y, z, chestId(this.f(facing)), coins, tier, home); }
-  coin(u, y, w, v = 1) { const [x, z] = this.cell(u, w); this.vol.coin(x, y, z, v); }
   get fx() { return { push: ([k, u, y, w, ...rest]) => { const [x, z] = this.pt(u, w); this.vol.fx.push([k, x, y, z, ...rest]); } }; }
-  get coins() { return this.vol.coins; }
   get chests() { return this.vol.chests; }
   get marks() { return this.vol.marks; }
 }
@@ -733,7 +731,7 @@ function placeChest(ctx, coins, tier, home) {
     // Gold and coins heaped around the big chest.
     const g = B('Gold Block');
     for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if (ctx.free(x + dx, z + dz) && rng.chance(0.7)) T.set(x + dx, ctx.y, z + dz, rng.chance(0.3) ? B('Diamond Block') : g);
-    for (let k = 0; k < 10; k++) { const cx = x + rng.int(-3, 3), cz = z + rng.int(-3, 3); if (cx >= ctx.x0 && cx <= ctx.x1 && cz >= ctx.z0 && cz <= ctx.z1 && T.get(cx, ctx.y, cz) === 0) T.coin(cx, ctx.y, cz, 2); }
+    for (let k = 0; k < 10; k++) { rng.int(-3, 3); rng.int(-3, 3); } // (the heaped coins are gone; the draws stay so castles keep their layout)
     T.set(x, ctx.y + ctx.h - 1, z, B('Mese Lamp'));
   }
 }
@@ -950,7 +948,6 @@ function furnish(ctx) {
     case 'treasury': {
       floorPattern(ctx, W('Gold Block'), S.floor);
       band(ctx, (x, z) => { if (rng.chance(0.45)) T.fill(x, y, z, x, y + rng.int(0, 1), z, W(rng.pick(['Gold Block', 'Gold Block', 'Diamond Block', 'Mese Block', 'Bronze Block']))); }, 2);
-      centre(ctx, (x, z) => { if (rng.chance(0.08)) T.coin(x, y, z, 3); });
       break;
     }
     case 'crypt': case 'catacomb': {
@@ -1045,20 +1042,6 @@ export function castleIdentity(c) {
 }
 let CUR_SITE = null; // the clearing being built (its final chest carries it: see building() and main.js)
 // A castle brought down: a meadow of flowers where it stood, with a stone and a gold star in the middle.
-function meadow(vol, c) {
-  vol.fill(c.bx0 - 1, G, c.bz0 - 1, c.bx1 + 1, G + 3, c.bz1 + 1, 0);
-  vol.fill(c.bx0 - 1, G - 1, c.bz0 - 1, c.bx1 + 1, G - 1, c.bz1 + 1, B('Grass'));
-  vol.each(c.bx0, c.bz0, c.bx1, c.bz1, (x, z) => {
-    const r = hashf(x, z, c.seed, 0x3ad0);
-    if (r < 0.34) vol.set(x, G, z, plantIds.flowers[hash(x, z, c.seed, 5) % plantIds.flowers.length]);
-    else if (r < 0.58) vol.set(x, G, z, plantIds.grass[hash(x, z, c.seed, 6) % plantIds.grass.length]);
-  });
-  const cx = Math.floor((c.bx0 + c.bx1) / 2), cz = Math.floor((c.bz0 + c.bz1) / 2);
-  vol.fill(cx - 1, G - 1, cz - 1, cx + 1, G - 1, cz + 1, B('Mossy Cobblestone'));
-  vol.fill(cx, G, cz, cx, G + 1, cz, B('Mossy Stone Wall'));
-  vol.set(cx, G + 2, cz, B('Gold Block'));
-  vol.set(cx, G + 3, cz, B('Mese Lamp'));
-}
 // A castle in a giant cavern far below the labyrinth (see deep.js, which builds it at the usual height and lowers it
 // into the cavern).
 export function deepIdentity(c) {
@@ -1069,7 +1052,6 @@ export function deepIdentity(c) {
 export function buildDeepCastle(vol, c, want) {
   const rng = new RNG(c.seed);
   CUR_SITE = siteKey(c);
-  if (DONE.has(CUR_SITE)) { meadow(vol, c); return; }
   const T = new TVol(vol, c);
   let kind = deepKind(c, rng); const S = { ...rng.pick(castleStyles()) }; // (the style and name stay; the kind may be swapped
   if (want) kind = want;                                                    //  for one that fits under the dome)
@@ -1085,7 +1067,6 @@ export function buildDeepCastle(vol, c, want) {
 function deepKind(c, rng) { return c.tall ? rng.weighted([['keep', 35], ['palace', 25], ['fortress', 20], ['towers', 20]]) : rng.pick(['keep', 'fortress', 'keep']); }
 export function buildCastle(vol, plan, c, rng) {
   CUR_SITE = siteKey(c);
-  if (DONE.has(CUR_SITE)) { meadow(vol, c); return; }
   const T = new TVol(vol, c);
   const sty = castleStyles();
   const kind = c.kind === 'ruins' ? 'ruins' : rng.weighted([['keep', 40], ['palace', 20], ['fortress', 20], ['towers', 20]]);

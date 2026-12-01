@@ -12,8 +12,7 @@ import { siteOf, R_EDGE, mountSites } from '../gen/terrain.js';
 import { mountName } from '../gen/mountain.js';
 import { placeName } from '../gen/util.js';
 import { T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
-import { castleIdentity, deepIdentity } from '../gen/castle.js';
-import { deepInfo, entrancesOf } from '../gen/deep.js';
+import { castleIdentity } from '../gen/castle.js';
 const C = 32, RS = 192;
 const DB = 'skyforge-labyrinth', STORE = 'map';
 
@@ -141,10 +140,6 @@ export class ExploreMap {
       for (const c of site ? [site.c] : []) { // only places that are really built
         if (c.kind === 'castle' || c.kind === 'ruins') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, '♜', id.name); }
       }
-      // The deep: castles in glowing caverns far below, and the stairways down to them.
-      const d = deepInfo(plan);
-      if (d) add((d.c.bx0 + d.c.bx1 + 1) / 2, (d.c.bz0 + d.c.bz1 + 1) / 2, '✧', deepIdentity(d.c).name);
-      for (const e of entrancesOf(plan)) add(Math.floor(e.x), Math.floor(e.z), '⇩', 'Stairway to the Deep');
     }
   }
   onEdit(x, z) {
@@ -441,9 +436,9 @@ export class ExploreMap {
         const tw = g.measureText(o.p.label).width, y = o.pz + fs * 0.95, box = [o.px - tw / 2 - 3 * dpr, y - size / 2 - 2 * dpr, o.px + tw / 2 + 3 * dpr, y + size / 2 + 2 * dpr];
         if (!hov && taken.some(t => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
         taken.push(box);
-        const done = this.isConquered && this.isConquered(o.p.x, o.p.z) && o.p.label !== 'The Courtyard', text = done ? `✓ ${o.p.label}` : o.p.label;
+        const text = o.p.label;
         g.lineWidth = 3.5 * dpr; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.strokeText(text, o.px, y);
-        g.fillStyle = hov ? '#ffcf3a' : done ? '#8fe08a' : o.p.found ? 'rgba(255,244,220,0.95)' : 'rgba(200,208,224,0.75)'; g.fillText(text, o.px, y);
+        g.fillStyle = hov ? '#ffcf3a' : o.p.found ? 'rgba(255,244,220,0.95)' : 'rgba(200,208,224,0.75)'; g.fillText(text, o.px, y);
         if (hov) { g.strokeStyle = '#ffcf3a'; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(o.px, o.pz, fs * 0.95, 0, Math.PI * 2); g.stroke(); }
       }
     }

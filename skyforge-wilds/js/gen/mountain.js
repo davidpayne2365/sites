@@ -131,12 +131,11 @@ function buildMountain(vol, m) {
     const [ax, az] = at(-32, wc - 32), [bx, bz] = at(31, wc + 31);
     const c = { kind: 'castle', seed: m.seed, tall: false, bx0: Math.min(ax, bx), bz0: Math.min(az, bz), bx1: Math.max(ax, bx), bz1: Math.max(az, bz),
       gate: m.ax < 0 ? 0 : m.ax > 0 ? 1 : m.az < 0 ? 2 : 3 };
-    const dy = (Y + yF) - G, L = [vol.coins.length, vol.chests.length, vol.fx.length, vol.marks.length];
+    const dy = (Y + yF) - G, L = [vol.chests.length, vol.fx.length, vol.marks.length];
     vol.dy = dy; buildDeepCastle(vol, c, 'keep'); vol.dy = 0;
-    for (let i = L[0]; i < vol.coins.length; i++) vol.coins[i][1] += dy;
-    for (let i = L[1]; i < vol.chests.length; i++) vol.chests[i][1] += dy;
-    for (let i = L[2]; i < vol.fx.length; i++) vol.fx[i][2] += dy;
-    for (let i = L[3]; i < vol.marks.length; i++) vol.marks[i][2] += dy;
+    for (let i = L[0]; i < vol.chests.length; i++) vol.chests[i][1] += dy;
+    for (let i = L[1]; i < vol.fx.length; i++) vol.fx[i][2] += dy;
+    for (let i = L[2]; i < vol.marks.length; i++) vol.marks[i][2] += dy;
   }
   const [dx, dz] = at(0, 2);
   vol.marks.push(['castle', dx, Y, dz, mountName(m), 'dwarf']);

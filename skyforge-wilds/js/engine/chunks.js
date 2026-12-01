@@ -25,8 +25,6 @@ export class World {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
       w.busy = 0;
       w.onmessage = e => {
-        if (e.data.type === 'farmap') { this.onFarMap && this.onFarMap(e.data); return; }
-        if (e.data.type === 'trail') { w.busy--; this.onTrail && this.onTrail(e.data); return; }
         w.busy--;
         if (e.data.type === 'lod') { this.onLod && this.onLod(e.data); return; }
         this.receive(e.data);
@@ -37,30 +35,8 @@ export class World {
     this.seq = 0;
     this.jobs = [];        // distant-structure jobs, nearest first (see lod.js)
     this.missR = Infinity; // distance (blocks) to the nearest column not loaded yet
-    this.done = [];        // conquered places (see util.js DONE), sent with every job
-  }
-  // The coin trail through an underground system (worked out by a worker: see worker.js trailPlan).
-  requestTrail(msg) { const w = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a)); w.busy++; w.postMessage({ ...msg, type: 'trail', seed: this.seed, done: this.done }); }
-  // Hide what's drawn at or above height y in this box (a castle coming down: the falling copy takes over until the
-  // rebuilt columns arrive).
-  hideAbove(x0, z0, x1, z1, y) {
-    for (const c of this.cols.values()) {
-      if (c.cx * C + C <= x0 || c.cx * C > x1 || c.cz * C + C <= z0 || c.cz * C > z1) continue;
-      for (let sy = Math.floor(y / C); sy < c.meshes.length; sy++) if (c.meshes[sy]) for (const o of c.meshes[sy]) { o.visible = false; o.userData.held = true; }
-    }
-    // (and skip redrawing them meanwhile: the rebuilt columns replace them anyway)
-    for (const k of [...this.dirty]) { const [cx, cz] = String(k).split(',').map(Number); if (!(cx * C + C <= x0 || cx * C > x1 || cz * C + C <= z0 || cz * C > z1)) this.dirty.delete(k); }
-  }
-  // Build these columns again (a place was conquered): the old ones stay on screen until the new ones arrive.
-  regen(x0, z0, x1, z1) {
-    for (const [k, c] of this.cols) {
-      if (c.cx * C + C <= x0 || c.cx * C > x1 || c.cz * C + C <= z0 || c.cz * C > z1) continue;
-      const w = this.workers.reduce((a, b) => (b.busy < a.busy ? b : a));
-      this.request(w, c.cx, c.cz, k);
-    }
   }
   // A labyrinth picture for the far distance (computed by the last worker so chunk building isn't held up).
-  requestFarMap(x0, z0, size, scale, id) { this.workers[this.workers.length - 1].postMessage({ type: 'farmap', x0, z0, size, scale, seed: this.seed, id, done: this.done }); }
 
   // --- block access ---
   col(cx, cz) { return this.cols.get(ckey(cx, cz)); }
@@ -113,7 +89,7 @@ export class World {
     for (let i = this.workers.length - 1; i >= 0 && this.jobs.length; i--) {
       const w = this.workers[i];
       if (w.busy || (want.length && i !== this.workers.length - 1)) continue;
-      w.busy++; w.postMessage({ ...this.jobs.shift(), seed: this.seed, done: this.done });
+      w.busy++; w.postMessage({ ...this.jobs.shift(), seed: this.seed });
     }
     const far = (radius + 2) * (radius + 2);
     for (const [k, c] of this.cols) {
@@ -131,7 +107,7 @@ export class World {
     const id = ++this.seq;
     this.pending.set(k, id);
     w.busy++;
-    w.postMessage({ type: 'gen', cx, cz, seed: this.seed, edits, id, done: this.done });
+    w.postMessage({ type: 'gen', cx, cz, seed: this.seed, edits, id });
   }
   receive(m) {
     const k = ckey(m.cx, m.cz);
@@ -140,7 +116,7 @@ export class World {
     const old = this.cols.get(k); if (old) this.unload(k, old); // a rebuilt column replaces the old one
     const st = this.stats; st.gen += m.ms[0]; st.light += m.ms[1]; st.mesh += m.ms[2]; st.n++;
     const c = { cx: m.cx, cz: m.cz, sections: m.sections, meshes: new Array(NSEC).fill(null), topId: m.topId, topY: m.topY,
-      chests: m.chests, coins: m.coins, fx: m.fx, marks: m.marks };
+      chests: m.chests, fx: m.fx, marks: m.marks };
     this.cols.set(k, c);
     for (let sy = 0; sy < NSEC; sy++) this.setMesh(c, sy, m.meshes[sy]);
     this.onColumn && this.onColumn(c);

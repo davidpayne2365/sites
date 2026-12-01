@@ -16,8 +16,7 @@ import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
 import { Inventory, TORCH_TIME } from './engine/inventory.js';
-import { regionPlan, RS } from './gen/maze.js';
-import { GROUND, siteKey } from './gen/util.js';
+import { GROUND } from './gen/util.js';
 import { spawnPoint, CITY_H } from './gen/terrain.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
@@ -25,8 +24,6 @@ import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
-import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
-import { Motes } from './engine/motes.js';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -284,68 +281,11 @@ const lodUniforms = { ...chunkUniforms, clipInner: { value: 0 }, clipOuter: { va
 const lodMats = textures.makeMaterials(lodUniforms);
 const treasure = new Treasure(scene);
 const inv = new Inventory();
-// The Treasure Compass left the shop: its owners get their 4,000 coins back.
 const world = new World({
   scene, textures, materials: chunkMats, seed: CFG.seed,
   onColumn: c => { treasure.addColumn(c); exploreMap.onColumn(c); },
   onUnload: c => { treasure.removeColumn(c); },
 });
-// Conquered places: castles brought down (a flower meadow now) and dungeons, caves and mines sealed. The world is
-// built that way from then on (util.js DONE, sent to the workers with every job); kept here.
-const CONQ_KEY = `skyforge.conquered.${CFG.seed}`;
-const conquered = (() => { try { const v = JSON.parse(localStorage.getItem(CONQ_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
-world.done = conquered.map(c => c.key);
-
-// Coin trails: every place with a final chest (a castle, sky or floating castle, a dungeon, caves or a mine) gets a
-// trail of coins from where you come in to the nearest unopened chest; once that one's open, a new trail runs from it
-// to the next, and so on to the final chest. A worker plans the tour (worker.js trailPlan) when you arrive.
-const trails = { plans: new Map(), seq: 0, site: null, shown: '', t: 0 };
-world.onTrail = m => {
-  const p = trails.plans.get(m.site); if (!p || p.id !== m.id) return;
-  if (m.error) { p.failed = performance.now(); return; } // (e.g. you were flying: try again in a few seconds)
-  p.segs = m.segs; trails.shown = '';
-};
-// The place you're in, if it's one with a final chest.
-function siteAt(x, y, z) {
-  const rx = Math.floor(x / RS), rz = Math.floor(z / RS), plan = regionPlan(rx, rz, CFG.seed);
-  // Down in a cavern region: the castle in the cavern (the tunnels round it count too).
-  const d = deepInfo(plan);
-  if (d && y < d.ceil + 2) { // (under a castle, its crypt is higher up)
-    const box = [rx * RS, rz * RS, rx * RS + RS - 1, rz * RS + RS - 1], clr = [d.c.bx0, d.c.bz0, d.c.bx1, d.c.bz1];
-    return { key: d.key, box, area: clr, under: true, clr, floor: DEEP_FLOOR, deep: true };
-  }
-  for (const c of plan.clearings) {
-    if (!['castle', 'ruins'].includes(c.kind)) continue;
-    let box = [c.bx0 - 8, c.bz0 - 8, c.bx1 + 8, c.bz1 + 8], area = [c.bx0, c.bz0, c.bx1, c.bz1];
-    if (x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3]) return { key: siteKey(c), box, area, under: false, clr: [c.bx0, c.bz0, c.bx1, c.bz1] };
-  }
-  const c = plan.under ? (plan.under === 'tunnels' && plan.type === 'spawn' ? plan.underEntrance : plan.main) : null;
-  if (c && ((x >= c.bx0 - 4 && x <= c.bx1 + 4 && z >= c.bz0 - 4 && z <= c.bz1 + 4) || y < GROUND - 3)) {
-    const box = [rx * RS, rz * RS, rx * RS + RS - 1, rz * RS + RS - 1];
-    return { key: siteKey(c), box, area: box, under: true };
-  }
-  return null;
-}
-function updateTrails(dt) {
-  trails.t -= dt; if (trails.t > 0) return; trails.t = 0.5;
-  const p = locals[0]; if (!p || !p.ready) return;
-  const s = siteAt(p.pos.x, p.pos.y, p.pos.z);
-  if (s && !world.done.includes(s.key)) {
-    trails.site = s.key;
-    const had = trails.plans.get(s.key);
-    if (!had || (had.failed && performance.now() - had.failed > 4000)) {
-      const id = ++trails.seq;
-      trails.plans.set(s.key, { id, segs: null });
-      world.requestTrail({ id, site: s.key, box: s.box, area: s.area, under: s.under, start: { x: p.pos.x, y: p.pos.y, z: p.pos.z }, final: null, opened: [...treasure.opened] });
-    }
-  }
-  // Show the stretch to the first chest of the tour that's still shut.
-  const plan = trails.site && trails.plans.get(trails.site);
-  let coins = [], sig = '';
-  if (plan && plan.segs) { const k = plan.segs.findIndex(sg => !treasure.opened.has(sg.to)); if (k >= 0) { coins = plan.segs[k].coins; sig = `${trails.site}:${k}`; } }
-  if (sig !== trails.shown) { trails.shown = sig; treasure.setTrail(coins); }
-}
-
 // Vehicles and the multiplayer hooks use world.set / get; local edits are saved and reported.
 const worldSet = world.set.bind(world);
 world.set = (x, y, z, id, source = 'local') => {
@@ -357,7 +297,6 @@ world.set = (x, y, z, id, source = 'local') => {
 };
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
-exploreMap.isConquered = (x, z) => conquered.some(c => Math.hypot(c.x - x, c.z - z) < 45); // ticked on the map
 
 // No distance fog on the surface, ever (underground still closes in and turns dark).
 // One-time tidy-up: forget settings and saves from earlier versions that nothing reads any more (the old distance
@@ -366,102 +305,11 @@ try {
   for (const k of ['skyforge.fog', 'skyforge.sky2', 'skyforge.view', 'skyforge.view2', 'skyforge.view3', 'skyforge.viewauto', 'skyforge.wilds.map.v1', 'skyforge2d.world.v1']) localStorage.removeItem(k);
   for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('skyforge.wilds.hotbar.v1.')) localStorage.removeItem(k); }
 } catch (e) { /* storage blocked */ }
-// Beyond the streamed chunks: the real labyrinth as a height map (from a worker), 4 km across. The far ground
-// shader ray-marches it, so its walls stand up in 3D to the horizon; past it, plain ground.
+// Shared uniforms for the far ground (the real landscape out to the horizon: see farland.js).
 const FAR = { size: 2048, scale: 2, x0: 0, z0: 0, req: 0, cx: null, cz: null };
 const farUniforms = { map: { value: null }, origin: { value: new THREE.Vector2() }, extent: { value: FAR.size * FAR.scale }, texel: { value: FAR.scale }, center: { value: new THREE.Vector2() },
   inner: { value: 300 }, G: { value: G }, uVP: { value: new THREE.Matrix4() }, pixAngle: { value: 0.002 },
   dayColor: chunkUniforms.dayColor, sunColor: chunkUniforms.sunColor, sunDir: chunkUniforms.sunDir, fogColor: chunkUniforms.fogColor, fogNear: chunkUniforms.fogNear, fogFar: chunkUniforms.fogFar, haze: chunkUniforms.haze, steps: { value: isTouch ? 56 : 96 } };
-const farMat = new THREE.ShaderMaterial({
-  uniforms: farUniforms, glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-  vertexShader: `out vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `precision highp float;
-    layout(location = 0) out highp vec4 pc_fragColor;
-    #define gl_FragColor pc_fragColor
-    uniform sampler2D map; uniform vec2 origin, center; uniform float extent, texel, inner, fogNear, fogFar, G, pixAngle, haze; uniform int steps;
-    uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform mat4 uVP;
-    in vec3 vW;
-    void main() {
-      vec3 ro = cameraPosition, rd = normalize(vW - ro);
-      float TOP = G + 6.0;
-      // The part of the ray inside the wall layer [G, G + 6], beyond the streamed chunks and inside the map.
-      float tIn = 0.0, tOut = 1e9; bool toGround = false;
-      if (abs(rd.y) > 1e-6) {
-        float ta = (G - ro.y) / rd.y, tb = (TOP - ro.y) / rd.y;
-        tIn = max(0.0, min(ta, tb)); tOut = max(ta, tb); toGround = rd.y < 0.0;
-      } else if (ro.y < G || ro.y > TOP) discard;
-      vec2 o = ro.xz - center, d2 = rd.xz;
-      float a = max(dot(d2, d2), 1e-9), b = dot(o, d2), c = dot(o, o) - inner * inner, disc = b * b - a * c;
-      float tR = disc > 0.0 ? (-b + sqrt(disc)) / a : 0.0;
-      vec2 bmin = origin, bmax = origin + vec2(extent);
-      float tx = rd.x > 0.0 ? (bmax.x - ro.x) / rd.x : rd.x < 0.0 ? (bmin.x - ro.x) / rd.x : 1e9;
-      float tz = rd.z > 0.0 ? (bmax.y - ro.z) / rd.z : rd.z < 0.0 ? (bmin.y - ro.z) / rd.z : 1e9;
-      float tBox = min(tx, tz);
-      if (tBox < tOut) { tOut = tBox; toGround = false; }
-      float t0 = max(tIn, tR), t1 = tOut;
-      if (t0 >= t1) discard;
-      // Walk the height map cell by cell (2 x 2 blocks each).
-      vec3 p = ro + rd * (t0 + 0.001);
-      vec2 g = (p.xz - origin) / texel;
-      ivec2 cell = ivec2(floor(g));
-      vec2 st = vec2(rd.x >= 0.0 ? 1.0 : -1.0, rd.z >= 0.0 ? 1.0 : -1.0);
-      vec2 tDelta = vec2(texel / max(abs(rd.x), 1e-6), texel / max(abs(rd.z), 1e-6));
-      vec2 nextB = (vec2(cell) + max(st, 0.0)) * texel + origin;
-      vec2 tMax = vec2(abs(rd.x) > 1e-6 ? (nextB.x - ro.x) / rd.x : 1e9, abs(rd.z) > 1e-6 ? (nextB.y - ro.z) / rd.z : 1e9);
-      float t = t0; int axis = -1; bool hit = false; vec3 nrm = vec3(0.0, 1.0, 0.0); vec4 v = vec4(0.0); float th = t1; float hTop = G;
-      for (int i = 0; i < 96; i++) {
-        if (i >= steps) break;
-        v = texelFetch(map, cell, 0);
-        float a255 = floor(v.a * 255.0 + 0.5);
-        hTop = G + floor(a255 / 16.0);
-        float tExit = min(min(tMax.x, tMax.y), t1);
-        float yEnter = ro.y + rd.y * t, yExit = ro.y + rd.y * tExit;
-        if (hTop > G && yEnter <= hTop) { hit = true; th = t; nrm = axis == 0 ? vec3(-st.x, 0.0, 0.0) : axis == 1 ? vec3(0.0, 0.0, -st.y) : vec3(0.0, 1.0, 0.0); break; }
-        if (rd.y < 0.0 && yExit <= hTop + 0.001) { hit = true; th = (hTop - ro.y) / rd.y; nrm = vec3(0.0, 1.0, 0.0); break; }
-        if (tExit >= t1) break;
-        if (tMax.x < tMax.y) { cell.x += int(st.x); t = tMax.x; tMax.x += tDelta.x; axis = 0; }
-        else { cell.y += int(st.y); t = tMax.y; tMax.y += tDelta.y; axis = 1; }
-      }
-      if (!hit) { if (!toGround) discard; th = t1; hTop = G; nrm = vec3(0.0, 1.0, 0.0); v = texelFetch(map, cell, 0); }
-      vec3 hp = ro + rd * th;
-      float a255 = floor(v.a * 255.0 + 0.5);
-      bool wall = a255 >= 16.0, over = mod(a255, 16.0) >= 8.0;
-      float lod = max(0.0, log2(max(th * pixAngle / texel, 1e-4)));
-      vec3 base = textureLod(map, (vec2(cell) + 0.5) / vec2(textureSize(map, 0)), min(lod, 3.0) * 0.5).rgb;
-      if (wall && nrm.y > 0.5) base = over ? vec3(0.07, 0.17, 0.045) + base * 0.12 : base * 0.95;
-      else if (wall) base = mix(base, vec3(0.09, 0.15, 0.06), smoothstep(G + 2.6, G, hp.y) * 0.7);
-      float shade = nrm.y > 0.5 ? 1.0 : abs(nrm.x) > 0.5 ? 0.82 : 0.7;
-      // Toward the map's edge, blend into the plain ground beyond it.
-      vec2 e = min(hp.xz - origin, origin + vec2(extent) - hp.xz);
-      base = mix(vec3(0.075, 0.14, 0.035), base, smoothstep(0.0, extent * 0.12, min(e.x, e.y)));
-      vec3 col = base * (dayColor * shade + sunColor * max(dot(nrm, sunDir), 0.0));
-      col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, th), haze * smoothstep(500.0, 6000.0, th)));
-      vec4 cp = uVP * vec4(hp, 1.0);
-      gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);
-      gl_FragColor = vec4(col, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-});
-const farMap = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), farMat);
-farMap.rotation.x = -Math.PI / 2; farMap.visible = false; farMap.renderOrder = -2; farMap.frustumCulled = false;
-// A ring wall at the edge of the streamed chunks, so low views (inside the labyrinth) see the far walls too.
-const farRing = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 160, 1, true), farMat);
-farRing.visible = false; farRing.renderOrder = -2; farRing.frustumCulled = false;
-farMap.layers.set(FAR_LAYER); farRing.layers.set(FAR_LAYER);
-scene.add(farMap, farRing);
-world.onFarMap = m => {
-  if (m.id !== FAR.req) return;
-  const t = new THREE.DataTexture(m.rgba, m.size, m.size, THREE.RGBAFormat);
-  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-  t.needsUpdate = true;
-  if (farUniforms.map.value) farUniforms.map.value.dispose();
-  farUniforms.map.value = t;
-  const ext = m.size * m.scale;
-  farUniforms.origin.value.set(m.x0, m.z0); farUniforms.extent.value = ext;
-  farMap.scale.set(ext, ext, 1); farMap.position.set(m.x0 + ext / 2, G, m.z0 + ext / 2);
-  farMap.visible = true; farRing.visible = true;
-};
 // Plain ground beyond the labyrinth map, out to the horizon.
 const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), new THREE.ShaderMaterial({
   uniforms: farUniforms,
@@ -1010,7 +858,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, quests, skills, signposts, sealed, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1220,16 +1068,17 @@ function openChest(p) {
   if (treasure.isOpened(x, y, z)) {
     toast('This chest is empty: you already took its treasure'); return;
   }
-  let got = treasure.open(x, y, z);
-  if (got < 0 || !t) { toast('An empty chest'); return; }
-  { const bonus = Math.round(got * skills.f('treasure')); if (bonus > 0) { treasure.purse += bonus; treasure.save(); got += bonus; } skills.add('treasure', 6); }
+  if (treasure.open(x, y, z) < 0 || !t) { toast('An empty chest'); return; }
+  skills.add('treasure', 6);
   rumble(p, 0.8, 0.8, 300);
-  // Prizes: coins. Big hoards also hold a few torches.
+  // Prizes: health (more from richer chests, and more with Treasure Hunting), and torches from the big hoards.
+  const heal = Math.min(0.8, (0.2 + 0.1 * Math.min(t.tier || 1, 5)) * (1 + 0.5 * skills.f('treasure')));
+  healPlayer(p, heal);
   const blocks = t.tier >= 4 ? [[BID.Torch, t.tier === 5 ? 4 : t.tier === 6 ? 3 : 2]] : [];
   giveBlocks(blocks);
   const what = t.tier === 6 ? 'Supply crate' : t.tier >= 5 ? 'THE CASTLE HOARD' : t.tier >= 4 ? 'LEGENDARY TREASURE' : t.tier >= 3 ? 'A great treasure' : t.tier >= 2 ? 'Treasure' : 'A small treasure';
   const bl = blocks.slice(0, 3).map(([id, n]) => `${n} ${blockById(id).name}${n > 1 && id === BID.Torch ? 'es' : ''}`).join(', ') + (blocks.length > 3 ? ` +${blocks.length - 3} more` : '');
-  toast(`${what}! ${got ? `+${got.toLocaleString()} coins` : ''}${got && bl ? ' · ' : ''}${bl}`);
+  toast(`${what}! +${Math.round(heal * 100)}% health${bl ? ' · ' + bl : ''}`);
   exploreMap.markers.push({ x: x + 0.5, z: z + 0.5, icon: '✦' });
 }
 // Mounts: the horse. F / X (RIDE on phones) gets on and off. It has a seat behind the rider: in split screen, the second player presses the
@@ -2035,25 +1884,6 @@ const perfFps = document.getElementById('perfFps'), perfLoad = document.getEleme
 let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0, hudT = 0, ringFor = 0;
 const clearKeep = new THREE.Color();
 const UNDER_FOG = new THREE.Color(0x07060a), tmpFog = new THREE.Color(), tmpFog2 = new THREE.Color();
-// The deep: in the tunnels and caverns far below, light glows in the colours of the place (crystal blue and white,
-// amethyst purple, mushroom teal and green, or all of them), the air shimmers with motes, and in a cavern the
-// view opens right across it.
-const DEEP_COL = [new THREE.Color(0.55, 0.8, 1.0), new THREE.Color(0.78, 0.56, 1.0), new THREE.Color(0.42, 1.0, 0.72), new THREE.Color(0.55, 0.88, 1.0), new THREE.Color(1.0, 0.5, 0.85), new THREE.Color(0.45, 1.0, 0.55)];
-const motes = new Motes(scene), deepCol = new THREE.Color(), deepFog = new THREE.Color();
-const deepState = { cave: 0, cavern: 0, col: new THREE.Color(0.55, 0.88, 1.0), t: 0, plan: null };
-function updateDeep(p, dt) {
-  const rx = Math.floor(p.pos.x / RS), rz = Math.floor(p.pos.z / RS);
-  deepState.t -= dt;
-  if (deepState.t <= 0 || !deepState.plan || deepState.plan.rx !== rx || deepState.plan.rz !== rz) { deepState.t = 0.5; deepState.plan = regionPlan(rx, rz, CFG.seed); }
-  const plan = deepState.plan, d = deepInfo(plan), y = p.pos.y;
-  const inCavern = !!d && y < d.ceil + 2 && Math.hypot((p.pos.x - d.cx) / CAV_RX, (p.pos.z - d.cz) / CAV_RZ) < 1.05;
-  const want = inCavern ? 1 : y < 36 ? 0.7 : 0, k = 1 - Math.exp(-dt * 1.5);
-  deepState.cave += (want - deepState.cave) * k;
-  deepState.cavern += ((inCavern ? 1 : 0) - deepState.cavern) * k;
-  if (want) deepState.col.lerp(DEEP_COL[biomeOf(plan)], k);
-  motes.set(d && y < d.ceil + 2 && Math.hypot(p.pos.x - d.cx, p.pos.z - d.cz) < 160 ? { key: d.key, cx: d.cx, cz: d.cz, rx: CAV_RX - 6, rz: CAV_RZ - 6, floor: DEEP_FLOOR, top: d.ceil, biome: biomeOf(plan) } : null);
-}
-
 // Never more than 60 frames a second, even on faster screens: smooth enough, and kind to the fans.
 let nextFrame = 0;
 function frame(now) {
@@ -2067,8 +1897,6 @@ function frame(now) {
     for (const p of locals) updatePlayer(p, dt);
     if (running) updateCombat(dt);
     checkArrival();
-    updateTrails(dt);
-    if (locals[0]) updateDeep(locals[0], dt);
   } else {
     // Menu: controllers move around it (see updatePadNav); keep the game's edge state fresh for when it resumes.
     if (bindsUI.open) pollPadBind();
@@ -2091,15 +1919,14 @@ function frame(now) {
   textures.flush(now);
   const time = now / 1000;
   chunkUniforms.time.value = time;
-  const got = treasure.update(dt, time, running ? locals.map(p => p.pos) : []);
-  if (got) toast(`+${got} coin${got > 1 ? 's' : ''}`);
+  treasure.update(dt, time);
   for (const p of locals) if (p.ready) exploreMap.reveal(p.pos.x, p.pos.y, p.pos.z);
   if (locals[0]) exploreMap.scout(locals[0].pos.x, locals[0].pos.z);
   hudT -= dt;
   if (hudT <= 0) {
     hudT = 0.2;
     for (const p of locals) {
-      p.hud.purse.textContent = treasure.purse.toLocaleString(); p.hud.purseInfo.textContent = `${treasure.opened.size} chest${treasure.opened.size === 1 ? '' : 's'}`;
+      p.hud.purse.textContent = treasure.opened.size; p.hud.purseInfo.textContent = treasure.opened.size === 1 ? 'chest' : 'chests';
       const gi = gearIcons(); if (p.hud.gear.textContent !== gi) p.hud.gear.textContent = gi;
       p.hud.root.classList.toggle('gliding', !!p.gliding);
     }
@@ -2148,21 +1975,17 @@ function frame(now) {
     p.skyU = p.skyU === undefined ? sky : p.skyU + (sky - p.skyU) * (1 - Math.exp(-dt * 2.5));
     const u = Math.min(1, p.skyU * 1.6);
     tmpFog.copy(fogBase);
-    const cave = deepState.cave * (1 - u), cav = deepState.cavern * (1 - u);
-    deepFog.copy(UNDER_FOG).lerp(deepCol.copy(deepState.col).multiplyScalar(0.09), cave);
-    tmpFog.lerp(deepFog, 1 - u);
+    tmpFog.lerp(UNDER_FOG, 1 - u); // (inside a mountain hall the fog goes dark)
     chunkUniforms.fogColor.value.copy(tmpFog);
-    chunkUniforms.glowColor.value.copy(chunkUniforms.torchColor.value).lerp(deepState.col, cave);
-    chunkUniforms.caveFill.value.copy(deepState.col).multiplyScalar(0.08 + 0.2 * cav).multiplyScalar(cave);
-    motes.update(time, cave);
+    chunkUniforms.glowColor.value.copy(chunkUniforms.torchColor.value);
+    chunkUniforms.caveFill.value.set(0);
     chunkUniforms.minLight.value = inv.has('lantern') && u < 0.6 ? 0.2 : minL;
     const surfaceFar = 60000;
-    chunkUniforms.fogFar.value = (60 + 200 * cav) + (surfaceFar - 60 - 200 * cav) * u * u; // (a cavern: see right across it)
+    chunkUniforms.fogFar.value = 60 + (surfaceFar - 60) * u * u;
     chunkUniforms.fogNear.value = chunkUniforms.fogFar.value * (0.25 + 0.5 * u); // clear view almost to the edge
     farUniforms.center.value.set(p.pos.x, p.pos.z); farUniforms.inner.value = loadedR;
     lodUniforms.clipCenter.value.set(p.pos.x, p.pos.z); lodUniforms.clipInner.value = loadedR;
     chunkUniforms.clipCenter.value.set(p.pos.x, p.pos.z); chunkUniforms.clipOuter.value = loadedR; // real blocks stop at the view distance
-    farRing.position.set(p.pos.x, G + 3, p.pos.z); farRing.scale.set(loadedR, 6, loadedR);
     if (p === locals[0]) farLand.update(p.pos.x, p.pos.z);
     scene.fog.color.copy(tmpFog); scene.fog.near = chunkUniforms.fogNear.value; scene.fog.far = chunkUniforms.fogFar.value;
     scene.backgroundIntensity = (bgIntensity ?? 1) * (0.15 + 0.85 * u);
@@ -2219,7 +2042,7 @@ function frame(now) {
     for (const p of locals) lines.push(`P${p.slot + 1} WALK ${p.gamepadIndex !== null ? '🎮' : '⌨'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
     const st = world.stats, n = Math.max(1, st.n);
     lines.push(`chunks ${world.cols.size} (+${world.pending.size})  gen ${(st.gen / n).toFixed(0)} light ${(st.light / n).toFixed(0)} mesh ${(st.mesh / n).toFixed(0)} ms   sky ${skyStatus}`);
-    lines.push(`coins ${treasure.purse}  chests opened ${treasure.opened.size}  view ${CFG.viewBlocks}  far castles ${farStructs.count}  time ${(daySky.tod * 24).toFixed(1)}h`);
+    lines.push(`chests opened ${treasure.opened.size}  view ${CFG.viewBlocks}  far castles ${farStructs.count}  time ${(daySky.tod * 24).toFixed(1)}h`);
     info.textContent = lines.join('\n');
   }
   requestAnimationFrame(frame);

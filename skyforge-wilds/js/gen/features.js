@@ -140,7 +140,6 @@ const SMALL = {
       const f = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 1 : 3) : (Math.sin(a) > 0 ? 2 : 0);
       monument(vol, x, G, z, c.seed + k + 1, f, { stone, pr: 0, ph: 1 });
     }
-    for (let k = 0; k < 6; k++) vol.coin(cx + rng.int(-4, 4), G, cz + rng.int(-4, 4), 1);
   },
   fountain(vol, plan, c, rng) {
     clearingGround(vol, c, c.seed, 0.6);
@@ -152,7 +151,6 @@ const SMALL = {
     const stones = [['marble_01', 'castle_brick_02_white'], ['Stone Bricks', 'Stone Block'], ['mossy_stone_wall', 'Mossy Cobblestone'], ['Sandstone Bricks', 'Sandstone Block'], ['Obsidian Bricks', 'Obsidian Block']];
     const [rim, stone] = rng.pick(stones);
     fountain(vol, cx + 0.5, G, cz + 0.5, Math.max(2.5, r - 1), { rim, stone, accent: rng.pick(['Gold Block', 'Diamond Block', 'Mese Lamp']), lamps: true });
-    for (let k = 0; k < 8; k++) vol.coin(cx + rng.int(-2, 2), G - 1, cz + rng.int(-2, 2), 1); // coins thrown in the water
   },
   well(vol, plan, c, rng) {
     clearingGround(vol, c, c.seed, 0.8);
@@ -161,7 +159,6 @@ const SMALL = {
     vol.fill(cx - 3, G, cz - 3, cx + 3, G + 2, cz + 3, 0);
     well(vol, cx, G, cz, rng.pick(['Cobblestone', 'Mossy Cobblestone', 'Stone Bricks']), rng.pick(['Planks', 'Pine Planks', 'Acacia Planks']));
     // Something shiny at the bottom of the well.
-    vol.coin(cx, G - 6, cz, 5);
   },
   watchtower(vol, plan, c, rng) {
     clearingGround(vol, c, c.seed, 0.8);
@@ -229,7 +226,6 @@ const SMALL = {
     vol.fill(cx - w + 1, G - 1, cz - d + 1, cx + w - 1, G - 1, cz + d - 1, mix([[B('mossy_brick_floor'), 5], [B('Grass'), 3], [B('Mossy Dirt'), 2]], c.seed, 2));
     tree(vol, cx - w + 2, G, cz + d - 2, 'oak', 0.9);
     vol.chest(cx + w - 1, G, cz - d + 1, chestId(3), 25 + rng.int(0, 40), 1);
-    for (let k = 0; k < 5; k++) vol.coin(cx + rng.int(-w + 1, w - 1), G, cz + rng.int(-d + 1, d - 1), 1);
   },
   obelisk(vol, plan, c, rng) {
     clearingGround(vol, c, c.seed, 0.8);
@@ -251,7 +247,6 @@ const SMALL = {
       if (d < 1) { vol.fill(x, G - 2, z, x, G, z, 0); vol.fill(x, G - 2, z, x, G - 1, z, B('Water Source')); vol.set(x, G - 3, z, B('Sand')); }
       else if (d < 1.25) { vol.set(x, G - 1, z, B('Sand')); if (hashf(z, x, c.seed) < 0.3) vol.set(x, G, z, B('Papyrus')); }
     });
-    for (let k = 0; k < 6; k++) vol.coin(cx + rng.int(-2, 2), G - 2, cz + rng.int(-2, 2), 2);
     tree(vol, Math.floor(cx + rx + 2), G, Math.floor(cz), 'aspen');
   },
   gazebo(vol, plan, c, rng) {
@@ -266,7 +261,6 @@ const SMALL = {
     vol.set(cx, G + 4 + 3, cz, roof);
     vol.set(cx, G + 6, cz, B('Mese Lamp'));
     bench(vol, cx - 2, G, cz - 2, 'x', 5); bench(vol, cx - 2, G, cz + 2, 'x', 5);
-    vol.coin(cx, G, cz, 3);
   },
   grove(vol, plan, c, rng) {
     clearingGround(vol, c, c.seed, 1.6);

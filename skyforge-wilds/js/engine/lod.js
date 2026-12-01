@@ -42,7 +42,7 @@ export class FarStructures {
     const site = siteOf(rx, rz, this.seed); void plan;
     for (const c of site ? [site.c] : []) { // only places that are really built
       const m = BIG[c.kind];
-      if (!m || (this.world.done || []).includes(`${c.bx0},${c.bz0}`)) continue; // brought down: nothing on the skyline
+      if (!m) continue;
       const x0 = Math.floor((c.bx0 - m) / 4) * 4, z0 = Math.floor((c.bz0 - m) / 4) * 4;
       const sx = Math.ceil((c.bx1 + m + 1 - x0) / 4) * 4, sz = Math.ceil((c.bz1 + m + 1 - z0) / 4) * 4;
       out.push({ key: `${c.bx0},${c.bz0}`, x0, z0, sx, sz, box: [c.bx0, c.bz0, c.bx1, c.bz1], cx: x0 + sx / 2, cz: z0 + sz / 2, r: Math.hypot(sx, sz) / 2, kind: c.kind });

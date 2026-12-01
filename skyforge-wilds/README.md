@@ -1,0 +1,29 @@
+# Skyforge Wilds
+
+A voxel RPG in the browser (three.js): a bowl of snowy mountains around the White City, ~70 valley places, dwarven
+mountain halls, and one questgiver (Thrain) who sends you to every place, nearest first, until the sealed Skyforge
+door opens for the Mountain King.
+
+- **Live:** https://skyforge-wilds.davidpayne2365.workers.dev (a Cloudflare Worker, uploaded by hand)
+- **Deploys from:** this folder, uploaded manually (no GitHub Actions). Only `main` is the source of truth.
+
+## Where things are (`js/`)
+| File | What it does |
+|---|---|
+| `main.js` | The game loop: input (keyboard, touch, controller), player, combat glue, HUD, pause menu hooks |
+| `quests.js` | Thrain's 86 quests in order, rewards, compass target |
+| `skills.js` | 12 learn-by-doing skills and the skills screen |
+| `signposts.js` | Road signposts |
+| `engine/creatures.js` | Goblins, orcs, archers, warlords, the king, wargs: wind-ups, blocking, leaps, herbs, health bars |
+| `engine/` (rest) | Chunks, mesher and worker (voxel engine), far land and far castles, map, music and sound, inventory (torches + gear), treasure chests, gates |
+| `gen/` | World generation: `terrain.js` (heights, trails, roads), `world.js`, `castle.js`, `city.js`, `mountain.js` (dwarven halls, sealed gate), `features.js` (small places), `maze.js` (region clearings and gate openings), `paths_pre.js` (built by `tools/build-paths.mjs`) |
+
+## Controls
+Keyboard: WASD, mouse, Space jump/glide, left click attack, right click block, R dodge roll, C sneak, E talk/open, K skills, M map, F horse.
+Controller: sticks, A jump, RT attack, LT block, B dodge (foes near) or map, Y skills, X horse, L3 sneak.
+Touch: D-pad, JUMP, ⚔, 🛡, 🌀, SNEAK, RIDE.
+
+## Working on it
+- After changing terrain, sites or trails: `node --experimental-default-type=module tools/build-paths.mjs`.
+- `tools/check.sh` finds undefined or unused code (see the header of that file); run it before and after big edits.
+- Removed on purpose (don't bring back by accident): shop, letters/story, flying, vehicles, building, zip lines, portals, underground, coins.

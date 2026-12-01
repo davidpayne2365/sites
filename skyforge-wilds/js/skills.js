@@ -16,7 +16,7 @@ export const SKILLS = [
   ['vitality', 'Vitality', 'healing from wounds', 'more health, faster healing'],
   ['stealth', 'Stealth', 'sneaking near foes unseen (hold C / Ctrl / Shift, hold LT, or SNEAK)', 'foes notice you later'],
   ['exploration', 'Exploration', 'discovering places', 'counts toward your level'],
-  ['treasure', 'Treasure Hunting', 'opening chests', 'more coins from chests'],
+  ['treasure', 'Treasure Hunting', 'opening chests', 'chests heal you more'],
 ];
 const NAME = Object.fromEntries(SKILLS.map(([id, n]) => [id, n]));
 const SAVE = 'skyforge.wilds.skills.v1';
