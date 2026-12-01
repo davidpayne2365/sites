@@ -16,7 +16,7 @@ import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { OPENING, BOUGHT, STORY, ENDLESS } from './story.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
-import { Music, TRACKS, audio, sfx } from './engine/music.js';
+import { audio, sfx } from './engine/music.js';
 import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
 import { GROUND, siteKey } from './gen/util.js';
 import { BOWL, CITY, SITES, SUMMIT, SUMMIT_BASE, terrainHeight, trailDistance } from './gen/bowl.js';
@@ -200,7 +200,6 @@ scene.add(skyDome);
 const FAR_LAYER = 12; // (layers 1-8 are the players' avatars and block highlights)
 skyDome.layers.set(FAR_LAYER);
 const daySky = new DaySky(scene);
-const music = new Music(); // the soundtrack (see the Music panel below)
 daySky.mesh.layers.set(FAR_LAYER); daySky.mesh.visible = false;
 const farCam = new THREE.PerspectiveCamera(75, 1, 6, 16000);
 farCam.layers.set(FAR_LAYER);
@@ -1124,7 +1123,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.labyrinth.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1344,12 +1343,11 @@ function breakBlock(p) {
     return;
   }
   if (CHEST_IDS.has(t.id) && treasure.chestAt(t.x, t.y, t.z) && !treasure.isOpened(t.x, t.y, t.z)) { notice('Open the chest first (E / A)'); return; }
-  // One tool breaks everything: the hammer (walls, stone, wood, plants, leaves...).
-  if (!inv.has('hammer')) { notice('You need the Stonebreaker Hammer to break things (shop: B)'); return; }
+  // Bare hands break anything: walls, stone, wood, plants, leaves... (no tool needed).
   // The ground itself can't be dug from the surface (no holes by accident): only once you're down in a dungeon,
   // cave, mine or crypt (a few blocks below the ground, so not just standing in a pond).
   if (t.y < GROUND && p.pos.y > GROUND - 2.5) return; // the ground can't be dug from the surface (quietly)
-  if (world.set(t.x, t.y, t.z, 0)) { rumble(p, 0.4, 0.2, 70); sfx('break'); wearHammer(); }
+  if (world.set(t.x, t.y, t.z, 0)) { rumble(p, 0.4, 0.2, 70); sfx('break'); }
 }
 // Each block broken wears the hammer a little; when it's used up it breaks and you need a new one.
 function updateHammerBadge(p) {
@@ -1765,9 +1763,6 @@ function closeShop() {
   if (shop.unlock) { shop.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
 }
 // ---------------------------------------------------------------------------
-// Music: pick an album (or Auto, which fits where you are), set the volumes.
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
 // Controls: remap keyboard keys and controller buttons (pause screen → Controls).
 // ---------------------------------------------------------------------------
 const bindsUI = { el: document.getElementById('binds'), open: false, tab: 'keys', wait: null, padStart: null };
@@ -1833,56 +1828,6 @@ for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
   e.stopImmediatePropagation(); e.preventDefault();
   if (m) { const ev = new KeyboardEvent(type, { code: m, key: e.key, repeat: e.repeat, bubbles: true }); ev.__remapped = true; window.dispatchEvent(ev); }
 }, true);
-const musicUI = { el: document.getElementById('music'), open: false, unlock: false };
-function renderMusic() {
-  const el = musicUI.el, playing = music.mode === 'off' ? null : music.playing;
-  const now = music.mode === 'off' ? 'Music is off' : playing ? `Now playing: ${TRACKS.find(t => t.id === playing).title} · ${TRACKS.find(t => t.id === playing).mood}` : music.mode === 'auto' ? 'Auto: the next piece begins soon' : 'Starting soon';
-  el.querySelector('.mnow').textContent = now;
-  el.querySelectorAll('.mmodes button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === music.mode));
-  el.querySelector('.mgrid').innerHTML = TRACKS.map(t => `<button type="button" class="malb${music.mode === 'track' && music.trackId === t.id ? ' on' : ''}${playing === t.id ? ' playing' : ''}" data-id="${t.id}">
-    <img src="${music.coverOf(t.id)}" alt=""><span class="mt">${t.title}</span><span class="mm">${t.mood}</span><span class="eq">♪ playing</span></button>`).join('');
-}
-function openMusic() {
-  if (musicUI.open) { closeMusic(); return; }
-  music.start();
-  musicUI.open = true; musicUI.el.hidden = false; document.body.classList.add('musicopen');
-  if (document.pointerLockElement) { musicUI.unlock = true; paletteUnlock = true; document.exitPointerLock(); }
-  renderMusic();
-}
-function closeMusic() {
-  musicUI.open = false; musicUI.el.hidden = true; document.body.classList.remove('musicopen');
-  if (musicUI.unlock) { musicUI.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
-}
-{
-  const el = musicUI.el;
-  for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation());
-  el.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    music.start();
-    if (b.classList.contains('mclose')) { closeMusic(); return; }
-    if (b.classList.contains('mnext')) music.next();
-    else if (b.dataset.mode) music.choose(b.dataset.mode);
-    else if (b.dataset.id) music.choose('track', b.dataset.id);
-    sfx('click');
-    renderMusic();
-  });
-  const vm = el.querySelector('#volMusic'), vs = el.querySelector('#volSfx');
-  vm.value = Math.round(audio.vMusic * 100); vs.value = Math.round(audio.vSfx * 100);
-  vm.addEventListener('input', () => { audio.setVolumes(vm.value / 100); music.save(); });
-  vs.addEventListener('input', () => { audio.setVolumes(undefined, vs.value / 100); music.save(); sfx('coin'); });
-  const btn = document.getElementById('musicBtn');
-  for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) btn.addEventListener(ev, e => e.stopPropagation());
-  btn.addEventListener('click', () => openMusic());
-  btn.addEventListener('touchend', e => { e.preventDefault(); openMusic(); });
-}
-let musicT = 0;
-function updateMusic(dt) {
-  const p = locals[0]; if (!p) return;
-  const u = Math.min(1, (p.skyU ?? 1) * 1.6), h = daySky.uniforms.sunDir.value.y;
-  music.update({ under: u < 0.35, surface: u > 0.6 && p.pos.y < 110, high: p.pos.y > 110 && u > 0.6, night: daySky.night > 0.6, dusk: h > -0.08 && h < 0.16, day: daySky.day });
-  musicT -= dt;
-  if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
-}
 function shopKey(e) {
   const n = shopItems().length, cols = innerWidth > 900 ? 2 : 1;
   if (e.code === 'Escape' || e.code === 'KeyB' || e.code === 'Tab') closeShop();
@@ -2194,7 +2139,7 @@ function keyboardLock(on) {
   try { if (on) { const r = kb.lock(['Escape']); if (r && r.catch) r.catch(() => {}); } else kb.unlock(); } catch (e) { /* not allowed */ }
 }
 function startPlaying(withMouse) {
-  music.start(); // a tap or click: browsers let sound start now
+  audio.init(); // a tap or click: browsers let sound start now
   overlay.classList.add('hidden');
   running = true;
   for (const gp of padsNow) if (gp) padPrev.set(gp.index, padButtons(gp)); // the press that started play doesn't also act in it
@@ -2231,8 +2176,6 @@ addEventListener('keydown', e => {
   if (shop.open) { shopKey(e); return; }
   if (confirmUI.open && confirmUI.p === locals[0]) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') closeConfirm(true); else if (['Escape', 'KeyQ', 'Backspace', 'Tab'].includes(e.code)) closeConfirm(false); return; }
   if (reader.open) { if (['Escape', 'KeyE', 'Enter', 'Tab'].includes(e.code)) closeReader(); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') readerStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') readerStep(1); return; }
-  if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
-  if (e.code === 'KeyN') { openMusic(); return; }
   if (exploreMap.isFull) {
     exploreMap.lastPad = false;
     if (e.code === 'KeyM') closeMap(0);
@@ -2327,16 +2270,25 @@ dpad.addEventListener('touchcancel', dpadEnd);
 const touches = new Map();
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, moved: 0 });
 }, { passive: false });
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
   for (const t of e.changedTouches) {
     const s = touches.get(t.identifier); if (!s) continue;
-    look(locals[0], t.clientX - s.x, t.clientY - s.y, 0.0055); s.x = t.clientX; s.y = t.clientY;
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    s.moved += Math.abs(dx) + Math.abs(dy);
+    look(locals[0], dx, dy, 0.0055); s.x = t.clientX; s.y = t.clientY;
   }
 }, { passive: false });
-function endTouch(e) { for (const t of e.changedTouches) touches.delete(t.identifier); }
+function endTouch(e) {
+  for (const t of e.changedTouches) {
+    const s = touches.get(t.identifier);
+    // A tap (not a drag) on the world breaks the block you're looking at, with bare hands.
+    if (s && s.moved < 12 && running && locals[0] && !locals[0].palOpen && !locals[0].vehicle) breakBlock(locals[0]);
+    touches.delete(t.identifier);
+  }
+}
 canvas.addEventListener('touchend', endTouch);
 canvas.addEventListener('touchcancel', endTouch);
 function bindBtn(id, down, up) {
@@ -2660,7 +2612,7 @@ function fitCamera(p) {
 // between buttons, sliders, boxes and lists; A presses, left / right moves a slider or changes a choice, the right
 // stick scrolls, B goes back, Menu plays. Physical buttons are used here, whatever the game's remapping.
 const padNav = { el: null, sig: '', back: null, shown: false, dir: '', hold: 0, prev: new Map() };
-function navRoot() { return running ? null : bindsUI.open ? bindsUI.el : musicUI.open ? musicUI.el : overlay.querySelector('.card'); }
+function navRoot() { return running ? null : bindsUI.open ? bindsUI.el : overlay.querySelector('.card'); }
 function navItems(root) {
   return [...root.querySelectorAll('button, input, select, summary')].filter(e => !e.disabled && e.getClientRects().length && e.offsetParent !== null);
 }
@@ -2708,14 +2660,13 @@ function navAdjust(el, dir) {
 }
 function navPress(el) {
   if (el === goText) { startPlaying(false); return; }
-  if (el.id === 'musicBtn' || el.id === 'bindsBtn') padNav.back = el.id;
+  if (el.id === 'bindsBtn') padNav.back = el.id;
   if (el.tagName === 'SELECT') { navAdjust(el, 'r'); return; }
   if (el.tagName === 'INPUT' && el.type === 'range') return;
   el.click();
 }
 function navBack() {
   if (bindsUI.open) { if (bindsUI.wait) { bindsUI.wait = null; renderBinds(); } else closeBinds(); }
-  else if (musicUI.open) closeMusic();
   else return;
   sfx('click');
 }
@@ -2740,7 +2691,7 @@ function updatePadNav(dt) {
   const items = navItems(root);
   if (padNav.el && !root.contains(padNav.el)) padNav.el = items.find(e => navSig(e) === padNav.sig) || null;
   // The pause screen itself: Start or B plays on at once, and so does A until you've moved to a button.
-  if (!bindsUI.open && !musicUI.open && (menu || b || (a && !padNav.shown))) { navHide(); startPlaying(false); return; }
+  if (!bindsUI.open && (menu || b || (a && !padNav.shown))) { navHide(); startPlaying(false); return; }
   const used = a || b || menu || dir || scroll;
   if (used && !padNav.shown) {
     padNav.shown = true;
@@ -2758,7 +2709,7 @@ function updatePadNav(dt) {
   if (dir && padNav.el) { if (!((dir === 'l' || dir === 'r') && navAdjust(padNav.el, dir))) navMove(items, dir); }
   if (a && padNav.el) navPress(padNav.el);
   else if (b) navBack();
-  else if (menu) { if (bindsUI.open) closeBinds(); else if (musicUI.open) closeMusic(); else startPlaying(false); }
+  else if (menu) { if (bindsUI.open) closeBinds(); else startPlaying(false); }
 }
 // The outline goes away when the mouse or a finger takes over (browsers send still 'moves' after scrolling: ignored).
 addEventListener('mousemove', e => { if (padNav.shown && Math.abs(e.movementX) + Math.abs(e.movementY) > 3) navHide(); }, { passive: true });
@@ -2923,7 +2874,6 @@ function frame(now) {
   }
   renderPreviews(now);
   if (exploreMap.isFull) panMap(dt);
-  updateMusic(dt);
   updateMounts(dt);
   updateRoar(dt);
   // (gates are disabled in the bowl world)

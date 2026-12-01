@@ -438,13 +438,6 @@
   <div class="blist"></div>
   <div class="mhelp">Keys or buttons already used by another action swap with it. Esc cancels. Mouse look, arrow keys, number keys and Esc stay as they are.</div>
 </div>
-<div id="music" hidden>
-  <div class="mhead"><h2>MUSIC</h2><span class="mnow"></span><button type="button" class="mclose" aria-label="Close">✕</button></div>
-  <div class="mmodes"><button type="button" data-mode="auto">✨ Auto: fits where you are</button><button type="button" data-mode="off">Off</button><button type="button" class="mnext">Next piece ▸▸</button></div>
-  <div class="mgrid"></div>
-  <div class="mvol"><label>Music <input type="range" id="volMusic" min="0" max="100"></label><label>Sounds <input type="range" id="volSfx" min="0" max="100"></label></div>
-  <div class="mhelp">Calm music by Tsorthan Grove, The Cynic Project and RandomMind (CC0, from OpenGameArt.org). Auto fits the music to where you are; tap an album to keep playing it. N / Esc closes.</div>
-</div>
 
 <div id="touch">
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
@@ -484,7 +477,6 @@
           <tr class="desk-only"><td>Right / left click</td><td>Use (chests, portals) / break with the hammer</td></tr>
           <tr class="desk-only"><td>Tab</td><td>Mini map on / off</td></tr>
           <tr class="desk-only"><td>M</td><td>Map: corner → full screen (drag, wheel zoom, U underground) → off</td></tr>
-          <tr class="desk-only"><td>N</td><td>Music (albums, Auto, volumes)</td></tr>
           <tr class="desk-only"><td>H</td><td>Back to the courtyard</td></tr>
           <tr class="desk-only"><td>B</td><td>Shop: gear, tools and blocks</td></tr>
           <tr class="desk-only"><td>F</td><td>Ride: horse → flying cloud → magic carpet → off · Space rise, C sink</td></tr>
@@ -518,7 +510,7 @@
       <p class="note">No monsters, just exploring. Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>
     </details>
-    <div class="setting musicrow"><button type="button" id="musicBtn">♪ Music</button><button type="button" id="bindsBtn">⌨ Controls</button><span>Music albums · change your keys and controller buttons</span></div>
+    <div class="setting musicrow"><button type="button" id="bindsBtn">⌨ Controls</button><span>Change your keys and controller buttons</span></div>
     <div class="setting perfrow"><span class="plabel">Frame rate</span><b id="perfFps">…</b><span id="perfLoad"></span></div>
     <button type="button" class="go" id="goText">Click to play</button>
   </div>
