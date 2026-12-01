@@ -333,7 +333,7 @@ world.set = (x, y, z, id, source = 'local') => {
 };
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
-const coast = coastPlan(CFG.seed), coastMarks = coast ? [{ x: coast.ax, z: coast.az, icon: '◖', col: '#ffd27a' }, ...(coast.light ? [{ x: coast.light.x, z: coast.light.z, icon: '⛯', col: '#ffd27a' }] : [])] : [];
+const coast = coastPlan(CFG.seed), coastMarks = coast ? [{ x: coast.ax, z: coast.az, icon: '◖', col: '#ffd27a' }, ...(coast.light ? [{ x: coast.light.x, z: coast.light.z, icon: '⛯', col: '#ffd27a' }] : []), ...(coast.town ? [{ x: coast.town.x, z: coast.town.z, icon: '⛵', col: '#ffd27a' }] : [])] : [];
 exploreMap.extra = () => [...dinos.marks(), ...coastMarks]; // your parked dinosaurs, the way to the coast
 
 // No distance fog on the surface, ever (underground still closes in and turns dark).

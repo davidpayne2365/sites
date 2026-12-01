@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { makeBody, pose } from './creatures.js';
 import { roadsFor, trailAt, groundAt, CITY_H } from '../gen/terrain.js';
+import { coastPlan } from '../gen/coast.js';
 
 const NAMES = ['Oswin', 'Mira', 'Tobias', 'Elsie', 'Brann', 'Wynn', 'Hilda', 'Pip', 'Corwin', 'Maude', 'Edric', 'Lark', 'Rosalind', 'Gareth', 'Nell',
   'Alaric', 'Ivy', 'Bertram', 'Senna', 'Fen', 'Odette', 'Jory', 'Tamsin', 'Hugh', 'Wren', 'Basil', 'Clementine', 'Rook'];
@@ -25,6 +26,15 @@ const LINES = [
 ];
 const TRAVEL = ['Off to market with these. Wish me luck on the road!', 'Goods for the valley! If the goblins let me pass.', 'Long road ahead. Short legs. Big cart.'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
+// Down in Gullhaven, the harbour town on the coast.
+const PORT_LINES = [
+  'Fresh fish! Well... fresh-ish.', "Saltbeard's lot were seen off the point again.", "The lighthouse keeper hasn't come down in a week.",
+  'Mind the gulls. They steal everything.', 'You came through the Great Tunnel? Brave soul.', "There's wrecks all down the coast. Crabs the size of carts, mind.",
+  'My nets came up empty again. The sea is sulking.', "If you're after Saltbeard, his fort's up the coast. Don't go alone.",
+  'Smugglers used the sea caves. Folk say they left something behind.', 'Tide comes in, tide goes out. Never a word of thanks.',
+  'Those drowned sailors walk the beaches at night. Or the day. Whenever, really.', 'A dinosaur on a boat? I have seen it. Once. Never again.',
+];
+const PORT_ROLES = ['fisher', 'sailor', 'net-mender', 'dockhand', 'fishmonger', 'harbourmaster', 'boat-builder'];
 const R_IN = 30, R_GATE = 205; // plaza edge, just outside the gate, the road's first stop past the bridge
 
 function cartMesh() {
@@ -64,16 +74,18 @@ export class Townsfolk {
     this.cityNodes = this.nodes.filter(n => { const r = Math.hypot(n.x, n.z); return r > 285 && r < 315 && n.edges.length; });
     this.routes = this.cityNodes; // (anything to travel at all?)
     for (let i = 0; i < 12; i++) this.add(false);
+    this.port = coastPlan(seed)?.town; if (this.port) for (let i = 0; i < 10; i++) this.add(false, false, this.port);
     if (this.cityNodes.length) for (let i = 0; i < 16; i++) this.add(true, i < 12); // (most already out on the roads, all over the valley)
   }
   // A new townsperson: a stroller in the city, or a traveller with a cart (s0: how far along its route it starts).
-  add(travel, outThere = false) {
+  add(travel, outThere = false, home = null) {
     const look = { skin: pick([0xe0b090, 0xc89070, 0x8a5a3a, 0xf0c8a0, 0x6a4028]), cloth: pick([0x7a3b1e, 0x3a5a7a, 0x5a7a3a, 0x7a6a3a, 0x6a3a6a, 0x9a8a6a, 0x3a3a4a]),
       hair: pick([0x2a1a10, 0x6a3a1a, 0xc8a050, 0x9a9a9a, 0x1a1a1a, 0xa04a2a]), human: true, size: 0.85 + Math.random() * 0.15 };
     const root = makeBody(look); this.scene.add(root);
-    const f = { root, pos: root.position, name: pick(NAMES), role: travel ? 'merchant' : pick(ROLES), hp: 40, maxHp: 40, phase: Math.random() * 6, yaw: 0,
+    const f = { root, pos: root.position, name: pick(NAMES), role: travel ? 'merchant' : home ? pick(PORT_ROLES) : pick(ROLES), home, hp: 40, maxHp: 40, phase: Math.random() * 6, yaw: 0,
       travel, pts: null, i: 0, u: 0, wait: 0, target: null, talkT: 0, hurtT: 0, dead: 0, talkObj: null };
     if (travel) { f.cart = cartMesh(); root.add(f.cart); this.startTrip(f, outThere); }
+    else if (home) { const u = -4 + Math.random() * 4, v = 4 + Math.random(); root.position.set(home.x + u * home.ex - v * home.ez, home.Y, home.z + u * home.ez + v * home.ex); } // (by the well on the square)
     else { const a = Math.random() * 6.28, r = R_IN - 3 + Math.random() * 6; root.position.set(Math.cos(a) * r, CITY_H, Math.sin(a) * r); }
     f.tgt = { pos: f.pos, isFolk: true, f, hp: f.hp }; // (what foes aim at)
     this.list.push(f); return f;
@@ -134,20 +146,20 @@ export class Townsfolk {
     if (f.hp > 0) return;
     f.hp = 0; f.dead = 0.001;
     this.hooks.died(f);
-    this.respawn.push(90 + Math.random() * 90);
+    this.respawn.push({ t: 90 + Math.random() * 90, home: f.home });
   }
   nearest(p, r = 3.5) { let b = null, bd = r; for (const f of this.list) { if (f.hp <= 0) continue; const d = Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z); if (d < bd && Math.abs(f.pos.y - p.pos.y) < 3) { bd = d; b = f; } } return b; }
   // Talk: they stop, turn to you, and say something.
   talk(f, p) {
     f.talkT = 5; f.yaw = Math.atan2(-(p.pos.x - f.pos.x), -(p.pos.z - f.pos.z));
     if (f.talkObj) this.scene.remove(f.talkObj);
-    const line = f.travel && Math.random() < 0.5 ? pick(TRAVEL) : pick(LINES);
+    const line = f.home ? pick(PORT_LINES) : f.travel && Math.random() < 0.5 ? pick(TRAVEL) : pick(LINES);
     f.talkObj = bubble(`${f.name} the ${f.role}: "${line}"`); this.scene.add(f.talkObj);
     this.hooks.sfx('click');
   }
   update(dt, player) {
     // Newcomers take the place of the fallen.
-    for (let i = this.respawn.length - 1; i >= 0; i--) if ((this.respawn[i] -= dt) <= 0) { this.respawn.splice(i, 1); this.add(Math.random() < 0.5 && this.cityNodes.length > 0); }
+    for (let i = this.respawn.length - 1; i >= 0; i--) if ((this.respawn[i].t -= dt) <= 0) { const { home } = this.respawn[i]; this.respawn.splice(i, 1); this.add(!home && Math.random() < 0.5 && this.cityNodes.length > 0, false, home); }
     const px = player ? player.pos.x : 0, pz = player ? player.pos.z : 0;
     this.list = this.list.filter(f => {
       if (f.dead) { // fallen: topple and fade away
@@ -177,19 +189,21 @@ export class Townsfolk {
           f.pos.set(x, this.ground(x, z), z); if (L > 0.01) f.yaw = Math.atan2(-(bx - ax), -(bz - az));
         }
         for (const w of f.cart.userData.wheels) w.rotation.x -= moving * dt * 5;
-      } else if (near || Math.hypot(f.pos.x, f.pos.z) < 220) {
+      } else if (near || (!f.home && Math.hypot(f.pos.x, f.pos.z) < 220)) {
         // Strolling the plaza and streets: somewhere new now and then; around anything in the way.
         if (f.wait > 0) f.wait -= dt;
         else {
+          const H = f.home, Y = H ? H.Y : CITY_H;
+          if (!f.target && H) f.target = [H.x + (Math.random() - 0.5) * 42, H.z + (Math.random() - 0.5) * 42];
           if (!f.target) { const a = Math.random() * 6.28, r = R_IN - 4 + Math.random() * (Math.random() < 0.6 ? 14 : 150); f.target = [Math.cos(a) * r, Math.sin(a) * r]; }
           const dx = f.target[0] - f.pos.x, dz = f.target[1] - f.pos.z, d = Math.hypot(dx, dz), sp = (f.hurtT > 0 ? 4 : 1.5) * dt;
           if (d < 0.6) { f.target = null; f.wait = 3 + Math.random() * 10; }
           else {
             const nx = f.pos.x + dx / d * sp, nz = f.pos.z + dz / d * sp;
-            if (this.free(nx, CITY_H, nz)) { f.pos.x = nx; f.pos.z = nz; f.yaw = Math.atan2(-dx, -dz); moving = 1; } else { f.target = null; f.wait = 1; }
+            if (this.free(nx, Y, nz)) { f.pos.x = nx; f.pos.z = nz; f.yaw = Math.atan2(-dx, -dz); moving = 1; } else { f.target = null; f.wait = 1; }
           }
         }
-        f.pos.y = CITY_H;
+        f.pos.y = f.home ? f.home.Y : CITY_H;
       }
       f.root.rotation.y = f.yaw; f.phase += dt * 6 * moving;
       pose(f.root, f.phase, moving, 0, 0);

@@ -2,7 +2,7 @@
 // mountains on the valley side to the coastal shelf beyond, with a stone arch at each end. Near where it comes out,
 // a lighthouse stands on the shore (a spiral stair up to the lamp and a balcony looking out to sea).
 import { hash, hashf, fbm2, GROUND } from './util.js';
-import { B, chestId } from './decor.js';
+import { B, chestId, well } from './decor.js';
 import { groundAt, mountSites, R_VALLEY, R_RING, R_EDGE, R_SHORE, WATER } from './terrain.js';
 
 const G = GROUND, HALF = 3.5;
@@ -26,6 +26,9 @@ export function coastPlan(seed) {
     const sx = -uz, sz = ux, lx = Math.round(ux * (dS - 22) + sx * 36), lz = Math.round(uz * (dS - 22) + sz * 36), lh = Math.round(groundAt(lx, lz, seed));
     plan = { a, ux, uz, ax: ux * dA, az: uz * dA, bx: ux * dB, bz: uz * dB, ha, hb, len: dB - dA,
       light: dS && lh > WATER + 1 ? { x: lx, z: lz, h: lh, door: Math.atan2(uz * dB - lz, ux * dB - lx) } : null };
+    // Gullhaven, the harbour town: on the shore past the tunnel, on the other side from the lighthouse.
+    if (dS) { const ex = Math.abs(ux) > Math.abs(uz) ? Math.sign(ux) : 0, ez = ex ? 0 : Math.sign(uz);
+      plan.town = { x: Math.round(ux * (dS - 34) - sx * 46), z: Math.round(uz * (dS - 34) - sz * 46), Y: WATER + 3, ex, ez, S: 26, name: 'Gullhaven' }; }
   }
   plans.set(seed, plan);
   return plan;
@@ -35,6 +38,7 @@ export function coastPlan(seed) {
 export function coastClear(x, z, seed) {
   const P = coastPlan(seed); if (!P) return false;
   const near = (px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
+  if (P.town && (near(P.town.x, P.town.z, 44) || onRoad(P, x, z) < 7)) return true;
   return near(P.ax, P.az, 20) || near(P.bx, P.bz, 20) || (P.light && near(P.light.x, P.light.z, 26)) ||
     coastPlaces(seed).some(c => near(c.x, c.z, c.r + 8));
 }
@@ -88,6 +92,7 @@ export function buildCoast(vol, seed) {
   // Each mouth shows on the map.
   vol.marks.push(['castle', ax, ha, az, 'The Great Tunnel (to the coast)', 'tunnel'], ['castle', bx, hb, bz, 'The Great Tunnel (to the valley)', 'tunnel']);
   if (P.light) lighthouse(vol, P.light);
+  if (P.town) { road(vol, P, seed); harbour(vol, P.town, seed); }
   for (const C of coastPlaces(seed)) {
     if (!vol.overlaps(C.x - C.r - 40, C.z - C.r - 40, C.x + C.r + 40, C.z + C.r + 40)) continue;
     if (C.kind === 'wreck') wreck(vol, C, seed); else if (C.kind === 'cave') seaCave(vol, C, seed); else fort(vol, C);
@@ -229,4 +234,84 @@ function lighthouse(vol, L) {
   vol.cyl(cx + 0.5, cz + 0.5, 1.9, T + 1, T + 3, glass, 1);
   for (let k = 0; k < 4; k++) vol.cyl(cx + 0.5, cz + 0.5, 2.6 - k * 0.7, T + 4 + k, T + 4 + k, roof);
   vol.marks.push(['castle', cx, h, cz, 'The Lighthouse', 'lighthouse']);
+}
+
+// --- Gullhaven ------------------------------------------------------------------------------------------------
+// The road from the tunnel's mouth down to the town's gate: how far (x, z) is from it, and how far along (0..1).
+function roadEnds(P) { const T = P.town; return [P.bx, P.bz, T.x - T.ex * (T.S + 1), T.z - T.ez * (T.S + 1)]; }
+function onRoad(P, x, z, out) {
+  const [ax, az, bx, bz] = roadEnds(P), lx = bx - ax, lz = bz - az, L2 = lx * lx + lz * lz;
+  const k = Math.max(0, Math.min(1, ((x - ax) * lx + (z - az) * lz) / L2));
+  if (out) out.k = k;
+  return Math.hypot(x - ax - lx * k, z - az - lz * k);
+}
+// A paved road on an even slope: cut into the hills where they're higher, built up on a bank where they're lower.
+function road(vol, P, seed) {
+  const [ax, az, bx, bz] = roadEnds(P), T = P.town, o = {};
+  if (!vol.overlaps(Math.min(ax, bx) - 8, Math.min(az, bz) - 8, Math.max(ax, bx) + 8, Math.max(az, bz) + 8)) return;
+  const pave = B('Cobblestone Pavement'), bank = B('Cobblestone'), kerb = B('Coral Stone Wall'), lamp = B('Amber Lamp'), post = B('Pine Log');
+  vol.each(Math.floor(Math.min(ax, bx)) - 6, Math.floor(Math.min(az, bz)) - 6, Math.ceil(Math.max(ax, bx)) + 6, Math.ceil(Math.max(az, bz)) + 6, (x, z) => {
+    const d = onRoad(P, x + 0.5, z + 0.5, o); if (d > 4) return;
+    const h = Math.round(P.hb + (T.Y - P.hb) * o.k), g = Math.round(groundAt(x, z, seed));
+    if (g < h) vol.fill(x, Math.min(g, WATER) - 2, z, x, h - 2, z, bank);
+    if (d <= 2.6) { vol.set(x, h - 1, z, pave); vol.fill(x, h, z, x, Math.max(h + 4, g + 1), z, 0); }
+    else { vol.set(x, h - 1, z, bank); vol.set(x, h, z, kerb); vol.fill(x, h + 1, z, x, Math.max(h + 4, g + 1), z, 0); // a low wall each side
+      if (Math.round(o.k * 400) % 24 === 0) { vol.fill(x, h + 1, z, x, h + 3, z, post); vol.set(x, h + 4, z, lamp); } }
+  });
+}
+// The town: walls on the land side, a gate where the road comes in, a main street down to the quay, houses with red
+// roofs, a tavern, a market on the square round a well, piers out over the water and boats tied up at them.
+function harbour(vol, T, seed) {
+  const { x: cx, z: cz, Y, ex, ez, S } = T;
+  if (!vol.overlaps(cx - S - 30, cz - S - 30, cx + S + 30, cz + S + 30)) return;
+  const W = (u, v) => [cx + u * ex - v * ez, cz + u * ez + v * ex];
+  const put = (u, y, v, m) => { const [x, z] = W(u, v); vol.set(x, y, z, m); };
+  const box = (u0, y0, v0, u1, y1, v1, m) => { for (let u = Math.min(u0, u1); u <= Math.max(u0, u1); u++) for (let v = Math.min(v0, v1); v <= Math.max(v0, v1); v++) { const [x, z] = W(u, v); vol.fill(x, y0, z, x, y1, z, m); } };
+  const base = B('Cobblestone'), street = B('Cobblestone Pavement'), wall = B('Plastered Stone Wall'), planks = B('Old Planks 02'), log = B('Pine Log');
+  const plaster = [B('White Plaster Rough 01'), B('Yellow Plaster'), B('Blue Plaster Wall'), B('White Stucco')], roof = [B('Red Slate Roof Tiles 01'), B('Clay Roof Tiles')];
+  const glass = B('Glass'), lamp = B('Amber Lamp'), floor = B('Wood Floor'), hull = B('Dark Wooden Planks'), wool = [B('Red Wool'), B('Blue Wool'), B('Yellow Wool'), B('White Wool')];
+  // Level ground on a stone base, the hillside cut back above it.
+  box(-S, Y - 12, -S, S, Y - 2, S, base); box(-S, Y - 1, -S, S, Y - 1, S, street); box(-S, Y, -S, S, Y + 40, S, 0);
+  // Walls on three sides (the sea side is the quay), the gate on the road.
+  for (let u = -S; u <= S; u++) for (let v = -S; v <= S; v++) if ((u === -S || Math.abs(v) === S) && u < S - 4) { box(u, Y, v, u, Y + 3, v, wall); if ((u + v) % 2 === 0) put(u, Y + 4, v, wall); }
+  box(-S, Y, -2, -S, Y + 4, 2, 0); for (const v of [-3, 3]) { box(-S, Y, v, -S, Y + 5, v, log); put(-S, Y + 6, v, lamp); }
+  // Houses: [u0, u1, v0, v1, door on the +v side?, tall?]
+  const HOUSES = [[-22, -15, -22, -14, 1], [-22, -15, -11, -5, 1], [-22, -15, 5, 11, 0], [-22, -15, 14, 22, 0], [-10, -3, -22, -14, 1], [-10, -3, 14, 22, 0],
+    [8, 19, -23, -12, 1, 1], [8, 16, 13, 22, 0]];
+  HOUSES.forEach(([u0, u1, v0, v1, dv, tall], i) => {
+    const H = tall ? 8 : 5, m = plaster[(hash(cx + i, cz, seed, 0x70) >> 3) % 4], rf = roof[i % 2];
+    box(u0, Y, v0, u1, Y + H - 1, v1, m); box(u0 + 1, Y, v0 + 1, u1 - 1, Y + H - 1, v1 - 1, 0); box(u0 + 1, Y - 1, v0 + 1, u1 - 1, Y - 1, v1 - 1, floor);
+    for (const [u, v] of [[u0, v0], [u0, v1], [u1, v0], [u1, v1]]) box(u, Y, v, u, Y + H - 1, v, log);           // timber corners
+    for (let u = u0 + 2; u < u1 - 1; u += 3) for (const v of [v0, v1]) box(u, Y + 1, v, u, Y + 2, v, glass);        // windows
+    const du = Math.round((u0 + u1) / 2), dvv = dv ? v1 : v0; box(du, Y, dvv, du, Y + 1, dvv, 0);                 // the door
+    put(du, Y + 2, dvv + (dv ? 1 : -1), lamp);
+    put(Math.round((u0 + u1) / 2), Y + H - 1, Math.round((v0 + v1) / 2), lamp);
+    for (let k = 0; v0 - 1 + k <= v1 + 1 - k; k++) box(u0 - 1, Y + H + k, v0 - 1 + k, u1 + 1, Y + H + k, v1 + 1 - k, rf); // a gable roof
+  });
+  // The square: a well in the middle, market stalls round it.
+  well(vol, ...W(-2, 0).flatMap((c, i) => i ? [Y, c] : [c]));
+  [[-7, -7], [-7, 7], [3, -7], [3, 7]].forEach(([u, v], i) => {
+    for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) box(u + a, Y, v + b, u + a, Y + 2, v + b, log);
+    box(u - 1, Y + 3, v - 1, u + 1, Y + 3, v + 1, wool[i]); box(u, Y, v - 1, u, Y, v + 1, planks);
+  });
+  // Street lamps up the main street.
+  for (let u = -20; u <= 20; u += 8) for (const v of [-4, 4]) { box(u, Y, v, u, Y + 2, v, log); put(u, Y + 3, v, lamp); }
+  // The quay, piers on posts, and boats tied up alongside.
+  for (let v = -S; v <= S; v += 6) { put(S - 1, Y, v, log); }
+  for (const pv of [-14, 12]) {
+    box(S + 1, Y - 1, pv - 1, S + 26, Y - 1, pv + 1, planks); box(S + 1, Y, pv - 1, S + 26, Y + 4, pv + 1, 0);
+    for (let u = S + 2; u <= S + 26; u += 6) for (const v of [pv - 2, pv + 2]) box(u, Y - 14, v, u, Y, v, log);
+    put(S + 26, Y + 1, pv + 2, lamp);
+    // A fishing boat on the far side of each pier.
+    const bv = pv + (pv < 0 ? -5 : 5);
+    for (let k = 0; k < 12; k++) {
+      const w = Math.round(1.6 * Math.sqrt(1 - ((k - 5.5) / 6.2) ** 2)), u = S + 8 + k;
+      box(u, WATER - 1, bv - w, u, WATER - 1, bv + w, hull);
+      for (const v of [bv - w, bv + w]) box(u, WATER, v, u, WATER + 1, v, hull);
+      if (w > 0) box(u, WATER, bv - w + 1, u, WATER + 1, bv + w - 1, 0);
+    }
+    box(S + 13, WATER, bv, S + 13, WATER + 7, bv, log);
+    for (let y = WATER + 3; y <= WATER + 6; y++) box(S + 12, y, bv - 1, S + 12, y, bv + 1, wool[3]);
+  }
+  vol.marks.push(['castle', cx, Y, cz, 'Gullhaven (the harbour)', 'harbour']);
 }
