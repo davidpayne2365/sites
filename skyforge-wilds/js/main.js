@@ -1096,10 +1096,10 @@ function drawCompass(p) {
   const dist = (x, z) => { const d = Math.round(Math.hypot(x - p.pos.x, z - p.pos.z)); return d >= 1000 ? (d / 1000).toFixed(1) + 'k' : String(d); };
   // The quest: Thrain (a quest to take or hand in), or the place you're sent to.
   { const t = quests.compassTarget(); if (t) thing(t.x, t.z, (px, y, side) => {
-    g.fillStyle = '#ffcf4a'; g.strokeStyle = 'rgba(40,24,6,0.95)'; g.lineWidth = 2 * dpr;
+    g.fillStyle = '#3ddc5a'; g.strokeStyle = 'rgba(6,40,14,0.95)'; g.lineWidth = 2 * dpr;
     g.beginPath(); g.moveTo(px, y - 8 * dpr); g.lineTo(px + 6 * dpr, y); g.lineTo(px, y + 8 * dpr); g.lineTo(px - 6 * dpr, y); g.closePath(); g.fill(); g.stroke();
-    arrow(px, y, side, '#ffcf4a');
-  }, `${t.label} ${dist(t.x, t.z)}`); }
+    arrow(px, y, side, '#3ddc5a');
+  }, null); } // (just the green marker: no text)
   for (const q of locals) {
     if (q === p) continue;
     const col = '#' + PLAYER_COLORS[q.slot].toString(16).padStart(6, '0');

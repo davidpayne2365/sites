@@ -172,6 +172,6 @@ export class Quests {
     else if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) text = `⚔ The Mountain King: the Skyforge, ${this.where({ x: g.inside[0], z: g.inside[2] }, p)}`; }
     else if (s.phase === 'final-got') text = `↩ Take the Skyforge Hammer to Thrain, ${this.where(n0, p)}`;
     else if (s.phase === 'offer' || s.phase === 'final-offer') text = `! Thrain has a quest for you: the White City plaza, ${this.where(n0, p)}`;
-    this.obj.hidden = !text; if (text) this.obj.textContent = text;
+    this.obj.hidden = true; void text; // (no objective line: the green compass marker shows where to go)
   }
 }
