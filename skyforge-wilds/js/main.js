@@ -715,7 +715,7 @@ function makeHud(p) {
   const root = document.createElement('div');
   root.className = 'phud';
   const col = '#' + PLAYER_COLORS[p.slot].toString(16).padStart(6, '0');
-  root.innerHTML = `<div class="tag" style="background:${col}">P${p.slot + 1}</div><div class="purse"><span class="coin"></span><b>0</b><em></em><u></u><span class="badge torch" hidden title="Torch: time left, and torches you have"><i>🔥</i><s></s></span></div><canvas class="cstrip"></canvas><div class="cross"></div><div class="bname"></div><div class="hint"></div>`
+  root.innerHTML = `<div class="tag" style="background:${col}">P${p.slot + 1}</div><canvas class="cstrip"></canvas><div class="cross"></div><div class="bname"></div><div class="hint"></div>`
     + `<div class="hotbar"></div>`;
   const bar = root.querySelector('.hotbar');
   for (let i = 0; i < HOTBAR_SIZE; i++) {
@@ -730,7 +730,7 @@ function makeHud(p) {
   const tapBtn = (sel, fn) => { const el = root.querySelector(sel); el.addEventListener('click', e => { e.stopPropagation(); fn(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); };
   if (p.slot === 0) tapBtn('.hint', () => { if (p.hud.hint.classList.contains('tappable')) useAction(p); });
   hudsEl.appendChild(root);
-  return { cstrip: root.querySelector('.cstrip'), torch: root.querySelector('.purse .torch'), gear: root.querySelector('.purse u'), purse: root.querySelector('.purse b'), purseInfo: root.querySelector('.purse em'), root, bar, hintKey: '', name: root.querySelector('.bname'), hint: root.querySelector('.hint'), nameTimer: 0 };
+  return { cstrip: root.querySelector('.cstrip'), root, bar, hintKey: '', name: root.querySelector('.bname'), hint: root.querySelector('.hint'), nameTimer: 0 };
 }
 
 // Favourites hotbar: 9 slots per player, saved in the browser. LB / RB (or 1-9, mouse wheel) switch slots;
@@ -825,14 +825,6 @@ function checkArrival() {
 const COMPASS_SPAN = Math.PI * 1.1; // how much of the circle the strip shows (about 200 degrees)
 function drawCompass(p) {
   const cv = p.hud.cstrip; if (!cv) return;
-  // Not enough room between the coins (top left) and the edge? Drop below them (split screen, phones).
-  const tnow = performance.now();
-  if (!(tnow < p.cstripT)) {
-    p.cstripT = tnow + 500;
-    const root = p.hud.root, purse = root.querySelector('.purse'), rw = root.clientWidth, pr = purse.offsetLeft + purse.offsetWidth + 8;
-    const want = Math.min(400 * (parseFloat(getComputedStyle(root).getPropertyValue('--s')) || 1), rw * 0.92);
-    cv.classList.toggle('low', rw / 2 - want / 2 < pr);
-  }
   const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
   if (!W || !H) return;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
@@ -1144,7 +1136,7 @@ function breakBlock(p) {
   if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) notice('The great door is sealed. Bring Thrain every relic first.');
 }
 // Torches: hold one (select it on the hotbar) and it lights up around you. Each burns for TORCH_TIME seconds,
-// then the next one lights, until you run out. The badge by your coins shows the time left and how many you have.
+// then the next one lights, until you run out.
 let torchSaveT = 0;
 function updateTorch(dt, time) {
   const p = locals[0], u = chunkUniforms.heldLight.value;
@@ -1164,15 +1156,6 @@ function updateTorch(dt, time) {
     // The Everlasting Lantern: underground it glows around you like a torch that never burns out.
     u.set(p.pos.x, p.pos.y + 1.5, p.pos.z, 0.82 + 0.02 * Math.sin(time * 2.1));
   } else u.w = 0;
-  for (const q of locals) {
-    const el = q.hud.torch, show = n > 0;
-    el.hidden = !show; if (!show) continue;
-    const k = Math.max(0, Math.min(1, inv.torchT / TORCH_TIME));
-    el.style.setProperty('--k', (k * 360).toFixed(1) + 'deg');
-    el.style.setProperty('--c', lit && q === p ? '#ffb347' : 'rgba(255,179,71,0.45)');
-    const s = Math.ceil(inv.torchT);
-    el.lastChild.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ×${n}`;
-  }
 }
 // Treasure chests: look at one and press E / A / right click.
 const CHEST_IDS = new Set(BLOCKS.filter(b => b.chest || (b.variantOf && blockById(b.variantOf).chest)).map(b => b.id));
@@ -1382,8 +1365,6 @@ function updateMusic(dt) {
   musicT -= dt;
   if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
 }
-const GEAR_ICON = { lantern: '🏮', boots: '👢', glider: '🪂' };
-const gearIcons = () => [...inv.items].map(i => GEAR_ICON[i] || '').join(' ');
 
 function useAction(p) {
   if (targetIsChest(p)) openChest(p);
@@ -1978,8 +1959,6 @@ function frame(now) {
   if (hudT <= 0) {
     hudT = 0.2;
     for (const p of locals) {
-      p.hud.purse.textContent = treasure.opened.size; p.hud.purseInfo.textContent = treasure.opened.size === 1 ? 'chest' : 'chests';
-      const gi = gearIcons(); if (p.hud.gear.textContent !== gi) p.hud.gear.textContent = gi;
       p.hud.root.classList.toggle('gliding', !!p.gliding);
     }
   }

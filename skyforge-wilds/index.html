@@ -66,14 +66,6 @@
   body:not(.touch) .phud .bname { display: none; }
   .phud .hint.tappable { pointer-events: auto; cursor: pointer; padding: calc(10px * var(--s)) calc(20px * var(--s)); font-size: calc(16px * var(--s)); }
   .phud.menu .cross, .phud.menu .hint { display: none; }
-
-  /* Treasure purse, map and debug panel */
-  .phud .purse { position: absolute; left: calc(12px * var(--s)); top: calc(12px * var(--s)); display: flex; align-items: center; gap: calc(8px * var(--s));
-    padding: calc(5px * var(--s)) calc(14px * var(--s)) calc(5px * var(--s)) calc(8px * var(--s)); border-radius: 999px; background: rgba(12,16,24,0.62);
-    font-weight: 800; font-size: calc(18px * var(--s)); color: #ffe08a; text-shadow: 0 1px 2px #000; }
-  .phud .purse .coin { width: calc(22px * var(--s)); height: calc(22px * var(--s)); border-radius: 50%;
-    background: radial-gradient(circle at 35% 35%, #fff3b0, #ffcc33 45%, #b8860b 100%); box-shadow: inset 0 0 0 2px #9a6b00; }
-  .phud .purse em { font-style: normal; font-weight: 600; font-size: calc(13px * var(--s)); color: #cfd8e6; }
   body.split .phud .tag { left: auto; right: calc(10px * var(--s)); }
   #map { position: fixed; z-index: 4; pointer-events: none; display: none; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
   #map.corner { right: 14px; top: 14px; border: 2px solid rgba(255,255,255,0.25); }
@@ -102,7 +94,6 @@
   body.mapopen #touch { display: none; }
   body.touch #map.corner { pointer-events: auto; }
   .slot b { position: absolute; right: 3px; bottom: 1px; font-size: calc(11px * var(--s)); font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
-  .phud .purse u { text-decoration: none; font-size: calc(16px * var(--s)); }
   /* The compass strip at the top: N / E / S / W, your marker and your friends. */
   .phud .cstrip { position: absolute; left: 50%; top: calc(8px * var(--s)); transform: translateX(-50%); width: min(calc(400px * var(--s)), 92%); height: calc(42px * var(--s));
     pointer-events: none; border-radius: 6px; background: linear-gradient(90deg, transparent, rgba(10,13,20,0.62) 14%, rgba(10,13,20,0.62) 86%, transparent); }
@@ -268,7 +259,7 @@
   #bBreak { right: 104px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   #bMenu { left: 18px; top: calc(140px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
   /* Phones held sideways: the screen is short, so the D-pad drops to the bottom-left corner, BLOCKS / MENU / SHOP
-     sit in a row under the coins, and the right-hand buttons keep below the (smaller) corner map. */
+     sit in a row at the top, and the right-hand buttons keep below the (smaller) corner map. */
   @media (orientation: landscape) and (max-height: 520px) {
     #dpad { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 132px; height: 132px; }
     #dpad .au { left: 50px; top: 8px; } #dpad .ad { left: 50px; bottom: 8px; } #dpad .al { top: 50px; left: 8px; } #dpad .ar { top: 50px; right: 8px; }
@@ -337,11 +328,6 @@
     body.touch .card .crest, body.touch .card .orn { display: none; }
     body.touch .card h1 .t1 { font-size: 24px; display: inline; } body.touch .card h1 .t2 { font-size: 12px; display: inline; margin-left: 10px; letter-spacing: 0.4em; }
   }
-  .phud .purse .badge{ position: relative; display: flex; align-items: center; gap: calc(4px * var(--s)); }
-  .phud .purse .badge[hidden]{ display: none; }
-  .phud .purse .badge i{ font-style: normal; width: calc(30px * var(--s)); height: calc(30px * var(--s)); border-radius: 50%; display: grid; place-items: center; font-size: calc(15px * var(--s));
-    background: radial-gradient(circle, rgba(12,16,24,0.95) 58%, transparent 60%), conic-gradient(var(--c, #6fdc6f) var(--k, 360deg), rgba(255,255,255,0.15) 0); }
-  .phud .purse .badge s{ text-decoration: none; font-size: calc(12px * var(--s)); font-weight: 700; color: #cfd8e6; }
 </style>
 <script type="importmap">
 { "imports": {
