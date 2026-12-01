@@ -251,6 +251,29 @@
     font-weight: 700; font-size: clamp(14px, 1.4vw, 30px); opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 20;
     width: max-content; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box; text-align: center; line-height: 1.3; } /* long messages wrap on phones */
 
+  #overlay .card { max-width: 420px; text-align: center; padding: 16px 20px; }
+  .card .iosfs[hidden] { display: none !important; }
+  .card .crest { display: none; }
+  .menu .mrow button { letter-spacing: 0.03em !important; font-size: 13px !important; white-space: nowrap; }
+  .card h1 { margin: 0; }
+  .card .crest { transform: scale(.75); margin: -6px auto -10px; }
+  .menu { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; text-align: left; }
+  .menu .go { margin: 0; width: 100%; font-size: 20px; padding: 12px; }
+  .menu .mrow { display: flex; gap: 8px; margin: 0; padding: 0; background: none; }
+  .menu .mrow button { flex: 1; padding: 10px 6px; font-size: 15px; margin: 0; }
+  .menu .mbox { padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,0.06); display: block; margin: 0; }
+  .menu .mbox h2 { margin: 0 0 6px; }
+  .menu .sw { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; font-weight: 600; cursor: pointer; min-height: 32px; }
+  .menu .sw input { -webkit-appearance: none; appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border-radius: 13px; background: #3a4456; position: relative; cursor: pointer; transition: background .15s; }
+  .menu .sw input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .menu .sw input:checked { background: var(--accent); }
+  .menu .sw input:checked::after { transform: translateX(20px); }
+  .menu .mlink { margin-top: 6px; width: 100%; font: inherit; font-weight: 700; padding: 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: none; color: #dfe6f2; cursor: pointer; }
+  .menu .gfxrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .menu .gfxrow h2 { width: 100%; margin: 0; }
+  .menu .gfxrow select { flex: 1; min-width: 120px; }
+  .menu .gfxrow .perfrow { margin-left: auto; min-width: 0; font-size: 13px; }
+  .card details.controls { margin-top: 6px; }
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: radial-gradient(ellipse at center, rgba(10,14,22,0.55), rgba(10,14,22,0.85)); cursor: pointer; z-index: 10; }
   #overlay.hidden { display: none; }
@@ -271,7 +294,9 @@
   .card details.controls { margin-top: 6px; }
   .card details.controls summary { cursor: pointer; font-weight: 700; color: #8fa0b8; letter-spacing: 0.08em; text-transform: uppercase; font-size: 13px; padding: 4px 0; }
   .setting { flex-wrap: wrap; }
-  .card .pref[hidden] { display: none; }
+  .card .iosfs[hidden] { display: none !important; }
+  .card .crest { display: none; }
+  .menu .mrow button { letter-spacing: 0.03em !important; font-size: 13px !important; white-space: nowrap; }
   .card .pref { display: inline-block; margin: 4px 0 10px; padding: 4px 12px; border-radius: 999px; background: rgba(120,200,90,0.16); color: #b8f0a0; font-weight: 700; font-size: 14px; }
   .perfrow { gap: 8px 14px; }
   .perfrow .plabel { font-weight: 700; }
@@ -321,7 +346,8 @@
   .tbtn.on { background: rgba(255,210,74,0.55); color: #1a1300; }
   #bJump { right: 18px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 76px; height: 76px; }
   #bSneak { right: 18px; bottom: calc(182px + env(safe-area-inset-bottom, 0px)); }
-  #bPlace { right: 104px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+  #bDodge { right: 190px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  #bBlock { right: 104px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
   #bBreak { right: 104px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   #bMenu { left: 18px; top: calc(140px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
   #bPal { left: 18px; top: calc(70px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
@@ -337,7 +363,8 @@
     #bJump { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 72px; }
     #bSneak { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bBreak { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
-    #bPlace { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    #bDodge { right: calc(168px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    #bBlock { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bCarpet { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
   }
 
@@ -442,7 +469,8 @@
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
   <div class="tbtn" id="bJump">JUMP</div>
   <div class="tbtn" id="bSneak">SNEAK</div>
-  <div class="tbtn" style="display:none" id="bPlace">PLACE</div>
+  <div class="tbtn" id="bBlock">🛡</div>
+  <div class="tbtn" id="bDodge">🌀</div>
   <div class="tbtn" id="bBreak">⚔</div>
   <div class="tbtn" style="display:none" id="bPal">BLOCKS</div>
   <div class="tbtn" id="bMenu">MENU</div>
@@ -459,10 +487,19 @@
       <path d="M19 40V30l5-6 5 6v10"/><path d="M85 40V30l5-6 5 6v10"/><circle cx="60" cy="38" r="3"/></g></svg></div>
     <h1><span class="t1">Skyforge</span><span class="t2">Wilds</span></h1>
     <div class="orn" aria-hidden="true"><i></i>✦<i></i></div>
-    <div class="pref">🎮 Best played with an Xbox controller</div>
     <div class="pref iosfs" hidden>📱 For full screen on iPhone: tap Share <b>⬆</b>, then <b>Add to Home Screen</b>, and play from the new icon</div>
-    <p>You wake in a courtyard by a fountain, high in the Wilds: rolling hills, deep forests, rivers and snowy mountain ranges, with castles, keeps, palaces and fortresses standing on the heights. Explore them for treasure, and build.</p>
-    <details class="controls"><summary>Controls &amp; tips</summary>
+    <div class="menu">
+      <button type="button" class="go" id="goText">Click to play</button>
+      <div class="mrow musicrow"><button type="button" id="skillsBtn">📈 Skills</button><button type="button" id="bindsBtn">🎮 Controls</button><button type="button" id="homeBtn">⛰ Start</button></div>
+      <div class="mbox"><h2>Sound</h2>
+        <label class="sw"><span>Music</span><input type="checkbox" id="swMusic"></label>
+        <label class="sw"><span>Sound effects</span><input type="checkbox" id="swSfx"></label>
+        <label class="sw"><span>Night &amp; cave ambience</span><input type="checkbox" id="swAmb"></label>
+        <label class="sw"><span>Boss roars</span><input type="checkbox" id="swRoar"></label>
+        <button type="button" id="musicBtn" class="mlink">♪ Albums &amp; volume</button>
+      </div>
+      <div class="mbox setting gfxrow"><h2>Graphics</h2><select id="gfxSel"><option value="auto">Auto</option><option value="low">Low (cool and quiet)</option><option value="medium">Medium</option><option value="high">High</option></select><label><input type="checkbox" id="fpsChk"> Show FPS</label><span class="perfrow"><b id="perfFps">…</b><span id="perfLoad"></span></span></div>
+    <details class="controls"><summary>How to play</summary>
     <div class="cols">
       <div>
         <h2 class="desk-h">Keyboard &amp; mouse</h2>
@@ -471,7 +508,9 @@
           <tr class="desk-only"><td>Mouse</td><td>Look (no need to hold a button)</td></tr>
           <tr class="desk-only"><td>← →</td><td>Turn left / right · ↑ ↓ move</td></tr>
           <tr class="desk-only"><td>Space</td><td>Jump · hold while falling to glide · swim up</td></tr>
-          <tr class="desk-only"><td>Left click</td><td>Attack (sword; your bow once you have one)</td></tr>
+          <tr class="desk-only"><td>Left click</td><td>Attack (sword; your bow once you have one) · three quick hits: a heavy blow</td></tr>
+          <tr class="desk-only"><td>Right click (hold)</td><td>Block · raise it just as a blow lands to stagger the foe</td></tr>
+          <tr class="desk-only"><td>R</td><td>Dodge roll: you slip through blows for a moment, and your next hit is stronger</td></tr>
           <tr class="desk-only"><td>E</td><td>Talk to Thrain · open a treasure chest</td></tr>
           <tr class="desk-only"><td>C / Ctrl / Shift</td><td>Sneak (hold) · sink in water</td></tr>
           <tr class="desk-only"><td>K</td><td>Skills</td></tr>
@@ -486,6 +525,8 @@
           <tr class="touch-only"><td>Drag anywhere else</td><td>Look around</td></tr>
           <tr class="touch-only"><td>JUMP</td><td>Jump · hold while falling to glide</td></tr>
           <tr class="touch-only"><td>⚔</td><td>Attack</td></tr>
+          <tr class="touch-only"><td>🌀</td><td>Dodge roll</td></tr>
+          <tr class="touch-only"><td>🛡</td><td>Block (hold) · raise it just as a blow lands to stagger the foe</td></tr>
           <tr class="touch-only"><td>SNEAK</td><td>Sneak on / off</td></tr>
           <tr class="touch-only"><td>RIDE</td><td>Ride the horse (shows once you have one)</td></tr>
           <tr class="touch-only"><td>Messages</td><td>Tap "Talk to Thrain" or a chest's message to use it</td></tr>
@@ -500,9 +541,10 @@
           <tr><td>Right stick</td><td>Look around</td></tr>
           <tr><td>A</td><td>Jump · hold while falling to glide · talk to Thrain · open a chest</td></tr>
           <tr><td>RT</td><td>Attack (sword; your bow once you have one)</td></tr>
-          <tr><td>LT</td><td>Sneak (hold) · L3 (press the left stick): sneak on / off</td></tr>
+          <tr><td>LT</td><td>Block (hold) · time it just as a blow lands to stagger the foe</td></tr>
+          <tr><td>L3</td><td>Press the left stick: sneak on / off</td></tr>
           <tr><td>LB / RB</td><td>Switch hotbar slots (a torch there lights up around you)</td></tr>
-          <tr><td>B</td><td>Full map (sticks move, LT / RT zoom, Y centre on you, B close) · in water: hold to sink · closes messages</td></tr>
+          <tr><td>B</td><td>Dodge roll when foes are near · otherwise full map (sticks move, LT / RT zoom, Y centre on you, B close) · in water: hold to sink · closes messages</td></tr>
           <tr><td>Y</td><td>Skills (Y, A or B again closes)</td></tr>
           <tr><td>X</td><td>Ride the horse (once you have one) · next to a mounted friend: hop on the back</td></tr>
                     <tr><td>View</td><td>Split: side by side / top-bottom</td></tr>
@@ -514,10 +556,7 @@
       <p class="note"> Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>
     </details>
-    <div class="setting musicrow"><button type="button" id="musicBtn">♪ Music</button><button type="button" id="bindsBtn">⌨ Controls</button><button type="button" id="homeBtn">⛰ Back to start</button><button type="button" id="skillsBtn">📈 Skills (K)</button><span>Music albums · change your keys and controller buttons</span></div>
-    <div class="setting gfxrow"><span class="plabel">Graphics</span><select id="gfxSel"><option value="auto">Auto</option><option value="low">Low (cool and quiet)</option><option value="medium">Medium</option><option value="high">High</option></select><label><input type="checkbox" id="fpsChk"> Show FPS</label></div>
-    <div class="setting perfrow"><span class="plabel">Frame rate</span><b id="perfFps">…</b><span id="perfLoad"></span></div>
-    <button type="button" class="go" id="goText">Click to play</button>
+    </div>
   </div>
 </div>
 

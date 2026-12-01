@@ -16,12 +16,12 @@ import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { OPENING, BOUGHT, STORY, ENDLESS } from './story.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
-import { Music, TRACKS, audio, sfx } from './engine/music.js';
+import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
 import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
 import { regionPlan, RS } from './gen/maze.js';
 import { GROUND, siteKey } from './gen/util.js';
 import { floatingInfo } from './gen/castle.js';
-import { siteOf, spawnPoint } from './gen/terrain.js';
+import { siteOf, spawnPoint, CITY_H } from './gen/terrain.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { Quests } from './quests.js';
@@ -563,9 +563,10 @@ const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0); // (the Heart 
 // The Skyforge's sealed door: unbreakable until every quest is done, then opened (and kept open in your saves).
 const sealed = sealedGate(CFG.seed), sealedSet = new Set(sealed ? sealed.cells.map(c => c.join(',')) : []);
 let gateT = 0;
+let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
-  hurtPlayer: (p, dmg) => hurtPlayer(p, dmg), bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
+  hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
   busy: p => quests.dlg.open || (p.slot === 0 && reader.open),
 } });
 const mkHud = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:20;pointer-events:none;' + css; document.body.appendChild(d); return d; };
@@ -574,6 +575,7 @@ hpBar.innerHTML = '<div style="height:100%;width:100%;background:linear-gradient
 const bossBar = mkHud('left:50%;top:74px;transform:translateX(-50%);width:min(420px,80vw);color:#fff;font:700 13px system-ui;text-align:center;text-shadow:0 1px 3px #000');
 bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px"><div style="height:100%;width:100%;background:#c0392b"></div></div>'; bossBar.hidden = true;
 const bossFill = bossBar.lastChild.firstChild;
+const blockFx = mkHud('inset:0;box-shadow:inset 0 0 70px rgba(90,160,255,.55);opacity:0;transition:opacity .08s');
 const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
 const rideBtn = document.getElementById('bCarpet');
 const hintEl = mkHud('left:12px;bottom:84px;color:#d6e6ff;font:600 12px system-ui;text-shadow:0 1px 2px #000'); hintEl.hidden = true;
@@ -582,26 +584,55 @@ talkPrompt.hidden = true;
 for (const ev of ['mousedown', 'touchstart']) talkPrompt.addEventListener(ev, e => e.stopPropagation());
 const swingGeo = new THREE.RingGeometry(0.9, 1.25, 18, 1, Math.PI * 0.15, Math.PI * 0.7);
 // Being hit: armour takes some of it; at zero you're carried back to the summit (nothing is lost).
-function hurtPlayer(p, dmg) {
+// The dodge roll: a quick burst the way you're moving (backwards if you're standing still), with half a second where
+// blows pass through you. A blow that misses you that way leaves a gap: your next hit is half as strong again.
+function dodge(p) {
+  if (!p || !(p.hp > 0) || p.vehicle || p.mount || p.flying || p.freeFly || p.swimming || !p.onGround || (p.dodgeCd || 0) > 0 || p.blocking) return false;
+  let x = p.wishX || 0, z = p.wishZ || 0; const l = Math.hypot(x, z);
+  if (l > 0.1) { x /= l; z /= l; } else { const f = new THREE.Vector3(); p.camera.getWorldDirection(f); const m = Math.hypot(f.x, f.z) || 1; x = -f.x / m; z = -f.z / m; }
+  p.dodgeV = { x: x * 13, z: z * 13 }; p.dodgeT = 0.3; p.iframes = 0.45; p.dodgeCd = 0.9; p.sneakToggle = false;
+  sfx('tap'); return true;
+}
+const foesNear = p => creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 28);
+function healPlayer(p, frac) { const max = maxHp(); if (p.hp > 0 && p.hp < max) { p.hp = Math.min(max, p.hp + max * frac); if (p.slot === 0) toast('Healing herb'); sfx('coin'); } }
+// Blocking (hold right-click / LT / the shield button): a block facing the blow takes 70% off; one timed just as
+// the blow lands (within 0.25s of raising the guard) is perfect: no harm, and the attacker is staggered.
+function hurtPlayer(p, dmg, from) {
   if (!(p.hp > 0)) return;
+  if (p.iframes > 0) { p.slipT = 1.5; toast('Slipped past!'); return; }
+  if (p.blocking && from && from.pos && p.camera) {
+    const f = new THREE.Vector3(); p.camera.getWorldDirection(f);
+    const dx = from.pos.x - p.pos.x, dz = from.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1;
+    if ((f.x * dx + f.z * dz) / (Math.hypot(f.x, f.z) || 1) / d > 0.2) {
+      if (p.blockT < 0.25) { // perfect
+        if (from.K) { from.stun = 1.2; from.wind = 0; }
+        toast('Perfect block!'); sfx('big'); shakeT = 0.2; shakeA = 6; skills.add('armour', dmg * 0.5); return;
+      }
+      dmg *= 0.3; sfx('click'); skills.add('armour', dmg * 0.3);
+    }
+  }
   p.hp -= dmg * (inv.has('dwarfplate') ? 0.45 : inv.has('plate') ? 0.55 : inv.has('chainmail') ? 0.75 : 1) * (1 - 0.35 * skills.f('armour')); p.hurtT = 6;
   skills.add('armour', dmg * 0.2);
   if (p.slot === 0) hurtFx.style.opacity = '0.6';
   sfx('tap');
-  if (p.hp <= 0) { p.hp = 0; toast('You were defeated. Back to the summit…'); setTimeout(() => { goHome(p); p.hp = maxHp(); }, 900); }
+  if (p.hp <= 0) { p.hp = 0; toast('You were defeated. Back to the city…'); setTimeout(() => { goCity(p); p.hp = maxHp(); }, 900); }
 }
 // The sword (and, once you have one, the bow): a sweeping blow at whatever is in front of you.
 function attack(p) {
   if (!creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 40)) return false; // nothing to fight: clicks work as before
-  if ((p.atkCd || 0) > 0) return true;
+  if ((p.atkCd || 0) > 0 || p.blocking) return true; // (can't swing while the shield is up)
   p.atkCd = 0.42 * (1 - 0.35 * skills.f('blade'));
+  p.combo = (p.comboT || 0) > 0 ? (p.combo || 0) + 1 : 1; p.comboT = 0.9;
+  const heavy = p.combo >= 3; if (heavy) p.combo = 0; // the third blow in a row hits twice as hard and staggers
   const fwd = new THREE.Vector3(); p.camera.getWorldDirection(fwd);
   const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
   if (!p.swingFx) { p.swingFx = new THREE.Mesh(swingGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); scene.add(p.swingFx); }
   const m = p.swingFx; m.position.set(p.pos.x, p.pos.y + 1.4, p.pos.z).addScaledVector(fwd, 1.3); m.lookAt(p.pos.x, p.pos.y + 1.4, p.pos.z); m.rotation.z += Math.random() * 2; m.material.opacity = 0.7;
-  const dmg = (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
-  const hits = creatures.strike(p, flat, 3.4, dmg);
-  if (hits) { sfx('break'); skills.add('blade', 2 * hits); return true; }
+  const slip = p.slipT > 0 ? 1.5 : 1; p.slipT = 0;
+  const dmg = slip * (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
+  const hits = creatures.strike(p, flat, 3.4, heavy ? dmg * 2 : dmg, heavy ? 1.2 : 0);
+  if (hits) { sfx('break'); skills.add('blade', 2 * hits); if (heavy) toast('Heavy blow!'); return true; }
+  p.combo = 0;
   if (inv.has('bow') || inv.has('goldbow')) { creatures.shoot(p.pos.x, p.pos.y + 1.55, p.pos.z, 0, 0, 0, 45 * (1 + 0.3 * skills.f('marksman')), (inv.has('goldbow') ? 36 : 18) * (1 + skills.f('marksman')), true, fwd); sfx('click'); }
   return true;
 }
@@ -609,7 +640,10 @@ function updateCombat(dt) {
   for (const p of locals) {
     const max = maxHp();
     if (p.hp === undefined) p.hp = max;
-    p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
+    p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.comboT = Math.max(0, (p.comboT || 0) - dt);
+    p.dodgeT = Math.max(0, (p.dodgeT || 0) - dt); p.iframes = Math.max(0, (p.iframes || 0) - dt); p.dodgeCd = Math.max(0, (p.dodgeCd || 0) - dt); p.slipT = Math.max(0, (p.slipT || 0) - dt);
+    { const b = !!(p.blockMouse || p.blockPad || (p.slot === 0 && touchBlock)) && p.hp > 0; if (b && !p.blocking) p.blockT = 0; p.blocking = b; p.blockT = (p.blockT || 0) + dt; }
+    p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
     if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
   }
@@ -623,6 +657,8 @@ function updateCombat(dt) {
   signposts.update(dt, p0);
   skills.explore(p0, dt); // (finding places trains Exploration; no 'something nearby' line, it's distracting)
   hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
+  blockFx.style.opacity = p0.blocking ? '1' : '0';
+  if (shakeT > 0) { shakeT -= dt; const a = shakeA * Math.min(1, shakeT / 0.15); canvas.style.transform = shakeT > 0 ? `translate(${((Math.random() - 0.5) * a).toFixed(1)}px,${((Math.random() - 0.5) * a).toFixed(1)}px)` : ''; }
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
   bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%'; bossBar.firstChild.textContent = b.K.name; }
   if (rideBtn) rideBtn.style.display = inv.has('horse') ? '' : 'none';
@@ -844,7 +880,7 @@ const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
 // With building off, only gear goes on the hotbar: torches (held to light the way) and zip line / portal pieces.
 const BUILDER = BID['Building Blocks'];
-const GEAR_BLOCKS = new Set([BID['Old Letter'], BID.Torch, BID['Zip Anchor'], BID['Portal Stone'], BUILDER]);
+const GEAR_BLOCKS = new Set([BID.Torch, BID['Zip Anchor'], BID['Portal Stone'], BUILDER]);
 const onBar = id => id && (BUILDING || GEAR_BLOCKS.has(id));
 if (!BUILDING) document.body.classList.add('nobuild');
 function loadHotbar(slot) {
@@ -869,7 +905,6 @@ function selectSlot(p, i, quiet) {
   p.favIdx = (i + HOTBAR_SIZE) % HOTBAR_SIZE;
   renderHotbar(p);
   selectBlock(p, p.favs[p.favIdx], quiet);
-  if (!quiet && p.slot === 0 && p.favs[p.favIdx] === LETTER) openReader(); // the villain's letters
 }
 const cycleBlock = (p, d) => selectSlot(p, p.favIdx + d);
 
@@ -1266,6 +1301,12 @@ function goHome(p) {
   const h = homeSpot();
   p.pos.copy(h.pos).add(new THREE.Vector3(p.slot * 1.5, 0, 0)); p.yaw = h.yaw; p.pitch = -0.3; p.vel.set(0, 0, 0);
   toast('Back on the summit');
+}
+// After a defeat: back in the White City plaza, by Thrain.
+function goCity(p) {
+  if (!p || p.vehicle) return;
+  p.pos.set(Math.cos(1.65) * 20 + p.slot * 1.5, CITY_H + 0.5, Math.sin(1.65) * 20); p.yaw = Math.PI; p.pitch = -0.1; p.vel.set(0, 0, 0);
+  toast('Back in the White City');
 }
 // The pause screen's Skills button (press again to close: handy on a controller).
 {
@@ -1811,10 +1852,12 @@ if (story.fresh) {
   delete story.fresh; saveStory();
 }
 // The letter sits on the hotbar only while there's one you haven't read; reading it removes it.
-if (story.got.length > (story.read || 0)) { if (!inv.count(LETTER)) { inv.blocks.set(LETTER, 1); inv.save(); } } else if (inv.count(LETTER)) { inv.blocks.delete(LETTER); inv.save(); }
+if (inv.count(LETTER)) { inv.blocks.delete(LETTER); inv.save(); } // (no more letter in the inventory: it's gone for good)
 function storyBought(id) { if (BOUGHT[id] && !story.answered.includes(id) && !story.queue.includes(id)) { story.queue.push(id); saveStory(); } }
 const letterText = k => (k === 'opening' ? OPENING.text : k.startsWith('b:') ? BOUGHT[k.slice(2)] : k.startsWith('s:') ? STORY[+k.slice(2)] : ENDLESS[+k.slice(2)]);
 function deliverLetter() {
+  return; // (letters are retired: nothing is added to the inventory or shown)
+  // eslint-disable-next-line no-unreachable
   let k;
   const due = story.queue.find(id => !story.answered.includes(id));
   if (due) { k = 'b:' + due; story.answered.push(due); story.queue = story.queue.filter(id => id !== due); }
@@ -1866,6 +1909,7 @@ function readerStep(d) { reader.i = Math.max(0, Math.min(story.got.length - 1, r
 // The creature's roar: once a night, somewhere out in the labyrinth, if you're down in the maze to hear it.
 const roar = { buf: null, loading: false, done: false, at: 0 };
 function playRoar() {
+  if (!soundOn.roar) return;
   const ctx = audio.init(); if (!ctx) return;
   const go = () => {
     const src = ctx.createBufferSource(); src.buffer = roar.buf;
@@ -2051,6 +2095,19 @@ function closeMusic() {
   vm.value = Math.round(audio.vMusic * 100); vs.value = Math.round(audio.vSfx * 100);
   vm.addEventListener('input', () => { audio.setVolumes(vm.value / 100); music.save(); });
   vs.addEventListener('input', () => { audio.setVolumes(undefined, vs.value / 100); music.save(); sfx('coin'); });
+  // The pause menu's sound switches (music on = Auto, off = silent; the Albums button picks a particular one).
+  const sw = { swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
+  const sync = () => { for (const [id, get] of Object.entries(sw)) { const el = document.getElementById(id); if (el) el.checked = get(); } };
+  window.__syncSound = sync; sync();
+  for (const id of Object.keys(sw)) {
+    const el = document.getElementById(id); if (!el) continue;
+    for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.parentNode.addEventListener(ev, e => e.stopPropagation());
+    el.addEventListener('change', () => {
+      if (id === 'swMusic') music.choose(el.checked ? 'auto' : 'off');
+      else { setSoundOn({ swSfx: 'sfx', swAmb: 'ambience', swRoar: 'roar' }[id], el.checked); if (el.checked) sfx('click'); }
+      sync();
+    });
+  }
   const btn = document.getElementById('musicBtn');
   for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) btn.addEventListener(ev, e => e.stopPropagation());
   btn.addEventListener('click', () => openMusic());
@@ -2449,6 +2506,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab') { exploreMap.mode = exploreMap.mode ? 0 : 1; exploreMap.close(exploreMap.mode); return; } // mini map on / off
   if (e.code === 'KeyV') toggleSplit();
   if (e.code === 'KeyF') toggleMount(locals[0]);
+  if (e.code === 'KeyR' && !e.repeat) dodge(locals[0]);
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
@@ -2465,13 +2523,13 @@ canvas.addEventListener('mousedown', e => {
   const p = locals[0];
   if (p.vehicle) return;
   if (p.palOpen) return; // clicks go to the menu
-  if (document.pointerLockElement === canvas) { if (e.button === 0) breakBlock(p); if (e.button === 2) placeBlock(p); return; }
+  if (document.pointerLockElement === canvas) { if (e.button === 0) breakBlock(p); if (e.button === 2) p.blockMouse = true; return; }
   if (!pointerLockFailed) { requestLock(); return; }
   // Fallback (no pointer lock): drag to look, click to act
   dragging = true; dragMoved = 0; lastX = e.clientX; lastY = e.clientY;
-  if (e.button === 2) placeBlock(p);
+  if (e.button === 2) p.blockMouse = true;
 });
-addEventListener('mouseup', e => { if (dragging && e.button === 0 && dragMoved < 6) breakBlock(locals[0]); dragging = false; });
+addEventListener('mouseup', e => { if (e.button === 2 && locals[0]) locals[0].blockMouse = false; if (dragging && e.button === 0 && dragMoved < 6) breakBlock(locals[0]); dragging = false; });
 addEventListener('mousemove', e => {
   if (!running) return;
   if (document.pointerLockElement === canvas) look(locals[0], e.movementX, e.movementY, 0.0022);
@@ -2528,9 +2586,10 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
 bindBtn('bJump', () => { touchJump = true; jumpTap(locals[0]); }, () => { touchJump = false; });
-let touchSneak = false;
+let touchSneak = false, touchBlock = false;
+bindBtn('bDodge', () => dodge(locals[0]));
+bindBtn('bBlock', () => { touchBlock = true; }, () => { touchBlock = false; });
 bindBtn('bSneak', () => { touchSneak = !touchSneak; toast(touchSneak ? 'Sneaking' : 'Not sneaking'); });
-bindBtn('bPlace', () => placeBlock(locals[0]));
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
 bindBtn('bShop', () => openShop());
@@ -2686,11 +2745,11 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.A)) jumpTap(p);
     // B: the full map, zoomed in on you (on the magic carpet or swimming, hold B to go down instead).
     if (p.flying || p.freeFly || p.swimming) down = down || now[PAD.B];
-    else if (pressed(PAD.B) && p.slot === 0) { openFullMap(p); return; }
+    else if (pressed(PAD.B) && p.slot === 0) { if (foesNear(p)) dodge(p); else { openFullMap(p); return; } }
     if (pressed(PAD.LB)) cycleBlock(p, -1);
     if (pressed(PAD.RB)) cycleBlock(p, 1);
-    // RT breaks (with the hammer), LT uses / places. Hold to repeat.
-    p.padSneak = !!now[PAD.LT]; // LT: hold to sneak
+    // RT attacks, LT blocks. Hold RT to keep swinging.
+    p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
     if (pressed(PAD.VIEW)) toggleSplit();
     if (pressed(PAD.MENU)) pause();
@@ -2743,8 +2802,9 @@ function updatePlayer(p, dt) {
     p.sneaking = !swim && !fly && !horse && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (horse) sp *= 1 + 0.3 * skills.f('riding');
-    else if (!fly) sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1);
-    v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k;
+    else if (!fly) sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
+    p.wishX = wish.x; p.wishZ = wish.z;
+    if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
     if (fly) {
       let up = (jump ? 1 : 0) - (down ? 1 : 0);
       if (p.mount === 'cloud' && !p.freeFly) {
@@ -3153,6 +3213,5 @@ loadSaved();
 if (inv.items.has('machete')) { inv.items.delete('machete'); inv.save(); treasure.purse += 300; treasure.save(); setTimeout(() => toast('The machete is gone: the hammer breaks everything now. Your 300 coins are back'), 5000); }
 setSky('dynamic', true); // photo skies are no longer offered
 addLocal();
-if (inv.fresh) setTimeout(() => toast('Someone left you a letter. Select it on your hotbar (slot 1) to read it'), 4000);
 addEventListener('gamepadconnected', () => { if (!running) goText.textContent = '▶ Play · A'; });
 requestAnimationFrame(frame);

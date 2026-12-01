@@ -6,6 +6,9 @@
 // --- Shared audio graph --------------------------------------------------------------------------------------
 const store = (() => { try { return JSON.parse(localStorage.getItem('skyforge.music') || '{}'); } catch (e) { return {}; } })();
 const PHONE = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+// Sound switches (pause menu): effects, night / cave ambience and boss roars can each be turned off. Saved.
+export const soundOn = (() => { let s = {}; try { s = JSON.parse(localStorage.getItem('skyforge.sound') || '{}'); } catch (e) { /* ignore */ } return { sfx: s.sfx !== false, ambience: s.ambience !== false, roar: s.roar !== false }; })();
+export function setSoundOn(k, v) { soundOn[k] = !!v; try { localStorage.setItem('skyforge.sound', JSON.stringify(soundOn)); } catch (e) { /* ignore */ } }
 export const audio = {
   ctx: null, vMusic: store.vMusic ?? 0.6, vSfx: store.vSfx ?? 0.7,
   init() {
@@ -67,7 +70,7 @@ const SFX = {
   gate: ['gate-open', 0.7, 0.06], gateClose: ['gate-close', 0.55, 0.06],
 };
 export function sfx(kind) {
-  const s = SFX[kind]; if (!s) return;
+  const s = SFX[kind]; if (!s || !soundOn.sfx) return;
   const [file, vol, vary] = s;
   playBuffer(`sounds/sfx/${file}.mp3`, vol, { rate: 1 + (Math.random() * 2 - 1) * vary });
 }
@@ -233,7 +236,7 @@ export class Music {
   // --- Ambience under the music: crickets on summer nights, water dripping in caves ---
   ambience() {
     const w = this.where || {}, A = this.amb;
-    const want = { crickets: !!(w.surface && w.night), drips: !!w.under };
+    const want = { crickets: soundOn.ambience && !!(w.surface && w.night), drips: soundOn.ambience && !!w.under };
     for (const [name, on] of Object.entries(want)) {
       if (on && !A[name]) A[name] = playBuffer(`sounds/sfx/${name}.mp3`, name === 'crickets' ? 0.35 : 0.5, { loop: true });
       else if (!on && A[name]) { A[name].stop(2.5); A[name] = null; }
