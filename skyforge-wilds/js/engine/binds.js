@@ -8,9 +8,10 @@ export const KEY_ACTIONS = [
 // Standard gamepad button indices.
 export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →', 'Home'];
 export const PAD_ACTIONS = [
-  ['jump', 'Jump · talk · open a chest', 0], ['map', 'Map · dodge roll when foes are near', 1], ['ride', 'Ride your dinosaur', 2], ['break', 'Attack', 7], ['place', 'Block (hold)', 6],
-  ['prev', 'Whirlwind (ability)', 4], ['next', 'Dash Strike (ability)', 5], ['skills', 'Skills (map: centre on you)', 3],
-  ['split', 'Split screen layout', 8], ['pause', 'Pause', 9],
+  ['jump', 'Jump · glide · talk · forge · tame · open a chest', 0], ['map', 'Dodge roll · back', 1], ['ride', 'Ride your dinosaur', 2], ['break', 'Attack', 7], ['place', 'Block (hold)', 6],
+  ['prev', 'Whirlwind (ability)', 4], ['next', 'Dash Strike (ability)', 5], ['ab3', 'Ground Slam (ability)', 12], ['ab4', 'Fire Nova (ability)', 13],
+  ['fullmap', 'Map', 14], ['torch', 'Torch on / off', 15], ['skills', 'Skills (map: centre on you)', 3],
+  ['split', 'Gear', 8], ['sneak', 'Sneak on / off', 10], ['layout', 'Split screen layout', 11], ['pause', 'Pause', 9],
 ];
 const SAVE = 'skyforge.binds';
 export const binds = { keys: {}, pad: {} };

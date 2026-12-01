@@ -464,7 +464,6 @@ function dodge(p) {
   p.dodgeV = { x: x * 13, z: z * 13 }; p.dodgeT = 0.3; p.iframes = 0.45; p.dodgeCd = 0.9; p.sneakToggle = false;
   sfx('tap'); return true;
 }
-const foesNear = p => creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 28);
 // Weapon effects, on each foe a blow lands on.
 const zaps = [];
 function onHitFx(p, c, dmg, g) {
@@ -841,6 +840,8 @@ function selectSlot(p, i, quiet) {
   selectBlock(p, p.favs[p.favIdx], quiet);
 }
 const cycleBlock = (p, d) => selectSlot(p, p.favIdx + d);
+// Torch on / off (controller): hold the torch, or put it away.
+function toggleTorch(p) { const k = p.favs.indexOf(BID.Torch); if (k < 0 || !inv.count(BID.Torch)) { notice('No torches'); return; } selectSlot(p, p.favIdx === k ? (k + 1) % HOTBAR_SIZE : k); }
 
 function selectBlock(p, id, quiet) {
   p.selected = id && inv.count(id) ? id : 0;
@@ -1272,7 +1273,7 @@ function toggleMount(p) {
   }
   const d = dinos.nearest(p.pos, 5);
   if (!d) {
-    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find 🦖 on your map (M)' : `No dinosaur yet: Thrain gives you one every third relic`);
+    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find 🦖 on your map (M / D-pad ←)' : `No dinosaur yet: Thrain gives you one every third relic`);
     return;
   }
   const sp = SPECIES[d.sp];
@@ -1759,7 +1760,7 @@ function updatePlayer(p, dt) {
   const pad = readPad(p);
   if (p.slot === 0 && loot.isOpen) {
     mx = 0; mz = 0; jump = false;
-    if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.LB)) loot.forge(loot.sel, true); if (pressed(PAD.RB)) loot.forge(loot.sel, false); if (pressed(PAD.B) || pressed(PAD.Y) || pressed(PAD.MENU)) loot.close(); }
+    if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.LB)) loot.forge(loot.sel, true); if (pressed(PAD.RB)) loot.forge(loot.sel, false); if (pressed(PAD.B) || pressed(PAD.Y) || pressed(PAD.VIEW) || pressed(PAD.MENU)) loot.close(); }
   } else if (p.slot === 0 && skills.isOpen) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); }
@@ -1783,7 +1784,7 @@ function updatePlayer(p, dt) {
       if (pressed(PAD.Y)) exploreMap.view.follow = true;
       if (pressed(PAD.A)) { exploreMap.lastPad = true; exploreMap.placeAtCrosshair(); }
       if (pressed(PAD.X)) exploreMap.view.under = !exploreMap.view.under;
-      if (pressed(PAD.B)) { exploreMap.lastPad = true; closeMap(1); }
+      if (pressed(PAD.B) || pressed(PAD.LEFT)) { exploreMap.lastPad = true; closeMap(1); }
       if (pressed(PAD.MENU)) pause();
     }
   } else if (pad) {
@@ -1805,19 +1806,20 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
     if (pressed(PAD.LS)) { p.sneakToggle = !p.sneakToggle; toast(p.sneakToggle ? 'Sneaking' : 'Not sneaking'); }
-    // B: the full map, zoomed in on you (swimming: hold B to sink instead).
+    // B: dodge roll (swimming: hold B to sink instead).
     if (p.swimming) down = down || now[PAD.B];
-    else if (pressed(PAD.B) && p.slot === 0) { if (foesNear(p)) dodge(p); else { openFullMap(p); return; } }
+    else if (pressed(PAD.B)) dodge(p);
     if (pressed(PAD.LB)) useAbility(p, 0);
     if (pressed(PAD.RB)) useAbility(p, 1);
     if (pressed(PAD.UP)) useAbility(p, 2);
     if (pressed(PAD.DOWN)) useAbility(p, 3);
-    if (pressed(PAD.LEFT)) cycleBlock(p, -1);
-    if (pressed(PAD.RIGHT)) cycleBlock(p, 1);
+    if (pressed(PAD.LEFT) && p.slot === 0) { openFullMap(p); return; } // D-pad ←: the map
+    if (pressed(PAD.RIGHT)) toggleTorch(p); // D-pad →: torch on / off
     // RT attacks, LT blocks. Hold RT to keep swinging.
     p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
-    if (pressed(PAD.VIEW)) toggleSplit();
+    if (pressed(PAD.VIEW) && p.slot === 0) { loot.atForge = false; loot.open(); return; } // View: gear
+    if (pressed(PAD.RS)) toggleSplit(); // R3: split screen layout
     if (pressed(PAD.MENU)) pause();
   }
   // ← → turn (when no menu or map is open).
