@@ -17,6 +17,9 @@ const C = 32, RS = 192;
 const DB = 'skyforge-labyrinth', STORE = 'map';
 const UNDER = { dungeon: 'Dungeon', caves: 'Caves', tunnels: 'Mine' };
 
+// Saved map data from an older version of the world (other places, other ground) is ignored: bump this whenever the
+// world's layout changes.
+const MAP_VERSION = 'bowl1';
 export class ExploreMap {
   constructor(world, textures, treasure, seed) {
     this.world = world; this.textures = textures; this.treasure = treasure; this.seed = seed;
@@ -47,7 +50,7 @@ export class ExploreMap {
   get isFull() { return this.mode === 2; }
 
   // --- storage ---
-  key(cx, cz) { return `${this.seed}:${cx},${cz}`; }
+  key(cx, cz) { return `${this.seed}:${MAP_VERSION}:${cx},${cz}`; }
   open() {
     if (this.dbp) return this.dbp;
     this.dbp = new Promise(res => {
@@ -65,7 +68,7 @@ export class ExploreMap {
     if (!db) return;
     const tx = db.transaction(STORE, 'readonly'), st = tx.objectStore(STORE);
     const kq = st.getAllKeys(), vq = st.getAll();
-    const prefix = this.seed + ':';
+    const prefix = this.seed + ':' + MAP_VERSION + ':';
     vq.onsuccess = () => {
       const keys = kq.result || [], vals = vq.result || [];
       keys.forEach((key, n) => {
@@ -86,9 +89,9 @@ export class ExploreMap {
     const db = await this.open();
     if (!db) return;
     const tx = db.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE);
-    for (const k of this.dirty) { const c = this.cols.get(k); if (c) st.put({ s: c.s, t: c.t, y: c.y }, this.seed + ':' + k); }
+    for (const k of this.dirty) { const c = this.cols.get(k); if (c) st.put({ s: c.s, t: c.t, y: c.y }, this.seed + ':' + MAP_VERSION + ':' + k); }
     this.dirty.clear();
-    if (this.marksDirty) { st.put([...this.marks.values()], this.seed + ':marks'); this.marksDirty = false; }
+    if (this.marksDirty) { st.put([...this.marks.values()], this.seed + ':' + MAP_VERSION + ':marks'); this.marksDirty = false; }
   }
   col(cx, cz, make) {
     const k = cx + ',' + cz;
