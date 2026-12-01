@@ -103,6 +103,10 @@ export class Dinos {
     let s = null; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* ignore */ }
     this.s = { gifted: 0, list: [], ...(s || {}) };
     this.meshes = new Map(); this.dying = []; this.saveT = 0;
+    // (dinosaurs given before the plaza spot moved stood against the tower: out onto the open plaza with them)
+    let moved = false;
+    for (const d of this.s.list) { const r = Math.hypot(d.x, d.z); if (r < 22.5 && d.y > 60 && d.y < 95) { const k = 23.5 / (r || 1); d.x = r ? d.x * k : 23.5; d.z *= k; moved = true; } }
+    if (moved) this.save();
   }
   save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, wild: this.s.wild || 0, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw }) => ({ id, sp, name, hp, x, y, z, yaw })) })); } catch (e) { /* ignore */ } }
   get list() { return this.s.list; }

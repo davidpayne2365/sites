@@ -23,7 +23,7 @@ function tile(tx, tz, seed) {
   const h = (x, z) => Math.round(groundAt(x, z, seed));
   for (let z = z0; z < z0 + T; z++) for (let x = x0; x < x0 + T; x++) {
     const r = hashf(x, z, seed, 0x7ee);
-    if (r >= 0.03 || x * x + z * z < 255 * 255) continue;
+    if (r >= 0.03 || x * x + z * z < 255 * 255 || ((Math.abs(x) < 10 || Math.abs(z) < 10) && x * x + z * z < 352 * 352)) continue; // (not on the bridge approaches)
     const forest = fbm2(x / 260, z / 260, seed + 91, 3);
     if (r >= (forest > 0.55 ? 0.03 : forest > 0.45 ? 0.008 : 0.0015)) continue;
     const g = h(x, z), slope = Math.max(Math.abs(h(x + 1, z) - h(x - 1, z)), Math.abs(h(x, z + 1) - h(x, z - 1)));

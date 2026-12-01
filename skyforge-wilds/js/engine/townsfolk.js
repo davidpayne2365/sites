@@ -90,8 +90,9 @@ export class Townsfolk {
     return [R[0][0], R[0][1], 0];
   }
   ground(x, z) {
-    if (Math.hypot(x, z) < R_NODE + 4) return CITY_H; // the city, its avenues and bridges are all at street level
-    const tr = trailAt(x, z, this.seed); return tr && tr.d < 4 ? Math.round(tr.h) : Math.round(groundAt(x, z, this.seed));
+    const r = Math.hypot(x, z); if (r < 290) return CITY_H; // the city, its avenues and bridges are all at street level
+    const tr = trailAt(x, z, this.seed), g = tr && tr.d < 4 ? Math.round(tr.h) : Math.round(groundAt(x, z, this.seed));
+    return r < 345 ? Math.max(g, CITY_H - Math.floor((r - 290) / 2)) : g; // (the causeway off the bridge)
   }
   free(x, y, z) { return !this.world.isSolid(Math.floor(x), y, Math.floor(z)) && !this.world.isSolid(Math.floor(x), y + 1, Math.floor(z)); }
   // Foes can go after the ones near you.

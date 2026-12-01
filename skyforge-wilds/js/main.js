@@ -638,6 +638,7 @@ function updateCombat(dt) {
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
   talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+  else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
@@ -1463,6 +1464,7 @@ const nearSmith = p => Math.hypot(p.pos.x - SMITH.x, p.pos.z - SMITH.z) < 4.5 &&
 function openForge() { loot.atForge = true; openGear(); }
 function useAction(p) {
   if (nearSmith(p)) { openForge(); return; }
+  if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
   if (targetIsChest(p)) openChest(p);
@@ -1799,6 +1801,7 @@ function updatePlayer(p, dt) {
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
     if (pressed(PAD.A) && p.slot === 0 && nearSmith(p)) { openForge(); return; }
+    if (pressed(PAD.A) && !p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
     if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }

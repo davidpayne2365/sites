@@ -4,7 +4,7 @@
 // builds only the parts that reach into it.
 import { hash, mix } from './util.js';
 import { B, tree } from './decor.js';
-import { CITY_H, CITY_WALL, CITY_ISLE, CITY_ROAD_R, WATER } from './terrain.js';
+import { CITY_H, CITY_WALL, CITY_ISLE, CITY_ROAD_R, CITY_OUT, WATER, groundAt } from './terrain.js';
 
 const Y = CITY_H; // street level (the ground block is at Y - 1)
 let M = null;
@@ -64,7 +64,7 @@ function strip(ux, uz, a0, a1, l, fn) {
 }
 
 export function buildCity(vol, seed) {
-  if (!vol.overlaps(-CITY_ROAD_R, -CITY_ROAD_R, CITY_ROAD_R, CITY_ROAD_R)) return;
+  if (!vol.overlaps(-CITY_OUT - 6, -CITY_OUT - 6, CITY_OUT + 6, CITY_OUT + 6)) return;
   const m = mats();
   // 1. The ground: a marble plaza, a garden ring, paved streets out to the wall.
   vol.each(-CITY_ISLE, -CITY_ISLE, CITY_ISLE, CITY_ISLE, (x, z) => {
@@ -108,6 +108,22 @@ export function buildCity(vol, seed) {
     const w = 8 + (r % 4), dd = 8 + ((r >> 2) % 4), x0 = Math.round(cx - w / 2 + ((r >> 4) % 3) - 1), z0 = Math.round(cz - dd / 2 + ((r >> 6) % 3) - 1);
     if (!vol.overlaps(x0 - 2, z0 - 2, x0 + w + 2, z0 + dd + 2)) continue;
     house(vol, x0, z0, w, dd, seed);
+  }
+  // 3b. Where each bridge comes off the lake: a causeway stepping down (one block every two) until it meets the road
+  // or the land, so no bridge ends in the air.
+  for (const [ux, uz] of DIRS) {
+    const a0 = CITY_ROAD_R - 10;
+    if (!vol.overlaps(Math.min(ux * a0, ux * CITY_OUT) - 6, Math.min(uz * a0, uz * CITY_OUT) - 6, Math.max(ux * a0, ux * CITY_OUT) + 6, Math.max(uz * a0, uz * CITY_OUT) + 6)) continue;
+    for (let a = a0; a <= CITY_OUT; a++) {
+      const deck = Y - 1 - Math.floor((a - a0) / 2), g = Math.round(groundAt(ux * a, uz * a, seed));
+      if (deck < g) break; // (the land or the road is up here now)
+      for (let s = -5; s <= 5; s++) {
+        const x = Math.round(ux * a - uz * s), z = Math.round(uz * a + ux * s), gg = Math.round(groundAt(x, z, seed));
+        vol.fill(x, Math.max(WATER - 5, Math.min(gg - 1, deck - 1)), z, x, deck - 1, z, m.wall);
+        vol.set(x, deck, z, Math.abs(s) === 5 ? m.wall : m.pave);
+        vol.fill(x, deck + 1, z, x, deck + (Math.abs(s) === 5 ? 1 : 4), z, Math.abs(s) === 5 ? m.wall : 0);
+      }
+    }
   }
   // Street lamps along the avenues.
   for (const [ux, uz] of DIRS) for (let a = 72; a < CITY_WALL - 6; a += 16) for (const s of [-7, 7]) {
