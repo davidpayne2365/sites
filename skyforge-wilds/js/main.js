@@ -24,7 +24,7 @@ import { GROUND } from './gen/util.js';
 import { spawnPoint, CITY_H, siteOf } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
-import { Creatures } from './engine/creatures.js';
+import { Creatures, makeBody, pose } from './engine/creatures.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Signposts } from './signposts.js';
@@ -418,7 +418,7 @@ function hurtParked(d, dmg) {
   else if (!d.warned || performance.now() - d.warned > 20000) { d.warned = performance.now(); toast(`${d.name} is under attack!`); }
 }
 function giftDino(k, quiet) {
-  const a = 1.65 + 0.5 + (k % 6) * 0.22, r = 19;
+  const a = 1.65 + 0.5 + (k % 6) * 0.22, r = 23.5; // (out on the open plaza, clear of the tower)
   const d = dinos.gift(k, Math.cos(a) * r, CITY_H, Math.sin(a) * r, Math.PI / 2 - a);
   if (!quiet) { toast(`${d.name} the ${SPECIES[d.sp].name} is yours! Walk up to it and press F / X / RIDE`); sfx('big'); }
 }
@@ -631,6 +631,9 @@ function updateCombat(dt) {
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
+  else if (nearSmith(p0) && !loot.isOpen) { talkPrompt.hidden = false; talkPrompt.textContent = 'Use Brenna\'s forge (E / A / tap)'; talkPrompt.onclick = () => openForge(); }
+  smithT += dt; pose(smith, 0, 0, (smithT % 1.6) / 0.6 < 1 ? (smithT % 1.6) / 0.6 : 0); // (hammering away)
+  if (loot.atForge && !loot.isOpen) loot.atForge = false;
 }
 let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : isTouch ? 2400 : 2800; // (the city must show from the peaks)
 let lodT = 0;
@@ -1430,7 +1433,24 @@ function updateMusic(dt) {
   if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
 }
 
+// Brenna the smith, at her anvil by the plaza: her forge upgrades and rerolls loot (see loot.js).
+const SMITH = { x: Math.cos(1.15) * 25, z: Math.sin(1.15) * 25 };
+const smith = makeBody({ skin: 0xc89070, cloth: 0x4a2e1e, hair: 0x7a2a14, human: true, size: 0.95, gear: 'axe' });
+smith.position.set(SMITH.x, CITY_H, SMITH.z); smith.rotation.y = Math.atan2(SMITH.x, SMITH.z); scene.add(smith);
+{
+  const g = new THREE.Group(), iron = new THREE.MeshLambertMaterial({ color: 0x3a3a40 }), glow = new THREE.MeshBasicMaterial({ color: 0xff7a2a });
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); };
+  box(0.5, 0.6, 0.4, iron, 0, 0.3, 0); box(1.1, 0.25, 0.5, iron, 0, 0.72, 0); box(1.4, 1.0, 1.2, new THREE.MeshLambertMaterial({ color: 0x6a5a4a }), 1.6, 0.5, 0.4); box(0.8, 0.3, 0.7, glow, 1.6, 1.05, 0.4);
+  const f = new THREE.Vector3(-SMITH.x, 0, -SMITH.z).normalize(); g.position.set(SMITH.x + f.x * 1.3, CITY_H, SMITH.z + f.z * 1.3); g.rotation.y = smith.rotation.y; scene.add(g);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 40; const c = cv.getContext('2d');
+  c.font = '700 22px system-ui,sans-serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.85)'; c.fillStyle = '#ffcf4a'; c.strokeText('⚒ Brenna the Smith', 128, 28); c.fillText('⚒ Brenna the Smith', 128, 28);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthWrite: false })); tag.scale.set(3.6, 0.56, 1); tag.position.set(SMITH.x, CITY_H + 2.7, SMITH.z); scene.add(tag);
+}
+let smithT = 0;
+const nearSmith = p => Math.hypot(p.pos.x - SMITH.x, p.pos.z - SMITH.z) < 4.5 && Math.abs(p.pos.y - CITY_H) < 3;
+function openForge() { loot.atForge = true; openGear(); }
 function useAction(p) {
+  if (nearSmith(p)) { openForge(); return; }
   if (startTame(p)) return;
   if (targetIsChest(p)) openChest(p);
 }
@@ -1727,7 +1747,7 @@ function updatePlayer(p, dt) {
   const pad = readPad(p);
   if (p.slot === 0 && loot.isOpen) {
     mx = 0; mz = 0; jump = false;
-    if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.B) || pressed(PAD.Y) || pressed(PAD.MENU)) loot.close(); }
+    if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.LB)) loot.forge(loot.sel, true); if (pressed(PAD.RB)) loot.forge(loot.sel, false); if (pressed(PAD.B) || pressed(PAD.Y) || pressed(PAD.MENU)) loot.close(); }
   } else if (p.slot === 0 && skills.isOpen) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); }
@@ -1765,6 +1785,7 @@ function updatePlayer(p, dt) {
       p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - ry * curve * CFG.padPitchSpeed * dt));
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
+    if (pressed(PAD.A) && p.slot === 0 && nearSmith(p)) { openForge(); return; }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills

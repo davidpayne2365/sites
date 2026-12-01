@@ -1,7 +1,8 @@
 // Loot: weapons, armour and charms in four rarities (Common, Rare, Epic, Legendary). Each rolls its own power for
 // how far out it was found, and Rare and up carry special effects (fire, frost, life-steal, lightning, crits, thorns,
 // mending, vigour, speed, luck). Drops glow with a beam in their rarity's colour and are picked up by walking over
-// them. The gear screen (I, or Gear on the pause screen) equips them. Saved in the browser.
+// them. The gear screen (I, or Gear on the pause screen) equips them; salvaging what you don't want gives scrap, and at
+// Brenna's forge in the White City scrap upgrades an item's rarity or rerolls it. Saved in the browser.
 import * as THREE from 'three';
 
 export const RARITY = [
@@ -36,6 +37,8 @@ FX.charm = [...FX.armour, ['crit', 'Keen', 'of Precision', 'chance of a critical
 const FXV = { fire: t => 5 + 14 * t, frost: () => 0.45, leech: () => 0.08, shock: () => 0.45, crit: () => 0.15, thorns: () => 0.35, regen: () => 0.6, vigor: t => 20 + 50 * t, swift: () => 0.1, luck: () => 0.3 };
 const LEGEND = ['Emberfang', 'Frostbite', 'Stormcaller', 'Kingslayer', 'Dawnbreaker', 'Mountainheart', 'Wyrmscale', 'Oathkeeper', 'Nightglass', 'Skyforge Ember', 'Thrain\'s Pride', 'Gravewarden'];
 const SAVE = 'skyforge.wilds.loot.v1';
+// Scrap from salvaging (by rarity), and what the forge charges: upgrading from each rarity, rerolling at each rarity.
+const SALVAGE = [1, 4, 12, 30], UPGRADE = [8, 25, 70], REFORGE = [3, 8, 20, 45];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 // A new item for this slot, rarity (0-3) and level of danger t (0 near the city .. 1 far out).
@@ -68,12 +71,12 @@ export class Loot {
   constructor(scene, hooks) {
     Object.assign(this, { scene, hooks });
     let s = null; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* ignore */ }
-    this.bag = (s && s.bag) || []; this.eq = (s && s.eq) || { weapon: null, armour: null, charm: null };
+    this.bag = (s && s.bag) || []; this.scrap = (s && s.scrap) || 0; this.atForge = false; this.eq = (s && s.eq) || { weapon: null, armour: null, charm: null };
     this.drops = []; this.panel = null; this.sel = 0; this._stats = null;
     this.itemGeo = { weapon: new THREE.BoxGeometry(0.14, 0.9, 0.14), armour: new THREE.BoxGeometry(0.55, 0.6, 0.3), charm: new THREE.OctahedronGeometry(0.28) };
     this.beamGeo = new THREE.CylinderGeometry(0.12, 0.3, 7, 8, 1, true); this.beamGeo.translate(0, 3.5, 0);
   }
-  save() { this._stats = null; try { localStorage.setItem(SAVE, JSON.stringify({ bag: this.bag, eq: this.eq })); } catch (e) { /* ignore */ } }
+  save() { this._stats = null; try { localStorage.setItem(SAVE, JSON.stringify({ bag: this.bag, eq: this.eq, scrap: this.scrap })); } catch (e) { /* ignore */ } }
   // Everything your gear adds up to (cached until it changes).
   stats() {
     if (this._stats) return this._stats;
@@ -122,7 +125,19 @@ export class Loot {
     else { const old = this.eq[r.slot]; this.bag.splice(this.bag.indexOf(r.it), 1); if (old) this.bag.push(old); this.eq[r.slot] = r.it; }
     this.save(); this.hooks.sfx('click'); this.render();
   }
-  toss(i = this.sel) { const r = this.rows()[i]; if (!r || !r.it || r.worn) return; this.bag.splice(this.bag.indexOf(r.it), 1); this.save(); this.hooks.sfx('tap'); this.sel = Math.min(this.sel, this.rows().length - 1); this.render(); }
+  // The forge: a better rarity (a fresh roll, one more effect) or a reroll of the same rarity, paid in scrap.
+  forge(i, up) {
+    const r = this.rows()[i], it = r && r.it; if (!it || !this.atForge) return;
+    if (up && it.rarity >= 3) return;
+    const cost = up ? UPGRADE[it.rarity] : REFORGE[it.rarity];
+    if (this.scrap < cost) { this.hooks.toast(`Not enough scrap (${this.scrap} of ${cost}): salvage loot you don't need`); return; }
+    this.scrap -= cost;
+    const n = makeItem(it.slot, it.rarity + (up ? 1 : 0), Math.max(0, Math.min(1, (it.lvl - 1) / 29)), it.b);
+    if (r.worn) this.eq[r.slot] = n; else this.bag[this.bag.indexOf(it)] = n;
+    this.save(); this.hooks.sfx(up ? 'big' : 'break'); this.hooks.toast(`${up ? 'Upgraded' : 'Reforged'}: ${n.name} (${RARITY[n.rarity].name})`); this.render();
+  }
+  // Salvage (anywhere): the item breaks down into scrap for the forge.
+  toss(i = this.sel) { const r = this.rows()[i]; if (!r || !r.it || r.worn) return; this.bag.splice(this.bag.indexOf(r.it), 1); this.scrap += SALVAGE[r.it.rarity]; this.save(); this.hooks.sfx('tap'); this.sel = Math.min(this.sel, this.rows().length - 1); this.render(); }
   open() {
     if (!this.panel) {
       const el = this.panel = document.createElement('div');
@@ -130,7 +145,7 @@ export class Loot {
       for (const ev of ['mousedown', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'click' && e.target === el) this.close(); }, { passive: true });
       el.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.a === 'close') this.close(); else if (b.dataset.a === 'use') this.use(+b.dataset.i); else if (b.dataset.a === 'toss') this.toss(+b.dataset.i);
+        if (b.dataset.a === 'close') this.close(); else if (b.dataset.a === 'use') this.use(+b.dataset.i); else if (b.dataset.a === 'toss') this.toss(+b.dataset.i); else if (b.dataset.a === 'up') this.forge(+b.dataset.i, true); else if (b.dataset.a === 'ref') this.forge(+b.dataset.i, false);
       });
       document.body.appendChild(el);
     }
@@ -148,14 +163,14 @@ export class Loot {
       return `<div style="${on}display:flex;gap:10px;align-items:center;padding:8px 10px;margin:5px 0;border-radius:10px;background:#2a231b;border-left:4px solid ${R.col}">
         <div style="flex:1;min-width:0"><div style="font-weight:800;color:${R.col}">${it.name}${cmp}</div>
         <div style="font-size:12px;opacity:.8">${r.worn ? 'Wearing · ' : ''}${R.name} ${label[it.slot].toLowerCase()} · level ${it.lvl} · ${statText(it)}</div>${fx}</div>
-        ${r.worn ? btn('use', 'Take off') : btn('use', 'Equip') + btn('toss', 'Drop')}</div>`;
+        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:210px">${r.worn ? btn('use', 'Take off') : btn('use', 'Equip') + btn('toss', `Salvage +${SALVAGE[it.rarity]}`)}${this.atForge ? (it.rarity < 3 ? btn('up', `Upgrade ${UPGRADE[it.rarity]}⚒`) : '') + btn('ref', `Reforge ${REFORGE[it.rarity]}⚒`) : ''}</div></div>`;
     };
     const rows = this.rows();
     this.panel.innerHTML = `<div style="width:min(560px,94vw);max-height:86vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px 14px;border-radius:14px;background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui">
-      <div style="position:sticky;top:0;z-index:1;background:#1c1712;padding:14px 0 6px;display:flex;align-items:center;gap:10px"><b style="font-size:18px;flex:1">Gear</b><span style="font-size:12px;opacity:.7">Bag ${this.bag.length}/24</span><button type="button" data-a="close" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
+      <div style="position:sticky;top:0;z-index:1;background:#1c1712;padding:14px 0 6px;display:flex;align-items:center;gap:10px"><b style="font-size:18px;flex:1">${this.atForge ? '⚒ Brenna\'s Forge' : 'Gear'}</b><span style="font-size:12px;opacity:.85">⚒ ${this.scrap} scrap · Bag ${this.bag.length}/24</span><button type="button" data-a="close" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
       ${rows.slice(0, 3).map(row).join('')}
       <div style="margin:12px 0 2px;font-size:12px;opacity:.7">Bag ${this.bag.length ? '' : '(empty: loot drops from foes, bosses and chests)'}</div>
       ${rows.slice(3).map((r, k) => row(r, k + 3)).join('')}
-      <div style="font-size:11px;opacity:.55;margin-top:8px">Controller: ↑ ↓ choose · A equip · X drop · B close</div></div>`;
+      <div style="font-size:11px;opacity:.55;margin-top:8px">${this.atForge ? 'Upgrade: one rarity better, rolled fresh. Reforge: the same rarity, rolled again. ' : 'Upgrade and reforge your gear at Brenna\'s forge in the White City. '}Controller: ↑ ↓ choose · A equip · X salvage${this.atForge ? ' · LB upgrade · RB reforge' : ''} · B close</div></div>`;
   }
 }

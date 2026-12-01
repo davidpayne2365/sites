@@ -16,7 +16,7 @@ door opens for the Mountain King.
 | `signposts.js` | Road signposts |
 | `engine/dinos.js` | Your dinosaurs (a reward every third relic): 9 species, riding, bites, health, parking where you leave them, permanent death |
 | `engine/fartrees.js`, `engine/treeworker.js` | Forests out to the horizon: blocky stand-ins worked out in a worker, replaced by real trees up close |
-| `engine/loot.js` | Loot: weapons, armour and charms in 4 rarities with effects, drops with light beams, the Gear screen (I) |
+| `engine/loot.js` | Loot: weapons, armour and charms in 4 rarities with effects, drops with light beams, the Gear screen (I), scrap, and Brenna's forge (upgrade / reforge) |
 | `engine/weather.js`, `engine/sky.js` | Weather (clear, spring rain, thunderstorms with lightning; rain and thunder sounds made on the fly) and the sky (stars, Milky Way and nebulae, a big moon, clouds) |
 | `engine/creatures.js` | Goblins, orcs, archers, skeletons, spiders, trolls, mages, golems, wild raptors, a wild T-rex, warlords, the king, wargs, elites; each kind of place has its own guards; wind-ups, blocking, leaps, herbs, health bars |
 | `engine/` (rest) | Chunks, mesher and worker (voxel engine), far land and far castles, map, music and sound, inventory (torches + gear), treasure chests, gates |
