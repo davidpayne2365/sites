@@ -1,0 +1,180 @@
+// Dinosaurs: Thrain's reward for every third relic. Each one is yours for good: it stays exactly where you get off,
+// runs faster and jumps higher than you, swims, fights with its own bite and has its own health. If it dies, it's
+// gone (the next one comes three relics later). Built from blocks like everything else. Saved in the browser.
+import * as THREE from 'three';
+
+// s: model scale; ht: hip height; len / w / bh: body; neck, up: neck length and lift; head; tail. Stats: hp, speed
+// (times your running speed), jump (jump speed), bite (damage), reach, swim (times your swimming speed).
+export const SPECIES = [
+  { id: 'raptor', name: 'Raptor', s: 1.0, ht: 0.75, len: 1.3, w: 0.55, bh: 0.55, neck: 0.45, up: 0.7, head: 0.55, tail: 1.5, teeth: true,
+    skin: 0x8a6a3a, belly: 0xd8c8a0, mark: 0x4a3020, hp: 90, speed: 2.4, jump: 13, bite: 22, reach: 3.0, swim: 1.1 },
+  { id: 'gallimimus', name: 'Gallimimus', s: 1.05, ht: 1.0, len: 1.1, w: 0.5, bh: 0.5, neck: 1.0, up: 1.0, head: 0.4, tail: 1.4,
+    skin: 0xa08a64, belly: 0xeee0c8, mark: 0x6a5a40, hp: 80, speed: 3.1, jump: 14, bite: 16, reach: 3.0, swim: 1.2 },
+  { id: 'pachy', name: 'Pachycephalosaurus', s: 1.1, ht: 0.8, len: 1.4, w: 0.7, bh: 0.7, neck: 0.4, up: 0.4, head: 0.6, tail: 1.4, dome: true,
+    skin: 0x6a7a4a, belly: 0xc8c09a, mark: 0x8a5a3a, hp: 150, speed: 2.3, jump: 13, bite: 30, reach: 3.2, swim: 1.0 },
+  { id: 'parasaur', name: 'Parasaurolophus', s: 1.4, ht: 0.9, len: 1.6, w: 0.8, bh: 0.8, neck: 0.8, up: 0.8, head: 0.55, tail: 1.7, crest: true,
+    skin: 0x5a7a6a, belly: 0xd0d0b0, mark: 0xa05a3a, hp: 190, speed: 2.3, jump: 13, bite: 26, reach: 3.4, swim: 2.0 },
+  { id: 'stego', name: 'Stegosaurus', quad: true, s: 1.5, ht: 0.7, len: 1.8, w: 0.9, bh: 0.9, neck: 0.4, up: -0.2, head: 0.45, tail: 1.6, plates: true,
+    skin: 0x6a7a3a, belly: 0xc0b890, mark: 0xb05a2a, hp: 280, speed: 1.9, jump: 12, bite: 36, reach: 3.6, swim: 0.9 },
+  { id: 'ankylo', name: 'Ankylosaurus', quad: true, s: 1.4, ht: 0.55, len: 1.8, w: 1.1, bh: 0.7, neck: 0.25, up: -0.1, head: 0.55, tail: 1.5, club: true,
+    skin: 0x7a6a4a, belly: 0xb8a888, mark: 0x4a3a2a, hp: 360, speed: 1.8, jump: 11.5, bite: 40, reach: 3.8, swim: 0.8 },
+  { id: 'trike', name: 'Triceratops', quad: true, s: 1.7, ht: 0.7, len: 1.9, w: 1.0, bh: 0.95, neck: 0.3, up: -0.1, head: 0.8, tail: 1.1, horns: true,
+    skin: 0x6a5a3a, belly: 0xc8b890, mark: 0x9a3a2a, hp: 420, speed: 2.0, jump: 12, bite: 50, reach: 4.0, swim: 0.9 },
+  { id: 'spino', name: 'Spinosaurus', s: 2.0, ht: 0.95, len: 1.8, w: 0.75, bh: 0.75, neck: 0.6, up: 0.5, head: 0.7, tail: 2.0, sail: true, teeth: true, snout: true,
+    skin: 0x4a5a4a, belly: 0xc0b8a0, mark: 0xb04a2a, hp: 470, speed: 2.3, jump: 13, bite: 62, reach: 4.2, swim: 2.8 },
+  { id: 'trex', name: 'Tyrannosaurus', s: 2.2, ht: 1.0, len: 1.6, w: 0.85, bh: 0.9, neck: 0.45, up: 0.35, head: 0.95, tail: 1.8, teeth: true,
+    skin: 0x5a4a32, belly: 0xb8a888, mark: 0x3a2a1e, hp: 560, speed: 2.6, jump: 14, bite: 80, reach: 4.4, swim: 1.2 },
+];
+// Reward k (0, 1, 2...) is the next species along, three of each, the Tyrannosaurus last.
+export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));
+const NAMES = ['Fang', 'Ember', 'Bramble', 'Thunder', 'Pebble', 'Moss', 'Rook', 'Scarlet', 'Ash', 'Talon', 'Juniper', 'Boulder', 'Sable', 'Flint',
+  'Cinder', 'Willow', 'Storm', 'Rust', 'Briar', 'Echo', 'Onyx', 'Clover', 'Blaze', 'Fern', 'Slate', 'Hazel', 'Titan', 'Rex'];
+const SAVE = 'skyforge.wilds.dinos.v1';
+
+const geo = new Map();
+const box = (w, h, d) => { const k = `${w},${h},${d}`; if (!geo.has(k)) geo.set(k, new THREE.BoxGeometry(w, h, d)); return geo.get(k); };
+function part(g, w, h, d, m, x, y, z) { const o = new THREE.Mesh(box(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; }
+
+// The model. Forward is -z; the feet stand at y = 0.
+function build(sp) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.scale.setScalar(sp.s);
+  const lam = c => new THREE.MeshLambertMaterial({ color: c });
+  const skin = lam(sp.skin), belly = lam(sp.belly), mark = lam(sp.mark), dark = lam(0x2a2420), eye = lam(0x141414), bone = lam(0xe8dcc0);
+  const H = sp.ht, L = sp.len, W = sp.w, BH = sp.bh;
+  part(body, W, BH, L, skin, 0, H + BH / 2, 0);
+  part(body, W * 0.8, BH * 0.25, L * 0.85, belly, 0, H + BH * 0.1, 0);
+  part(body, W * 0.5, 0.06, L * 0.7, mark, 0, H + BH + 0.03, 0); // a stripe down the back
+  const legs = [];
+  const leg = (x, z, thick) => {
+    const g = new THREE.Group(); g.position.set(x, H, z);
+    part(g, thick, H, thick * 1.2, skin, 0, -H / 2, 0); part(g, thick * 1.3, 0.12, thick * 1.7, dark, 0, -H + 0.06, -0.06);
+    body.add(g); legs.push(g);
+  };
+  if (sp.quad) { leg(-W * 0.36, -L * 0.36, 0.28); leg(W * 0.36, -L * 0.36, 0.28); leg(-W * 0.36, L * 0.34, 0.32); leg(W * 0.36, L * 0.34, 0.32); }
+  else {
+    leg(-W * 0.34, L * 0.12, 0.3); leg(W * 0.34, L * 0.12, 0.3);
+    for (const x of [-W * 0.42, W * 0.42]) part(body, 0.1, 0.32, 0.1, skin, x, H + BH * 0.2, -L * 0.4).rotation.x = 0.6; // little arms
+  }
+  // Neck and head (the head turns for a bite).
+  const neck = new THREE.Group(); neck.position.set(0, H + BH * 0.7, -L / 2 + 0.05); neck.rotation.x = sp.up; body.add(neck);
+  const nw = Math.max(0.3, W * 0.42);
+  part(neck, nw, nw, sp.neck + 0.1, skin, 0, 0, -sp.neck / 2);
+  const head = new THREE.Group(); head.position.set(0, 0, -sp.neck); head.rotation.x = -sp.up; neck.add(head);
+  const hs = sp.head, hl = hs * (sp.snout ? 1.8 : 1.3);
+  part(head, hs * 0.8, hs * 0.6, hl, skin, 0, hs * 0.1, -hl / 2);
+  const jaw = part(head, hs * 0.7, hs * 0.2, hl * 0.9, mark, 0, -hs * 0.28, -hl * 0.46);
+  for (const x of [-hs * 0.41, hs * 0.41]) part(head, 0.02, hs * 0.12, hs * 0.12, eye, x, hs * 0.22, -hl * 0.22);
+  if (sp.teeth) for (const x of [-hs * 0.3, hs * 0.3]) part(head, 0.05, hs * 0.14, hl * 0.6, bone, x, -hs * 0.17, -hl * 0.6);
+  if (sp.dome) part(head, hs * 0.85, hs * 0.45, hs * 0.85, mark, 0, hs * 0.5, -hl * 0.3);
+  if (sp.crest) part(head, 0.12, 0.12, hs * 2.2, mark, 0, hs * 0.5, hs * 0.5).rotation.x = -0.35;
+  if (sp.horns) {
+    part(head, hs * 1.9, hs * 1.3, 0.12, mark, 0, hs * 0.55, hs * 0.05);                    // the frill
+    for (const x of [-hs * 0.25, hs * 0.25]) part(head, 0.09, 0.09, hs * 0.9, bone, x, hs * 0.45, -hl * 0.55).rotation.x = 0.45;
+    part(head, 0.08, 0.08, hs * 0.4, bone, 0, hs * 0.25, -hl * 0.95).rotation.x = 0.6;     // the nose horn
+  }
+  // Tail, in two pieces (it sways).
+  const tail = new THREE.Group(); tail.position.set(0, H + BH * 0.6, L / 2 - 0.05); tail.rotation.x = -0.12; body.add(tail);
+  part(tail, W * 0.6, BH * 0.55, sp.tail * 0.55, skin, 0, 0, sp.tail * 0.27);
+  const tip = new THREE.Group(); tip.position.set(0, 0, sp.tail * 0.52); tail.add(tip);
+  part(tip, W * 0.35, BH * 0.32, sp.tail * 0.5, skin, 0, 0, sp.tail * 0.25);
+  if (sp.club) part(tip, W * 0.7, BH * 0.45, 0.45, mark, 0, 0, sp.tail * 0.5);
+  if (sp.plates) {
+    for (let k = 0; k < 6; k++) part(body, 0.08, 0.3 + 0.2 * Math.sin((k + 0.5) / 6 * Math.PI), 0.32, mark, 0, H + BH + 0.2, -L * 0.42 + k * L * 0.17);
+    for (const x of [-0.15, 0.15]) part(tip, 0.06, 0.06, 0.5, bone, x, 0.12, sp.tail * 0.42).rotation.x = -0.6;
+  }
+  if (sp.club) for (let k = 0; k < 5; k++) for (const x of [-W * 0.42, W * 0.42]) part(body, 0.12, 0.14, 0.14, bone, x, H + BH * 0.9, -L * 0.4 + k * L * 0.2);
+  if (sp.sail) for (let k = 0; k < 7; k++) part(body, 0.06, 0.5 + 0.55 * Math.sin((k + 0.5) / 7 * Math.PI), 0.24, mark, 0, H + BH + 0.4, -L * 0.42 + k * L * 0.14);
+  root.userData = { body, legs, neck, head, jaw, tail, tip, mats: [skin, belly, mark], sp };
+  return root;
+}
+
+// A name and health bar over a parked dinosaur.
+function label(d, sp) {
+  const cv = d.cv || (d.cv = document.createElement('canvas')); cv.width = 384; cv.height = 64;
+  const g = cv.getContext('2d'); g.clearRect(0, 0, 384, 64);
+  g.font = '700 24px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff';
+  const t = `${d.name} the ${sp.name}`; g.strokeText(t, 192, 26); g.fillText(t, 192, 26);
+  g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(112, 38, 160, 12); g.fillStyle = d.hp / sp.hp > 0.35 ? '#5fd35a' : '#ff8a2a'; g.fillRect(114, 40, 156 * d.hp / sp.hp, 8);
+}
+
+export class Dinos {
+  constructor(scene, hooks) {
+    Object.assign(this, { scene, hooks });
+    let s = null; try { s = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* ignore */ }
+    this.s = { gifted: 0, list: [], ...(s || {}) };
+    this.meshes = new Map(); this.dying = []; this.saveT = 0;
+  }
+  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw }) => ({ id, sp, name, hp, x, y, z, yaw })) })); } catch (e) { /* ignore */ } }
+  get list() { return this.s.list; }
+  sp(d) { return SPECIES[d.sp]; }
+  // Reward k (counting from 0), standing at (x, y, z).
+  gift(k, x, y, z, yaw = 0) {
+    const sp = speciesOf(k), d = { id: k, sp, name: NAMES[k % NAMES.length], hp: SPECIES[sp].hp, x, y, z, yaw };
+    this.s.list.push(d); this.s.gifted = Math.max(this.s.gifted, k + 1); this.save();
+    return d;
+  }
+  nearest(pos, r) {
+    let best = null, bd = Infinity;
+    for (const d of this.s.list) { if (d.rider) continue; const dd = Math.hypot(d.x - pos.x, d.z - pos.z); if (dd < r + SPECIES[d.sp].s * 1.5 && Math.abs(d.y - pos.y) < 4 && dd < bd) { bd = dd; best = d; } }
+    return best;
+  }
+  park(d, pos, yaw) { d.rider = null; d.x = pos.x; d.y = pos.y; d.z = pos.z; d.yaw = yaw; this.save(); }
+  // How much higher the rider's eyes are than standing on the ground.
+  eye(d) { const sp = SPECIES[d.sp]; return (sp.ht + sp.bh) * sp.s + 0.9 - 1.6; }
+  bite(d) { d.biteT = 1; }
+  // Harm to a dinosaur; true if it died (it's gone for good).
+  hurt(d, dmg) {
+    d.hp -= dmg; d.hurtT = 6; d.flashT = 0.15; this.saveT = 1;
+    if (d.hp > 0) return false;
+    d.hp = 0; d.rider = null;
+    this.s.list = this.s.list.filter(x => x !== d); this.save();
+    const m = this.meshes.get(d.id); this.meshes.delete(d.id);
+    if (m) { if (m.userData.tag) this.scene.remove(m.userData.tag); this.dying.push({ m, t: 0 }); }
+    return true;
+  }
+  // Where your parked dinosaurs are (for the map).
+  marks() { return this.s.list.filter(d => !d.rider).map(d => ({ x: d.x, z: d.z, icon: '🦖' })); }
+  update(dt, players) {
+    if (this.saveT > 0 && (this.saveT -= dt) <= 0) this.save();
+    const me = players[0];
+    for (const d of this.s.list) {
+      const sp = SPECIES[d.sp];
+      let m = this.meshes.get(d.id);
+      if (!m) {
+        m = build(sp); this.scene.add(m); this.meshes.set(d.id, m);
+        const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture((label(d, sp), d.cv)), depthWrite: false }));
+        tag.scale.set(6, 1, 1); this.scene.add(tag); m.userData.tag = tag; d.shownHp = d.hp;
+      }
+      const u = m.userData, r = d.rider;
+      d.t = (d.t || 0) + dt;
+      // Heal slowly once out of the fight.
+      if ((d.hurtT = Math.max(0, (d.hurtT || 0) - dt)) === 0 && d.hp < sp.hp) { d.hp = Math.min(sp.hp, d.hp + sp.hp * 0.02 * dt); this.saveT = this.saveT || 3; }
+      let speed = 0;
+      if (r) { d.x = r.pos.x; d.y = r.pos.y; d.z = r.pos.z; d.yaw = r.yaw; speed = Math.hypot(r.vel.x, r.vel.z); }
+      m.position.set(d.x, d.y, d.z); m.rotation.y = d.yaw;
+      // Walk (legs swing with speed), sway the tail, breathe, bite.
+      d.gait = (d.gait || 0) + dt * speed * 1.4 / sp.s;
+      const sw = Math.min(0.8, speed * 0.09);
+      u.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(d.gait + (sp.quad ? (i === 0 || i === 3 ? 0 : Math.PI) : i * Math.PI)) * sw; });
+      u.tail.rotation.y = Math.sin(d.t * 1.3) * 0.12; u.tip.rotation.y = Math.sin(d.t * 1.3 - 0.8) * 0.2;
+      u.body.position.y = speed > 0.5 ? Math.abs(Math.sin(d.gait)) * 0.08 * sp.s : Math.sin(d.t * 1.6) * 0.015;
+      d.biteT = Math.max(0, (d.biteT || 0) - dt * 4);
+      u.head.rotation.x = -sp.up - Math.sin(d.biteT * Math.PI) * 0.35; u.jaw.rotation.x = Math.sin(d.biteT * Math.PI) * 0.5;
+      d.flashT = Math.max(0, (d.flashT || 0) - dt);
+      for (const mat of u.mats) mat.emissive.setRGB(d.flashT > 0 ? 0.6 : 0, 0, 0);
+      // The name and health over it, when parked and you're near.
+      const tag = u.tag, near = me && Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 40;
+      tag.visible = !r && !!near;
+      if (tag.visible) {
+        tag.position.set(d.x, d.y + (sp.ht + sp.bh) * sp.s + 1.4, d.z);
+        if (Math.abs(d.shownHp - d.hp) > 0.5) { d.shownHp = d.hp; label(d, sp); tag.material.map.needsUpdate = true; }
+      }
+    }
+    // The fallen topple over and sink away.
+    this.dying = this.dying.filter(o => {
+      o.t += dt; o.m.rotation.z = Math.min(1.5, o.t * 2); if (o.t > 1.5) o.m.position.y -= dt * 1.5;
+      if (o.t > 3.5) { this.scene.remove(o.m); return false; }
+      return true;
+    });
+  }
+}

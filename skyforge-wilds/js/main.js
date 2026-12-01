@@ -8,6 +8,8 @@ import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE } from './blocks
 import { World } from './engine/chunks.js';
 import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
+import { Dinos, SPECIES } from './engine/dinos.js';
+import { FarTrees } from './engine/fartrees.js';
 import { ExploreMap } from './engine/map.js';
 import { DaySky } from './engine/sky.js';
 import { FarStructures } from './engine/lod.js';
@@ -72,9 +74,9 @@ viewAuto.ctl = makeAutoView(VIEW_STEPS, VIEW_STEPS.indexOf(32), VIEW_STEPS.index
 // Graphics presets: Auto (the view distance adapts to hold 60 fps), or fixed Low / Medium / High. Low is for keeping a
 // weak PC cool and quiet: a short view (the far landscape fills in the rest), lower resolution, 30 fps, 2 workers.
 const GFX = {
-  low: { name: 'Low', view: 64, pr: 0.75, lod: 1800, fps: 30, workers: 2 },
-  medium: { name: 'Medium', view: 128, pr: 1, lod: 2400, fps: 60, workers: 3 },
-  high: { name: 'High', view: 256, pr: 2, lod: 2800, fps: 60, workers: 4 },
+  low: { name: 'Low', view: 64, pr: 0.75, lod: 1800, fps: 30, workers: 2, trees: 700 },
+  medium: { name: 'Medium', view: 128, pr: 1, lod: 2400, fps: 60, workers: 3, trees: 1100 },
+  high: { name: 'High', view: 256, pr: 2, lod: 2800, fps: 60, workers: 4, trees: 1600 },
 };
 let gfx = 'auto'; try { gfx = localStorage.getItem('skyforge.wilds.gfx') || 'auto'; } catch (e) { /* ignore */ }
 if (!GFX[gfx]) gfx = 'auto';
@@ -213,7 +215,7 @@ skyDome.renderOrder = -10; skyDome.frustumCulled = false; skyDome.visible = fals
 scene.add(skyDome);
 // Everything far away (sky, distant labyrinth, distant castles) is drawn first in its own pass with a far-reaching
 // camera, then the streamed world on top, so neither loses depth precision.
-const FAR_LAYER = 12; // (layers 1-8 are the players' avatars and block highlights)
+const FAR_LAYER = 12; // (layers 1-4 are the players' avatars)
 skyDome.layers.set(FAR_LAYER);
 const daySky = new DaySky(scene);
 const music = new Music(); // the soundtrack (see the Music panel below)
@@ -297,6 +299,7 @@ world.set = (x, y, z, id, source = 'local') => {
 };
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
+exploreMap.extra = () => dinos.marks(); // your parked dinosaurs
 
 // No distance fog on the surface, ever (underground still closes in and turns dark).
 // One-time tidy-up: forget settings and saves from earlier versions that nothing reads any more (the old distance
@@ -328,6 +331,8 @@ farGround.position.y = G - 0.4;
 farGround.layers.set(FAR_LAYER);
 // The Wilds: the real landscape out to the horizon instead of a flat plane.
 const farLand = new FarLand(scene, FAR_LAYER, farUniforms, CFG.seed);
+// Forests out to the horizon (blocky stand-ins beyond the real trees).
+const farTrees = new FarTrees(scene, FAR_LAYER, farUniforms, CFG.seed);
 // Every castle and floating castle out to the horizon, built for real and shrunk.
 const gates = new Gates(scene, world, CFG.seed, k => sfx(k)); // wrought-iron gates into the clearings
 const farStructs = new FarStructures({ scene, world, textures, materials: lodMats, seed: CFG.seed, layer: FAR_LAYER });
@@ -336,7 +341,7 @@ const farStructs = new FarStructures({ scene, world, textures, materials: lodMat
 let questRelock = false;
 const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   toast: m => toast(m), sfx: k => sfx(k),
-  reward: r => { if (r.startsWith('tome:')) { const [, id, n] = r.split(':'); skills.s.lv[id] = Math.min(100, skills.lv(id) + (Number(n) || 5)); skills.save(); } },
+  reward: r => { if (r.startsWith('dino:')) giftDino(Number(r.slice(5))); },
   unlock: () => { gateT = 0; },
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
@@ -353,12 +358,27 @@ const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
   busy: p => quests.dlg.open,
 } });
+// Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
+const dinos = new Dinos(scene, {});
+function giftDino(k, quiet) {
+  const a = 1.65 + 0.5 + (k % 6) * 0.22, r = 19;
+  const d = dinos.gift(k, Math.cos(a) * r, CITY_H, Math.sin(a) * r, Math.PI / 2 - a);
+  if (!quiet) { toast(`${d.name} the ${SPECIES[d.sp].name} is yours! Walk up to it and press F / X / RIDE`); sfx('big'); }
+}
+{ // (relics brought back before dinosaurs were rewards still earn theirs)
+  const st = quests.state, done = st.phase.startsWith('final') || st.phase === 'done' ? quests.steps.length : st.step;
+  const owed = Math.floor(done / 3); let got = 0;
+  while (dinos.s.gifted < owed) { giftDino(dinos.s.gifted, true); got++; }
+  if (got) setTimeout(() => toast(got > 1 ? `Thrain has ${got} dinosaurs waiting for you in the plaza` : 'Thrain has a dinosaur waiting for you in the plaza'), 5000);
+}
 const mkHud = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:20;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const hpBar = mkHud('left:50%;bottom:78px;transform:translateX(-50%);width:200px;height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden');
 hpBar.innerHTML = '<div style="height:100%;width:100%;background:linear-gradient(#e0574f,#a3241e)"></div>'; hpBar.hidden = true;
 const bossBar = mkHud('left:50%;top:74px;transform:translateX(-50%);width:min(420px,80vw);color:#fff;font:700 13px system-ui;text-align:center;text-shadow:0 1px 3px #000');
 bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px"><div style="height:100%;width:100%;background:#c0392b"></div></div>'; bossBar.hidden = true;
 const bossFill = bossBar.lastChild.firstChild;
+const dinoBar = mkHud('left:50%;bottom:92px;transform:translateX(-50%);width:200px;color:#dff5d8;font:700 11px system-ui;text-align:center;text-shadow:0 1px 2px #000');
+dinoBar.innerHTML = '<div></div><div style="height:8px;border-radius:5px;background:rgba(0,0,0,.45);overflow:hidden;margin-top:2px"><div style="height:100%;width:100%;background:linear-gradient(#7be06a,#3f9a35)"></div></div>'; dinoBar.hidden = true;
 const blockFx = mkHud('inset:0;box-shadow:inset 0 0 70px rgba(90,160,255,.55);opacity:0;transition:opacity .08s');
 const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
 const rideBtn = document.getElementById('bRide');
@@ -395,6 +415,15 @@ function hurtPlayer(p, dmg, from) {
       dmg *= 0.3; sfx('click'); skills.add('armour', dmg * 0.3);
     }
   }
+  if (p.dino) { // riding: your dinosaur takes the blow
+    const d = p.dino, sp = SPECIES[d.sp];
+    if (dinos.hurt(d, dmg * (1 - 0.3 * skills.f('riding')))) {
+      p.dino = null; p.mount = null; p.vel.y = 6;
+      toast(`${d.name} the ${sp.name} has fallen. It's gone.`); sfx('break'); shakeT = 0.3; shakeA = 8;
+    }
+    skills.add('riding', dmg * 0.1); if (p.slot === 0) hurtFx.style.opacity = '0.3';
+    return;
+  }
   p.hp -= dmg * (inv.has('dwarfplate') ? 0.45 : inv.has('plate') ? 0.55 : inv.has('chainmail') ? 0.75 : 1) * (1 - 0.35 * skills.f('armour')); p.hurtT = 6;
   skills.add('armour', dmg * 0.2);
   if (p.slot === 0) hurtFx.style.opacity = '0.6';
@@ -414,9 +443,13 @@ function attack(p) {
   const m = p.swingFx; m.position.set(p.pos.x, p.pos.y + 1.4, p.pos.z).addScaledVector(fwd, 1.3); m.lookAt(p.pos.x, p.pos.y + 1.4, p.pos.z); m.rotation.z += Math.random() * 2; m.material.opacity = 0.7;
   const slip = p.slipT > 0 ? 1.5 : 1; p.slipT = 0;
   const dmg = slip * (inv.has('dwarfaxe') ? 44 : inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12) * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
-  const hits = creatures.strike(p, flat, 3.4, heavy ? dmg * 2 : dmg, heavy ? 1.2 : 0);
-  if (hits) { sfx('break'); skills.add('blade', 2 * hits); if (heavy) toast('Heavy blow!'); return true; }
+  const sp = p.dino && SPECIES[p.dino.sp];
+  if (sp) dinos.bite(p.dino);
+  const hitDmg = sp ? slip * sp.bite * (1 + 0.5 * skills.f('riding')) * (inv.has('crown') ? 1.5 : 1) : dmg;
+  const hits = creatures.strike(p, flat, sp ? sp.reach * (0.8 + 0.2 * sp.s) : 3.4, heavy ? hitDmg * 2 : hitDmg, heavy ? 1.2 : 0);
+  if (hits) { sfx('break'); skills.add(sp ? 'riding' : 'blade', 2 * hits); if (heavy) toast('Heavy blow!'); return true; }
   p.combo = 0;
+  if (sp) return true; // (no bow from the saddle)
   if (inv.has('bow') || inv.has('goldbow')) { creatures.shoot(p.pos.x, p.pos.y + 1.55, p.pos.z, 0, 0, 0, 45 * (1 + 0.3 * skills.f('marksman')), (inv.has('goldbow') ? 36 : 18) * (1 + skills.f('marksman')), true, fwd); sfx('click'); }
   return true;
 }
@@ -444,8 +477,10 @@ function updateCombat(dt) {
   blockFx.style.opacity = p0.blocking ? '1' : '0';
   if (shakeT > 0) { shakeT -= dt; const a = shakeA * Math.min(1, shakeT / 0.15); canvas.style.transform = shakeT > 0 ? `translate(${((Math.random() - 0.5) * a).toFixed(1)}px,${((Math.random() - 0.5) * a).toFixed(1)}px)` : ''; }
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
-  bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%'; bossBar.firstChild.textContent = b.K.name; }
-  if (rideBtn) rideBtn.style.display = inv.has('horse') ? '' : 'none';
+  bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.maxHp) + '%'; bossBar.firstChild.textContent = b.K.name; }
+  if (rideBtn) rideBtn.style.display = dinos.list.length ? '' : 'none';
+  dinoBar.hidden = !p0.dino;
+  if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
   const n = quests.nearNpc(p0);
   talkPrompt.hidden = !n || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
@@ -543,10 +578,8 @@ function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imu
 // Local players (split screen). Player 1 uses keyboard/mouse/touch and the first controller;
 // each extra controller adds another player with its own screen region.
 // Render layers: 0 = world, 1-4 = each local player's avatar (hidden from its own camera),
-// 5-8 = each player's block highlight (shown only to that player).
 // ---------------------------------------------------------------------------
-const AVATAR_LAYER = 1, HILITE_LAYER = 5;
-const hiliteGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004));
+const AVATAR_LAYER = 1;
 const hudsEl = document.getElementById('huds');
 const locals = [];
 
@@ -566,12 +599,7 @@ class LocalPlayer {
     this.camera.layers.enableAll();
     this.camera.layers.disable(FAR_LAYER); // the far pass draws those
     this.camera.layers.disable(AVATAR_LAYER + slot);
-    for (let i = 0; i < CFG.maxLocalPlayers; i++) if (i !== slot) this.camera.layers.disable(HILITE_LAYER + i);
 
-    this.highlight = new THREE.LineSegments(hiliteGeo, new THREE.LineBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.8 }));
-    this.highlight.layers.set(HILITE_LAYER + slot);
-    this.highlight.visible = false;
-    scene.add(this.highlight);
 
     this.avatar = makeAvatar(PLAYER_COLORS[slot]);
     this.avatar.group.traverse(o => o.layers.set(AVATAR_LAYER + slot));
@@ -581,13 +609,12 @@ class LocalPlayer {
     this.favs = loadHotbar(slot); this.favIdx = 0;
     selectSlot(this, 0, true);
   }
-  dispose() { scene.remove(this.highlight, this.avatar.group); this.hud.root.remove(); }
+  dispose() { scene.remove(this.avatar.group); this.hud.root.remove(); }
 }
 
 // Looking at a chest says how to open it;
 // on touch screens the message itself is the button ("Tap here to drive" / "Tap here to get out").
 function showUseHint(p) {
-  if (p.zipAim) return; // aiming a zip anchor: that hint is showing
   const pad = p.gamepadIndex !== null, touch = isTouch && p.slot === 0 && !pad;
   const chest = targetIsChest(p);
   const opened = chest && treasure.isOpened(p.target.x, p.target.y, p.target.z);
@@ -858,7 +885,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, dinos, farTrees, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1081,80 +1108,21 @@ function openChest(p) {
   toast(`${what}! +${Math.round(heal * 100)}% health${bl ? ' · ' + bl : ''}`);
   exploreMap.markers.push({ x: x + 0.5, z: z + 0.5, icon: '✦' });
 }
-// Mounts: the horse. F / X (RIDE on phones) gets on and off. It has a seat behind the rider: in split screen, the second player presses the
-// same button next to a mounted friend to hop on the back (and again, or jump, to hop off).
-const MOUNTS = ['horse'];
-const MOUNT_NAME = { horse: 'Horse' };
-const MOUNT_HELP = { horse: 'gallop and leap 2 blocks' };
-function setMount(p, m) {
-  if (p.passenger && !m) { leaveSeat(p.passenger); }
-  p.mount = m;
-  if (m) p.zip = null;
-}
+// Riding: F / X / RIDE next to one of your dinosaurs gets on; again gets off, and it stays right there.
 function toggleMount(p) {
-  if (p.ride) { leaveSeat(p); return; }
-  // A mounted friend nearby with a free seat: hop on the back.
-  if (!p.mount) for (const q of locals) if (q !== p && q.mount && !q.passenger && !q.ride && q.pos.distanceTo(p.pos) < 4.5) { takeSeat(p, q); return; }
-  const owned = ['horse'].filter(m => inv.has(m)); // (no flying mounts in the Wilds)
-  if (!owned.length) { notice('No horse yet: Thrain will give you one along the way'); return; }
-  const i = p.mount ? owned.indexOf(p.mount) : -1;
-  const next = i + 1 < owned.length ? owned[i + 1] : null;
-  setMount(p, next);
-  toast(next ? `${MOUNT_NAME[next]}: ${MOUNT_HELP[next]} · F / X: ${i + 2 < owned.length ? MOUNT_NAME[owned[i + 2]] : 'get off'}` : 'You get off');
-}
-function takeSeat(p, q) { p.ride = q; q.passenger = p; p.camera.layers.disable(AVATAR_LAYER + q.slot); /* the rider in front doesn't block the view */ setMount(p, null); p.vel.set(0, 0, 0); toast(`P${p.slot + 1} hops on the back of the ${MOUNT_NAME[q.mount].toLowerCase()}`); }
-function leaveSeat(p) {
-  const q = p.ride; if (!q) return;
-  q.passenger = null; p.ride = null; p.camera.layers.enable(AVATAR_LAYER + q.slot);
-  // Step off to the side, somewhere free.
-  for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [0, 0]]) { const x = q.pos.x + dx, z = q.pos.z + dz; if (!collidesAt(x, q.pos.y, z)) { p.pos.set(x, q.pos.y, z); break; } }
-  p.vel.set(0, 0, 0);
-}
-// How high the eyes sit on each mount.
-const MOUNT_EYE = { horse: 0.85 };
-const mountOf = p => (p.ride ? p.ride.mount : p.mount);
-// Meshes.
-function mountMesh(p, kind) {
-  p.meshes = p.meshes || {};
-  if (p.meshes[kind]) return p.meshes[kind];
-  const g = new THREE.Group();
-  const box = (w, h, d, color, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color })); m.position.set(x, y, z); g.add(m); return m; };
-  if (kind === 'horse') {
-    const coat = 0x6b4226, dark = 0x2b1a10;
-    box(0.8, 0.75, 1.9, coat, 0, 1.0, 0.1);                 // body
-    box(0.42, 0.75, 0.45, coat, 0, 1.45, -0.85).rotation.x = -0.5; // neck
-    box(0.36, 0.38, 0.75, coat, 0, 1.78, -1.22);             // head
-    box(0.3, 0.26, 0.2, 0x3a2416, 0, 1.68, -1.6);            // muzzle
-    box(0.12, 0.7, 0.55, dark, 0, 1.6, -0.82).rotation.x = -0.5; // mane
-    box(0.16, 0.7, 0.16, dark, 0, 0.95, 1.12).rotation.x = 0.35; // tail
-    box(0.72, 0.12, 0.7, 0x7a1f1f, 0, 1.42, 0.25);           // saddle blanket
-    g.userData.legs = [[-0.26, -0.62], [0.26, -0.62], [-0.26, 0.78], [0.26, 0.78]].map(([x, z]) => {
-      const leg = new THREE.Group(); leg.position.set(x, 0.75, z);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.75, 0.2), new THREE.MeshLambertMaterial({ color: coat })); m.position.y = -0.37; leg.add(m);
-      const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.22), new THREE.MeshLambertMaterial({ color: dark })); hoof.position.y = -0.72; leg.add(hoof);
-      g.add(leg); return leg;
-    });
+  if (p.dino) {
+    const d = p.dino; p.dino = null; p.mount = null; dinos.park(d, p.pos, p.yaw);
+    toast(`${d.name} waits here for you`); return;
   }
-  scene.add(g); p.meshes[kind] = g; return g;
-}
-function updateMounts(dt) {
-  for (const p of locals) {
-    for (const kind of MOUNTS) {
-      const on = p.mount === kind;
-      if (!on && !(p.meshes && p.meshes[kind])) continue;
-      const g = mountMesh(p, kind); g.visible = on;
-      if (!on) continue;
-      // The mount sits under the rider, a little forward so the friend's seat is on it too.
-      const fx = -Math.sin(p.yaw) * 0.35, fz = -Math.cos(p.yaw) * 0.35;
-      g.position.set(p.pos.x + fx, p.pos.y + -0.15, p.pos.z + fz);
-      g.rotation.y = p.yaw;
-      if (kind === 'horse') {
-        const sp = Math.hypot(p.vel.x, p.vel.z); p.gait = (p.gait || 0) + dt * sp * 1.1;
-        g.userData.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(p.gait + (i === 0 || i === 3 ? 0 : Math.PI)) * Math.min(0.7, sp * 0.08); });
-        g.position.y += Math.abs(Math.sin(p.gait)) * Math.min(0.12, sp * 0.01);
-      }
-    }
+  const d = dinos.nearest(p.pos, 5);
+  if (!d) {
+    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find 🦖 on your map (M)' : `No dinosaur yet: Thrain gives you one every third relic`);
+    return;
   }
+  const sp = SPECIES[d.sp];
+  d.rider = p; p.dino = d; p.mount = 'dino'; p.sneakToggle = false;
+  p.pos.set(d.x, d.y + 0.05, d.z); p.yaw = d.yaw; p.vel.set(0, 0, 0);
+  toast(`${d.name} the ${sp.name}${p.gamepadIndex !== null ? ' · RT bite · X get off' : isTouch ? ' · ⚔ bite · RIDE get off' : ' · click to bite · F get off'}`);
 }
 
 // The creature's roar: once a night, somewhere out in the labyrinth, if you're down in the maze to hear it.
@@ -1319,7 +1287,7 @@ function updateMusic(dt) {
   musicT -= dt;
   if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
 }
-const GEAR_ICON = { lantern: '🏮', boots: '👢', glider: '🪂', horse: '🐎' };
+const GEAR_ICON = { lantern: '🏮', boots: '👢', glider: '🪂' };
 const gearIcons = () => [...inv.items].map(i => GEAR_ICON[i] || '').join(' ');
 
 function useAction(p) {
@@ -1561,7 +1529,7 @@ bindBtn('bSneak', () => { touchSneak = !touchSneak; toast(touchSneak ? 'Sneaking
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
 bindBtn('bRide', () => toggleMount(locals[0]));
-setInterval(() => document.body.classList.toggle('hasride', MOUNTS.some(m => inv.has(m))), 1000);
+setInterval(() => document.body.classList.toggle('hasride', dinos.list.length > 0), 1000);
 
 // ---------------------------------------------------------------------------
 // Per-player update
@@ -1656,33 +1624,17 @@ function updatePlayer(p, dt) {
   // Until the ground under a player has streamed in, they wait in place.
   const waiting = world.get(fx, Math.floor(p.pos.y), fz) < 0 || world.get(fx, Math.floor(p.pos.y) - 1, fz) < 0;
   if (waiting) v.set(0, 0, 0);
-  else if (p.ride) {
-    // A passenger: sit behind the rider, look around freely; jump hops off.
-    const q = p.ride;
-    if (!locals.includes(q) || !q.mount) { leaveSeat(p); }
-    else {
-      p.pos.set(q.pos.x + Math.sin(q.yaw) * 0.85, q.pos.y + 0.02, q.pos.z + Math.cos(q.yaw) * 0.85);
-      v.set(0, 0, 0); p.onGround = true; p.ready = true;
-      if (jump && !p.prevJump) leaveSeat(p);
-    }
-    p.prevJump = jump;
-  } else if (p.zip) {
-    // Riding a zip line: hang under the rope and slide to the far anchor.
-    const z = p.zip, len = z.a.distanceTo(z.b);
-    z.t = Math.min(1, z.t + dt * 14 / Math.max(1, len));
-    p.pos.lerpVectors(z.a, z.b, z.t); p.pos.y -= 2.1; v.set(0, 0, 0);
-    if (z.t >= 1) { p.pos.copy(z.b); p.pos.y -= 0.2; p.zip = null; }
-  } else {
+  else {
     p.ready = true;
-    const horse = p.mount === 'horse' && inv.has('horse');
+    const mount = p.dino ? SPECIES[p.dino.sp] : null;
     p.gliding = !swim && jump && !p.onGround && v.y < -1; // anyone can glide
     if (p.gliding) { wish.copy(fwd).multiplyScalar(9 * (1 + 0.3 * skills.f('acrobatics')) * (inv.has('cloak') ? 1.4 : 1)).addScaledVector(right, mx * 4); }
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : p.gliding ? 1.5 : 5));
-    let sp = swim ? (horse ? 1 : 0.65) : horse ? 2.3 : 1;
+    let sp = swim ? 0.65 * (mount ? mount.swim * 1.6 : 1) : mount ? mount.speed : 1;
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
-    p.sneaking = !swim && !horse && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
+    p.sneaking = !swim && !mount && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
-    else if (horse) sp *= 1 + 0.3 * skills.f('riding');
+    else if (mount) sp *= 1 + 0.3 * skills.f('riding');
     else sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
     p.wishX = wish.x; p.wishZ = wish.z;
     if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
@@ -1693,7 +1645,7 @@ function updatePlayer(p, dt) {
       if (jump && !headWet && p.hitWall) v.y = CFG.jumpVelocity;
     } else {
       v.y = Math.max(-60, v.y - CFG.gravity * dt);
-      if (jump && p.onGround) { v.y = (inv.has('boots') || horse ? 11.6 : CFG.jumpVelocity) * (horse ? 1 + 0.12 * skills.f('riding') : 1 + 0.22 * skills.f('acrobatics')); p.onGround = false; if (!horse) skills.add('acrobatics', 1); }
+      if (jump && p.onGround) { v.y = (mount ? mount.jump : inv.has('boots') ? 11.6 : CFG.jumpVelocity) * (mount ? 1 + 0.12 * skills.f('riding') : 1 + 0.22 * skills.f('acrobatics')); p.onGround = false; if (!mount) skills.add('acrobatics', 1); }
       if (p.gliding) v.y = Math.max(v.y, -2.4 * (1 - 0.45 * skills.f('acrobatics')) * (inv.has('cloak') ? 0.6 : 1));
     }
     // Collide in small substeps so fast movement never tunnels through blocks.
@@ -1719,7 +1671,7 @@ function updatePlayer(p, dt) {
     // Skills that grow by moving: riding, swimming, running, climbing, gliding and landing from heights.
     { const lp = p.lastPos || (p.lastPos = p.pos.clone()), dh = Math.hypot(p.pos.x - lp.x, p.pos.z - lp.z), dyy = p.pos.y - lp.y;
       if (dh < 20 && Math.abs(dyy) < 20) { // (not a teleport)
-        if (horse) skills.add('riding', dh * 0.06);
+        if (mount) skills.add('riding', dh * 0.06);
         else if (swim) { if (dh > 0.01) skills.add('swimming', dt * 0.8); }
         else if (p.onGround) { skills.add('athletics', dh * 0.08); if (dyy > 0) skills.add('mountaineering', dyy * 0.6); }
         if (p.gliding) skills.add('acrobatics', dt * 0.6);
@@ -1735,7 +1687,7 @@ function updatePlayer(p, dt) {
   const bobY = p.onGround ? Math.sin(p.bob * 2) * 0.04 * Math.min(1, hs / 10) : 0;
   const cam = p.camera;
   p.stepEase = (p.stepEase || 0) * Math.exp(-dt * 14); // a step up lifts the view smoothly, not in one jerk
-  cam.position.set(p.pos.x, p.pos.y + CFG.eyeHeight + bobY - p.stepEase + (MOUNT_EYE[mountOf(p)] || 0), p.pos.z);
+  cam.position.set(p.pos.x, p.pos.y + CFG.eyeHeight + bobY - p.stepEase + (p.dino ? dinos.eye(p.dino) : 0), p.pos.z);
   cam.rotation.set(p.pitch, p.yaw, 0);
   p.fovBoost *= Math.exp(-dt * 6);
 
@@ -1744,15 +1696,9 @@ function updatePlayer(p, dt) {
   p.avatar.group.rotation.y = p.yaw;
   p.avatar.head.rotation.x = p.pitch * 0.8;
 
-  // Target block highlight
+  // What you're looking at (no outline drawn: it's only for chests and the sealed door).
   p.target = raycast(cam);
   showUseHint(p);
-  const t = p.target, hl = p.highlight;
-  if (t) {
-    hl.visible = true;
-    if (t.y < 0) { hl.scale.set(1, 0.02, 1); hl.position.set(t.x + 0.5, 0.01, t.z + 0.5); }
-    else { hl.scale.set(1, 1, 1); hl.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); }
-  } else hl.visible = false;
 
   p.netT += dt;
   if (p.netT > 0.1) { p.netT = 0; net.onLocalPlayer({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch }, p.slot); }
@@ -1905,7 +1851,6 @@ function frame(now) {
       p.yaw += dt * 0.05;
       p.camera.position.set(p.pos.x, p.pos.y + CFG.eyeHeight, p.pos.z);
       p.camera.rotation.set(p.pitch, p.yaw, 0);
-      p.highlight.visible = false;
     }
   }
   remotePlayers.update(dt);
@@ -1961,6 +1906,7 @@ function frame(now) {
   const loadedR = Math.max(8, Math.min(CFG.viewBlocks, world.missR));
   lodT -= dt;
   if (lodT <= 0 && locals[0]) { lodT = 0.5; farStructs.update(locals[0].pos.x, locals[0].pos.z, LOD_RADIUS, loadedR, 6); }
+  if (locals[0]) farTrees.update(dt, locals[0].pos.x, locals[0].pos.z, loadedR, (GFX[gfx] || GFX.medium).trees);
 
   // Render each player's region: the far pass (sky, distant labyrinth and castles), then the world.
   renderer.setScissorTest(false);
@@ -2011,7 +1957,7 @@ function frame(now) {
   }
     if (exploreMap.isFull) panMap(dt);
   updateMusic(dt);
-  updateMounts(dt);
+  dinos.update(dt, locals);
   updateRoar(dt);
   if (running) gates.update(dt, locals, CFG.viewBlocks + 6);
   updateTorch(dt, now / 1000);

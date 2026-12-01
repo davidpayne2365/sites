@@ -7,17 +7,17 @@ import { makeBody, pose } from './engine/creatures.js';
 import { siteOf, trailsFor, mountSites, CITY_H } from './gen/terrain.js';
 import { mountName, sealedGate } from './gen/mountain.js';
 import { placeName, hash } from './gen/util.js';
+import { SPECIES, speciesOf } from './engine/dinos.js';
 
 const THRAIN = { name: 'Thrain Stonebeard', role: 'Last of the Mountain Dwarves', look: { skin: 0xd6a27a, cloth: 0x7a3b1e, hair: 0xb8642a, human: true, size: 0.86 }, angle: 1.65 };
 const ADJ = ['Copper', 'Silver', 'Golden', 'Iron', 'Amber', 'Obsidian', 'Jade', 'Ivory', 'Crystal', 'Ember', 'Frost', 'Moonlit', 'Rune-carved', 'Ancient', 'Bronze', 'Starlit'];
 const NOUN = ['Chalice', 'Horn', 'Key', 'Tablet', 'Banner', 'Lantern', 'Crown', 'Amulet', 'Compass', 'Seal', 'Bell', 'Map', 'Idol', 'Gauntlet', 'Shard', 'Torc'];
-// Rewards: gear every fifth quest, a skill tome (+2) the rest of the time, turning through the skills.
+// Rewards: a dinosaur every third relic (a new, stronger kind every three), and gear every fifth.
 const GEAR = [['steel_sword', 'a Steel Sword', 'cuts deeper'], ['chainmail', 'Chainmail', 'take a quarter less harm'], ['bow', "a Hunter's Bow", 'shoots when no foe is in sword reach'],
-  ['boots', 'Spring Boots', 'jump over two blocks'], ['horse', 'a Horse', 'ride with R / X or RIDE'], ['runeblade', 'the Runeblade', 'a finer blade'],
+  ['boots', 'Spring Boots', 'jump over two blocks'], ['runeblade', 'the Runeblade', 'a finer blade'],
   ['cloak', 'a Glide Cloak', 'glide farther and faster'], ['plate', 'Plate Armour', 'take almost half less harm'],
   ['goldbow', 'the Golden Bow', 'arrows hit twice as hard'], ['dwarfaxe', 'a Dwarven War Axe', 'the hardest-hitting weapon there is'],
   ['dwarfplate', 'Dwarven Plate', 'take less than half the harm'], ['heart', 'the Heart of the Mountain', '+50 health']];
-const TOMES = ['blade', 'acrobatics', 'athletics', 'armour', 'vitality', 'marksman', 'stealth', 'mountaineering', 'exploration', 'swimming', 'riding', 'treasure'];
 const SAVE = 'skyforge.wilds.quests.v2';
 
 export class Quests {
@@ -57,10 +57,12 @@ export class Quests {
     trailsFor(this.seed).filter(t => t.top).forEach((t, i) => out.push({ kind: 'summit', x: t.top[0], z: t.top[1], place: `the summit of ${placeName(this.seed + i * 977)} Peak`, d: Math.hypot(t.top[0], t.top[1]) }));
     out.sort((a, b) => a.d - b.d);
     return out.map((t, i) => {
-      const h = hash(i, this.seed, 0x7e1c), gi = (i + 1) / 5 - 1, g = (i + 1) % 5 === 0 && gi < GEAR.length ? GEAR[gi] : null; // (tomes once the gear runs out)
-      const tome = TOMES[i % TOMES.length];
-      return { ...t, key: 'q' + i, item: `the ${ADJ[h % ADJ.length]} ${NOUN[(h >>> 5) % NOUN.length]}`,
-        reward: g ? g[0] : `tome:${tome}:2`, rewardName: g ? g[1] : `a Tome of ${tome[0].toUpperCase() + tome.slice(1)}`, what: g ? g[2] : `+2 ${tome}` };
+      const h = hash(i, this.seed, 0x7e1c), n = i + 1, gi = n / 5 - 1, g = n % 5 === 0 && gi < GEAR.length ? GEAR[gi] : null;
+      const k = n % 3 === 0 ? n / 3 - 1 : -1, dino = k >= 0 ? SPECIES[speciesOf(k)] : null;
+      const rewards = [], names = [], whats = [];
+      if (dino) { rewards.push(`dino:${k}`); names.push(`a ${dino.name}`); whats.push('your own dinosaur to ride and fight with'); }
+      if (g) { rewards.push(g[0]); names.push(g[1]); whats.push(g[2]); }
+      return { ...t, key: 'q' + i, item: `the ${ADJ[h % ADJ.length]} ${NOUN[(h >>> 5) % NOUN.length]}`, rewards, rewardName: names.join(' and '), what: whats.join('; ') };
     });
   }
   // Where the boss is waiting right now (for the creatures to place).
@@ -101,7 +103,8 @@ export class Quests {
       deep: `The deep gate at ${t.place}, ${far}, leads down to the castle under the mountain. A warlord waits in the cavern with ${t.item}.`,
       summit: `A warlord has climbed to ${t.place}, ${far}, with ${t.item}. Climb the trail to the very top.`,
     }[t.kind];
-    return `Relic ${n}. ${line} Bring it back to me.\n\nReward: ${t.rewardName} (${t.what}).`;
+    const left = 3 - ((this.state.step + 1) % 3);
+    return `Relic ${n}. ${line} Bring it back to me.\n\n` + (t.rewards.length ? `Reward: ${t.rewardName} (${t.what}).` : `A dinosaur comes with every third relic: ${left} more to go.`);
   }
   talk(n, p) {
     const s = this.state, t = this.steps[s.step];
@@ -109,16 +112,16 @@ export class Quests {
     if (s.phase === 'offer') return this.show((s.step === 0 ? 'Every relic of the old Skyforge was stolen and scattered across the valley. Bring them home, one by one, and the great door will open again.\n\n' : '') + this.ask(t, p), 'Accept', () => { s.phase = 'go'; this.save(); this.hooks.toast(`Quest: bring back ${t.item}`); });
     if (s.phase === 'go') return this.show(`${t.item[0].toUpperCase() + t.item.slice(1)} is still at ${t.place}, ${this.where(t, p)}. A warlord guards it.`, null);
     if (s.phase === 'got') {
-      this.give(t.reward); s.step++;
+      for (const r of t.rewards) this.give(r); s.step++;
       const last = s.step >= this.steps.length; s.phase = last ? 'final-offer' : 'offer'; this.save(); this.hooks.sfx('buy');
-      return this.show(`You brought ${t.item}! Take ${t.rewardName}: ${t.what}.` + (last ? '\n\nThat was the last relic. Speak with me again, and I will open the great door.' : '\n\nWhen you\'re ready, there is another.'), null);
+      return this.show(`You brought ${t.item}!` + (t.rewards.length ? ` Take ${t.rewardName}: ${t.what}.` + (t.rewards.some(r => r.startsWith('dino:')) ? ' It waits for you right here in the plaza.' : '') : ' Thank you, friend.') + (last ? '\n\nThat was the last relic. Speak with me again, and I will open the great door.' : '\n\nWhen you\'re ready, there is another.'), null);
     }
     const g = sealedGate(this.seed);
     if (s.phase === 'final-offer') return this.show(`Every relic is home. Together they make the key of the Skyforge. Go to the great door in the northern mountains, ${g ? this.where({ x: g.m.x, z: g.m.z }, p) : ''}. It will open for you now. Inside waits the Mountain King, who stole the Skyforge Hammer. Bring it to me.`, 'Open the door', () => { s.phase = 'final-go'; this.save(); this.hooks.unlock(); this.hooks.toast('The great door of the Skyforge is open'); });
     if (s.phase === 'final-go') return this.show(`The Mountain King waits in the Skyforge, ${g ? this.where({ x: g.inside[0], z: g.inside[2] }, p) : ''}.`, null);
     if (s.phase === 'final-got') { this.give('crown'); s.phase = 'done'; this.save(); this.hooks.sfx('buy'); return this.show('The Skyforge Hammer! The forge will burn again. Take the Crown of the Skyforge: every foe you strike will know it.\n\nThank you, friend. You have walked every road of this valley.', null); }
   }
-  give(r) { if (!r.startsWith('tome:')) this.inv.items.add(r); this.inv.save(); if (this.hooks.reward) this.hooks.reward(r); }
+  give(r) { if (!r.startsWith('tome:') && !r.startsWith('dino:')) this.inv.items.add(r); this.inv.save(); if (this.hooks.reward) this.hooks.reward(r); }
   // --- The dialogue box ---
   makeDialog() {
     const el = document.createElement('div');

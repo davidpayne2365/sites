@@ -9,7 +9,7 @@ export const SKILLS = [
   ['athletics', 'Athletics', 'running', 'run faster'],
   ['mountaineering', 'Mountaineering', 'climbing on foot', 'climb faster uphill'],
   ['swimming', 'Swimming', 'swimming', 'swim faster'],
-  ['riding', 'Riding', 'riding the horse', 'faster horse, higher leaps'],
+  ['riding', 'Riding', 'riding and fighting from your dinosaur', 'faster dinosaurs, harder bites, tougher hides'],
   ['blade', 'Blade', 'sword hits', 'harder, faster sword blows'],
   ['marksman', 'Marksman', 'arrow hits', 'arrows hit harder and fly faster'],
   ['armour', 'Armour', 'taking hits', 'take less harm'],

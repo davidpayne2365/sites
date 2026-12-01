@@ -1,4 +1,4 @@
-// What you carry: a stack of torches, and the gear Thrain gives you (the horse, boots, cloak...). Saved in the browser.
+// What you carry: a stack of torches, and the gear Thrain gives you (boots, cloak, armour...). Saved in the browser.
 import { BID, blockById } from '../blocks.js';
 
 const SAVE = 'skyforge.wilds.inventory.v1';

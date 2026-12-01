@@ -14,16 +14,18 @@ door opens for the Mountain King.
 | `quests.js` | Thrain's 86 quests in order, rewards, compass target |
 | `skills.js` | 12 learn-by-doing skills and the skills screen |
 | `signposts.js` | Road signposts |
+| `engine/dinos.js` | Your dinosaurs (a reward every third relic): 9 species, riding, bites, health, parking where you leave them, permanent death |
+| `engine/fartrees.js`, `engine/treeworker.js` | Forests out to the horizon: blocky stand-ins worked out in a worker, replaced by real trees up close |
 | `engine/creatures.js` | Goblins, orcs, archers, warlords, the king, wargs: wind-ups, blocking, leaps, herbs, health bars |
 | `engine/` (rest) | Chunks, mesher and worker (voxel engine), far land and far castles, map, music and sound, inventory (torches + gear), treasure chests, gates |
 | `gen/` | World generation: `terrain.js` (heights, trails, roads), `world.js`, `castle.js`, `city.js`, `mountain.js` (dwarven halls, sealed gate), `features.js` (small places), `maze.js` (region clearings and gate openings), `paths_pre.js` (built by `tools/build-paths.mjs`) |
 
 ## Controls
-Keyboard: WASD, mouse, Space jump/glide, left click attack, right click block, R dodge roll, C sneak, E talk/open, K skills, M map, F horse.
-Controller: sticks, A jump, RT attack, LT block, B dodge (foes near) or map, Y skills, X horse, L3 sneak.
+Keyboard: WASD, mouse, Space jump/glide, left click attack, right click block, R dodge roll, C sneak, E talk/open, K skills, M map, F get on / off your dinosaur.
+Controller: sticks, A jump, RT attack, LT block, B dodge (foes near) or map, Y skills, X dinosaur, L3 sneak.
 Touch: D-pad, JUMP, ⚔, 🛡, 🌀, SNEAK, RIDE.
 
 ## Working on it
 - After changing terrain, sites or trails: `node --experimental-default-type=module tools/build-paths.mjs`.
 - `tools/check.sh` finds undefined or unused code (see the header of that file); run it before and after big edits.
-- Removed on purpose (don't bring back by accident): shop, letters/story, flying, vehicles, building, zip lines, portals, underground, coins.
+- Removed on purpose (don't bring back by accident): shop, letters/story, flying, vehicles, building, zip lines, portals, underground, coins, skill tomes, the horse, the block outline.

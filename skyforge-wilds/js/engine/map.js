@@ -420,6 +420,7 @@ export class ExploreMap {
     }
     for (const k of this.treasure.opened) { const [x, y, z] = k.split(',').map(Number); if ((y < 60) === under) drawIcon(x + 0.5, z + 0.5, '✦', '#ffd24a'); }
     for (const m of this.markers) drawIcon(m.x, m.z, m.icon, '#ffd24a');
+    if (this.extra) for (const m of this.extra()) drawIcon(m.x, m.z, m.icon, m.col || '#7dff8a');
     drawIcon(home.x, home.z, '⛲', '#8fd3ff');
     places.push({ x: home.x, z: home.z, label: 'The Courtyard', found: true, big: true });
     this.places = full ? places : null;
