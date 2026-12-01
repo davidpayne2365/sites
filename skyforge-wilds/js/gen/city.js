@@ -114,9 +114,14 @@ export function buildCity(vol, seed) {
   for (const [ux, uz] of DIRS) {
     const a0 = CITY_ROAD_R - 10;
     if (!vol.overlaps(Math.min(ux * a0, ux * CITY_OUT) - 6, Math.min(uz * a0, uz * CITY_OUT) - 6, Math.max(ux * a0, ux * CITY_OUT) + 6, Math.max(uz * a0, uz * CITY_OUT) + 6)) continue;
+    // Standing height along the middle: never below the land, coming down from the bridge no steeper than one block in
+    // two, and level wherever the road (or land) just ahead is up at bridge height (so there's no dip before it).
+    const land = []; for (let a = a0; a <= CITY_OUT + 10; a++) land.push(Math.round(groundAt(ux * a, uz * a, seed)));
     for (let a = a0; a <= CITY_OUT; a++) {
-      const deck = Y - 1 - Math.floor((a - a0) / 2), g = Math.round(groundAt(ux * a, uz * a, seed));
-      if (deck < g) break; // (the land or the road is up here now)
+      const k = a - a0, ahead = Math.max(...land.slice(k + 1, k + 9));
+      const stand = Math.max(land[k], Math.min(Y, Math.max(Y - Math.floor(k / 2), ahead)));
+      if (stand <= land[k] && k > 0) break; // (the land or the road carries on from here)
+      const deck = stand - 1;
       for (let s = -5; s <= 5; s++) {
         const x = Math.round(ux * a - uz * s), z = Math.round(uz * a + ux * s), gg = Math.round(groundAt(x, z, seed));
         vol.fill(x, Math.max(WATER - 5, Math.min(gg - 1, deck - 1)), z, x, deck - 1, z, m.wall);

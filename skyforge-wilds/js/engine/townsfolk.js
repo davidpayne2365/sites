@@ -1,5 +1,5 @@
-// The people of the White City. Some stroll the plaza and the streets; others push carts of goods down an avenue,
-// out of a gate and along the roads to the valley's places, and back. Talk to one (E / A / tap) and they'll tell you
+// The people of the White City. Some stroll the plaza and the streets; others push carts of goods out of the gates
+// and travel the whole road network, from place to place across the valley, coming home now and then to rest. Talk to one (E / A / tap) and they'll tell you
 // whatever is on their mind. Foes out there will attack them, and they can die (a newcomer arrives to take their
 // place a while later). Not saved: the city fills up again each time you play.
 import * as THREE from 'three';
@@ -25,7 +25,7 @@ const LINES = [
 ];
 const TRAVEL = ['Off to market with these. Wish me luck on the road!', 'Goods for the valley! If the goblins let me pass.', 'Long road ahead. Short legs. Big cart.'];
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const R_IN = 30, R_GATE = 205, R_NODE = 300; // plaza edge, just outside the gate, the road's first stop past the bridge
+const R_IN = 30, R_GATE = 205; // plaza edge, just outside the gate, the road's first stop past the bridge
 
 function cartMesh() {
   const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x7a5232 }), dark = new THREE.MeshLambertMaterial({ color: 0x3a2a1e });
@@ -53,41 +53,71 @@ export class Townsfolk {
   constructor({ scene, world, seed, hooks }) {
     Object.assign(this, { scene, world, seed, hooks });
     this.list = []; this.t = 0; this.respawn = [];
-    // Routes out of the city: avenue → gate → bridge → along a road from the city to a place at its far end.
-    this.routes = [];
+    // The road network as a graph: road ends that meet are one stop; each road is a way between two stops.
+    this.nodes = [];
+    const nodeAt = (x, z) => { for (const n of this.nodes) if (Math.hypot(n.x - x, n.z - z) < 8) return n; const n = { x, z, edges: [] }; this.nodes.push(n); return n; };
     for (const rd of roadsFor(seed)) {
-      const a = rd.segs[0], b = rd.segs[rd.segs.length - 1];
-      const pts = [[a.ax, a.az], ...rd.segs.map(g => [g.bx, g.bz])];
-      for (const [cx, cz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-        const nx = cx * R_NODE, nz = cz * R_NODE;
-        if (Math.hypot(a.ax - nx, a.az - nz) < 20) this.routes.push([[cx * R_IN, cz * R_IN], [cx * R_GATE, cz * R_GATE], [nx, nz], ...pts]);
-        else if (Math.hypot(b.bx - nx, b.bz - nz) < 20) this.routes.push([[cx * R_IN, cz * R_IN], [cx * R_GATE, cz * R_GATE], [nx, nz], ...pts.reverse()]);
-      }
+      const pts = [[rd.segs[0].ax, rd.segs[0].az], ...rd.segs.map(g => [g.bx, g.bz])], a = nodeAt(...pts[0]), b = nodeAt(...pts[pts.length - 1]);
+      if (a === b) continue;
+      a.edges.push({ to: b, pts }); b.edges.push({ to: a, pts: [...pts].reverse() });
     }
+    this.cityNodes = this.nodes.filter(n => { const r = Math.hypot(n.x, n.z); return r > 285 && r < 315 && n.edges.length; });
+    this.routes = this.cityNodes; // (anything to travel at all?)
     for (let i = 0; i < 12; i++) this.add(false);
-    if (this.routes.length) for (let i = 0; i < 7; i++) this.add(true, Math.random()); // (spread out along the roads)
+    if (this.cityNodes.length) for (let i = 0; i < 16; i++) this.add(true, i < 12); // (most already out on the roads, all over the valley)
   }
   // A new townsperson: a stroller in the city, or a traveller with a cart (s0: how far along its route it starts).
-  add(travel, s0 = 0) {
+  add(travel, outThere = false) {
     const look = { skin: pick([0xe0b090, 0xc89070, 0x8a5a3a, 0xf0c8a0, 0x6a4028]), cloth: pick([0x7a3b1e, 0x3a5a7a, 0x5a7a3a, 0x7a6a3a, 0x6a3a6a, 0x9a8a6a, 0x3a3a4a]),
       hair: pick([0x2a1a10, 0x6a3a1a, 0xc8a050, 0x9a9a9a, 0x1a1a1a, 0xa04a2a]), human: true, size: 0.85 + Math.random() * 0.15 };
     const root = makeBody(look); this.scene.add(root);
     const f = { root, pos: root.position, name: pick(NAMES), role: travel ? 'merchant' : pick(ROLES), hp: 40, maxHp: 40, phase: Math.random() * 6, yaw: 0,
-      travel, route: travel ? pick(this.routes) : null, s: 0, dir: 1, wait: 0, target: null, talkT: 0, hurtT: 0, dead: 0, talkObj: null };
-    if (travel) { f.cart = cartMesh(); root.add(f.cart); f.len = 0; for (let i = 1; i < f.route.length; i++) f.len += Math.hypot(f.route[i][0] - f.route[i - 1][0], f.route[i][1] - f.route[i - 1][1]); f.s = s0 * f.len; }
+      travel, pts: null, i: 0, u: 0, wait: 0, target: null, talkT: 0, hurtT: 0, dead: 0, talkObj: null };
+    if (travel) { f.cart = cartMesh(); root.add(f.cart); this.startTrip(f, outThere); }
     else { const a = Math.random() * 6.28, r = R_IN - 3 + Math.random() * 6; root.position.set(Math.cos(a) * r, CITY_H, Math.sin(a) * r); }
     f.tgt = { pos: f.pos, isFolk: true, f, hp: f.hp }; // (what foes aim at)
     this.list.push(f); return f;
   }
-  // Where a traveller is along its route (x, z, and the way it's facing).
-  at(f) {
-    let s = f.s; const R = f.route;
-    for (let i = 1; i < R.length; i++) {
-      const [ax, az] = R[i - 1], [bx, bz] = R[i], L = Math.hypot(bx - ax, bz - az);
-      if (s <= L || i === R.length - 1) { const k = Math.min(1, s / (L || 1)); return [ax + (bx - ax) * k, az + (bz - az) * k, Math.atan2(-(bx - ax) * f.dir, -(bz - az) * f.dir)]; }
-      s -= L;
+  // --- Travellers: out of the city, from stop to stop along the roads (never straight back the way they came), and
+  // after a while home again by the shortest way, to rest in the plaza before the next trip.
+  cityPath(n, inward) { // a city stop ↔ the gate ↔ the plaza
+    const ux = Math.round(n.x / 300), uz = Math.round(n.z / 300), p = [[n.x, n.z], [ux * R_GATE, uz * R_GATE], [ux * R_IN, uz * R_IN]];
+    return inward ? p : p.reverse();
+  }
+  go(f, pts, trip) { f.pts = pts; f.i = 0; f.u = 0; f.trip = trip; }
+  startTrip(f, outThere) {
+    if (outThere) { // already out on the roads somewhere (part way along a road)
+      const n = pick(this.nodes.filter(m => m.edges.length)), e = pick(n.edges);
+      f.at = n; f.legs = 4 + Math.floor(Math.random() * 10); this.go(f, e.pts, 'roam'); f.next = e.to;
+      f.i = Math.floor(Math.random() * (e.pts.length - 1));
+      return;
     }
-    return [R[0][0], R[0][1], 0];
+    const n = pick(this.cityNodes); f.next = n; this.go(f, this.cityPath(n, false), 'leave'); f.wait = Math.random() * 20;
+  }
+  // Arrived at the end of the current stretch: what next?
+  arrive(f) {
+    if (f.trip === 'home') { f.wait = 30 + Math.random() * 60; const n = pick(this.cityNodes); f.next = n; this.go(f, this.cityPath(n, false), 'leave'); return; }
+    if (f.trip === 'tocity') { this.go(f, this.cityPath(f.next, true), 'home'); return; }
+    const n = f.next; f.legs = (f.legs ?? 6 + Math.floor(Math.random() * 8)) - 1;
+    if (f.trip === 'leave') f.legs = 5 + Math.floor(Math.random() * 10);
+    if (f.legs <= 0) { // home by the shortest way
+      const path = this.route(n, m => this.cityNodes.includes(m));
+      if (path) { this.go(f, path.pts, 'tocity'); f.next = path.end; return; }
+    }
+    const ways = n.edges.filter(e => e.to !== f.at && e.pts.length > 1), e = pick(ways.length ? ways : n.edges);
+    if (!e) { f.legs = 0; return; }
+    if (n.edges.length > 2 && Math.random() < 0.3) f.wait = 5 + Math.random() * 15; // (a rest at a crossroads)
+    f.at = n; f.next = e.to; this.go(f, e.pts, 'roam');
+  }
+  // Breadth-first from stop `a` to the nearest stop that passes `goal`: the points of the way, joined up.
+  route(a, goal) {
+    const prev = new Map([[a, null]]), q = [a];
+    while (q.length) {
+      const n = q.shift();
+      if (goal(n) && n !== a) { const legs = []; let m = n; while (prev.get(m)) { legs.unshift(prev.get(m).e); m = prev.get(m).n; } return { end: n, pts: legs.flatMap((e, k) => (k ? e.pts.slice(1) : e.pts)) }; }
+      for (const e of n.edges) if (!prev.has(e.to)) { prev.set(e.to, { n, e }); q.push(e.to); }
+    }
+    return null;
   }
   ground(x, z) {
     const r = Math.hypot(x, z); if (r < 290) return CITY_H; // the city, its avenues and bridges are all at street level
@@ -101,7 +131,6 @@ export class Townsfolk {
     if (f.hp <= 0) return;
     f.hp -= dmg; f.hurtT = 8;
     for (const m of f.root.userData.mats) m.emissive.setRGB(0.6, 0, 0); f.flash = 0.15;
-    if (f.travel && f.dir > 0) f.dir = -1; // turn back for the city
     if (f.hp > 0) return;
     f.hp = 0; f.dead = 0.001;
     this.hooks.died(f);
@@ -118,7 +147,7 @@ export class Townsfolk {
   }
   update(dt, player) {
     // Newcomers take the place of the fallen.
-    for (let i = this.respawn.length - 1; i >= 0; i--) if ((this.respawn[i] -= dt) <= 0) { this.respawn.splice(i, 1); this.add(Math.random() < 0.4 && this.routes.length > 0); }
+    for (let i = this.respawn.length - 1; i >= 0; i--) if ((this.respawn[i] -= dt) <= 0) { this.respawn.splice(i, 1); this.add(Math.random() < 0.5 && this.cityNodes.length > 0); }
     const px = player ? player.pos.x : 0, pz = player ? player.pos.z : 0;
     this.list = this.list.filter(f => {
       if (f.dead) { // fallen: topple and fade away
@@ -133,14 +162,20 @@ export class Townsfolk {
       let moving = 0;
       if (f.talkT > 0) { f.talkT -= dt; if (f.talkObj) { f.talkObj.position.set(f.pos.x, f.pos.y + 2.6, f.pos.z); if (f.talkT <= 0) { this.scene.remove(f.talkObj); f.talkObj = null; } } }
       else if (f.travel) {
-        // Down the road (and, after a rest at the far end, back again); twice as fast when fleeing.
+        // Along the current stretch of road; faster when fleeing.
         if (f.wait > 0) f.wait -= dt;
-        else {
-          const sp = (f.hurtT > 0 ? 4.5 : 2.2) * dt; f.s += sp * f.dir; moving = 1;
-          if (f.s >= f.len) { f.s = f.len; f.dir = -1; f.wait = 20 + Math.random() * 30; }
-          if (f.s <= 0) { f.s = 0; f.dir = 1; f.wait = 30 + Math.random() * 60; f.route = pick(this.routes); f.len = 0; for (let i = 1; i < f.route.length; i++) f.len += Math.hypot(f.route[i][0] - f.route[i - 1][0], f.route[i][1] - f.route[i - 1][1]); }
+        else if (f.pts) {
+          let left = (f.hurtT > 0 ? 4.5 : 2.2) * dt; moving = 1;
+          while (left > 0 && f.pts) {
+            const [ax, az] = f.pts[f.i], [bx, bz] = f.pts[f.i + 1], L = Math.hypot(bx - ax, bz - az);
+            if (f.u + left < L) { f.u += left; left = 0; } else { left -= L - f.u; f.u = 0; f.i++; if (f.i >= f.pts.length - 1) { f.i = f.pts.length - 2; f.u = Math.hypot(f.pts[f.i + 1][0] - f.pts[f.i][0], f.pts[f.i + 1][1] - f.pts[f.i][1]); this.arrive(f); break; } }
+          }
         }
-        const [x, z, yaw] = this.at(f); f.pos.set(x, this.ground(x, z), z); f.yaw = yaw;
+        if (f.pts) {
+          const [ax, az] = f.pts[f.i], [bx, bz] = f.pts[f.i + 1], L = Math.hypot(bx - ax, bz - az) || 1, k = Math.min(1, f.u / L);
+          const x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+          f.pos.set(x, this.ground(x, z), z); if (L > 0.01) f.yaw = Math.atan2(-(bx - ax), -(bz - az));
+        }
         for (const w of f.cart.userData.wheels) w.rotation.x -= moving * dt * 5;
       } else if (near || Math.hypot(f.pos.x, f.pos.z) < 220) {
         // Strolling the plaza and streets: somewhere new now and then; around anything in the way.
