@@ -329,7 +329,7 @@ const lodMats = textures.makeMaterials(lodUniforms);
 const treasure = new Treasure(scene);
 const inv = new Inventory();
 // The Treasure Compass left the shop: its owners get their 4,000 coins back.
-if (inv.refund) { treasure.purse += inv.refund; treasure.save(); setTimeout(() => toast(`The Treasure Compass is gone from the shop: ${inv.refund.toLocaleString()} coins refunded`), 3000); inv.save(); }
+if (inv.refund) { treasure.purse += inv.refund; treasure.save(); setTimeout(() => toast(`The Treasure Compass is gone: ${inv.refund.toLocaleString()} coins refunded`), 3000); inv.save(); }
 const portals = new Map(); // portal openings in loaded chunks: key -> { box, dest }
 const world = new World({
   scene, textures, materials: chunkMats, seed: CFG.seed,
@@ -575,6 +575,7 @@ const bossBar = mkHud('left:50%;top:74px;transform:translateX(-50%);width:min(42
 bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px"><div style="height:100%;width:100%;background:#c0392b"></div></div>'; bossBar.hidden = true;
 const bossFill = bossBar.lastChild.firstChild;
 const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
+const rideBtn = document.getElementById('bCarpet');
 const hintEl = mkHud('left:12px;bottom:84px;color:#d6e6ff;font:600 12px system-ui;text-shadow:0 1px 2px #000'); hintEl.hidden = true;
 const talkPrompt = mkHud('left:50%;bottom:140px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;padding:8px 16px;border-radius:12px;background:rgba(20,16,12,.85);color:#ffcf4a;font:700 15px system-ui');
 talkPrompt.hidden = true;
@@ -624,6 +625,7 @@ function updateCombat(dt) {
   hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
   bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%'; bossBar.firstChild.textContent = b.K.name; }
+  if (rideBtn) rideBtn.style.display = inv.has('horse') ? '' : 'none';
   const n = quests.nearNpc(p0);
   talkPrompt.hidden = !n || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
@@ -963,7 +965,7 @@ function cycleTab(p, d) { setPalTab(p, PAL_TABS[(PAL_TABS.indexOf(p.palTab) + d 
 function openPalette(p) {
   // Building is one stack of blocks: the carousel picks the look they're placed with.
   OWNED = BUILDING ? ownedList() : SKIN_LIST;
-  if (!OWNED.length) { toast('No blocks yet: find them in treasure chests or buy them in the shop (B)'); return; }
+  if (!OWNED.length) { toast('No blocks yet'); return; }
   p.palTab = 'hotbar';
   p.cur.blocks = Math.max(0, Math.min(p.cur.blocks, OWNED.length - 1));
   const bi = OWNED.findIndex(b => b.id === (BUILDING ? p.selected : skinOf())); if (bi >= 0) p.cur.blocks = bi;
@@ -1416,7 +1418,7 @@ function placeBlock(p) {
   if (t && useTarget(p)) return;
   const sel = p.selected;
   if (!BUILDING && sel !== BID['Zip Anchor'] && sel !== BID['Portal Stone'] && sel !== BUILDER) return;
-  if (!sel || inv.count(sel) <= 0) { notice('No blocks in this slot: find blocks in treasure chests or buy them in the shop (B)'); return; }
+  if (!sel || inv.count(sel) <= 0) { notice('No blocks in this slot'); return; }
   // The second zip anchor: placed where the preview is, up to 96 blocks from the first (no walking over there).
   let at = t;
   if (sel === BID['Zip Anchor'] && p.zipAim && !t) { // beyond arm's reach: the long-reach aim
@@ -1507,7 +1509,7 @@ function breakBlock(p) {
   }
   if (CHEST_IDS.has(t.id) && treasure.chestAt(t.x, t.y, t.z) && !treasure.isOpened(t.x, t.y, t.z)) { notice('Open the chest first (E / A)'); return; }
   // One tool breaks everything: the hammer (walls, stone, wood, plants, leaves...).
-  if (!inv.has('hammer')) { notice('You need the Stonebreaker Hammer to break things (shop: B)'); return; }
+  if (!inv.has('hammer')) return; // (only an old saved hammer breaks blocks now)
   // The ground itself can't be dug from the surface (no holes by accident): only once you're down in a dungeon,
   // cave, mine or crypt (a few blocks below the ground, so not just standing in a pond).
   if (t.y < GROUND && p.pos.y > GROUND - 2.5) return; // the ground can't be dug from the surface (quietly)
@@ -1535,7 +1537,7 @@ function updateTorch(dt, time) {
     if (inv.torchT <= 0) {
       inv.take(BID.Torch); inv.torchT = TORCH_TIME; refreshHotbars();
       const left = inv.count(BID.Torch);
-      toast(left ? `A torch burned out: ${left} left` : 'Your last torch burned out. Buy more in the shop (B)');
+      toast(left ? `A torch burned out: ${left} left` : 'Your last torch burned out');
     }
     torchSaveT -= dt; if (torchSaveT <= 0) { torchSaveT = 5; inv.save(); }
     const flick = 0.9 + 0.06 * Math.sin(time * 11.3) + 0.04 * Math.sin(time * 23.7);
@@ -1557,8 +1559,7 @@ function updateTorch(dt, time) {
 }
 function wearHammer() {
   if (!(inv.hammer > 0)) inv.hammer = HAMMER_LIFE;
-  if (Math.random() >= 0.6 * skills.f('demolition')) inv.hammer--;
-  skills.add('demolition', 0.6);
+  inv.hammer--;
   if (inv.hammer <= 0) { inv.items.delete('hammer'); inv.hammer = 0; sfx('break'); toast('Your hammer broke!'); }
   else if (inv.hammer === 50 || inv.hammer === 10) toast(`Your hammer is wearing out: ${inv.hammer} blocks left`);
   inv.save(); updateHammerBadges();
@@ -1715,15 +1716,15 @@ function toggleMount(p) {
   if (p.ride) { leaveSeat(p); return; }
   // A mounted friend nearby with a free seat: hop on the back.
   if (!p.mount) for (const q of locals) if (q !== p && q.mount && !q.passenger && !q.ride && q.pos.distanceTo(p.pos) < 4.5) { takeSeat(p, q); return; }
-  const owned = MOUNTS.filter(m => inv.has(m));
-  if (!owned.length) { notice('Mounts are in the shop (B): a Horse, a Flying Cloud and the Magic Carpet'); return; }
+  const owned = ['horse'].filter(m => inv.has(m)); // (no flying mounts in the Wilds)
+  if (!owned.length) { notice('No horse yet: Thrain will give you one along the way'); return; }
   const i = p.mount ? owned.indexOf(p.mount) : -1;
   const next = i + 1 < owned.length ? owned[i + 1] : null;
   setMount(p, next);
   toast(next ? `${MOUNT_NAME[next]}: ${MOUNT_HELP[next]} · F / X: ${i + 2 < owned.length ? MOUNT_NAME[owned[i + 2]] : 'get off'}` : 'You get off');
 }
 function toggleCarpet(p) { // (kept for tests and old saves)
-  if (!inv.has('carpet')) { notice('The Magic Carpet is in the shop (B): 60,000 coins'); return; }
+  return; // (no flying in the Wilds)
   setMount(p, p.mount === 'carpet' ? null : 'carpet');
 }
 function takeSeat(p, q) { p.ride = q; q.passenger = p; p.camera.layers.disable(AVATAR_LAYER + q.slot); /* the rider in front doesn't block the view */ setMount(p, null); p.vel.set(0, 0, 0); toast(`P${p.slot + 1} hops on the back of the ${MOUNT_NAME[q.mount].toLowerCase()}`); }
@@ -2441,7 +2442,6 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') { pause(); return; } // (the menu)
   if (e.code === 'Tab') { exploreMap.mode = exploreMap.mode ? 0 : 1; exploreMap.close(exploreMap.mode); return; } // mini map on / off
   if (e.code === 'KeyV') toggleSplit();
-  if (e.code === 'KeyB') { openShop(); return; }
   if (e.code === 'KeyF') toggleMount(locals[0]);
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
@@ -2588,6 +2588,9 @@ function updatePlayer(p, dt) {
   if (confirmUI.open && confirmUI.p === p) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.A)) closeConfirm(true); else if (pressed(PAD.B)) closeConfirm(false); }
+  } else if (p.slot === 0 && skills.isOpen) {
+    mx = 0; mz = 0; jump = false;
+    if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); }
   } else if (quests.dlg.open) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.A)) quests.primary(); else if (pressed(PAD.B)) quests.close(); }
@@ -2670,7 +2673,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.A) && targetIsWheel(p)) { enterVehicle(p, p.target); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.A) && targetIsUsable(p)) { useTarget(p); return; }
-    if (pressed(PAD.Y) && p.slot === 0) { openShop(); return; }
+    if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
     if (pressed(PAD.LS)) { p.sneakToggle = !p.sneakToggle; toast(p.sneakToggle ? 'Sneaking' : 'Not sneaking'); }
@@ -2681,7 +2684,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.LB)) cycleBlock(p, -1);
     if (pressed(PAD.RB)) cycleBlock(p, 1);
     // RT breaks (with the hammer), LT uses / places. Hold to repeat.
-    if (now[PAD.LT]) { const first = pressed(PAD.LT); if (first || p.placeCd <= 0) { placeBlock(p); p.placeCd = first ? 0.32 : 0.16; } }
+    p.padSneak = !!now[PAD.LT]; // LT: hold to sneak
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
     if (pressed(PAD.VIEW)) toggleSplit();
     if (pressed(PAD.MENU)) pause();
@@ -2731,7 +2734,7 @@ function updatePlayer(p, dt) {
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : fly ? 6 : p.gliding ? 1.5 : 5));
     let sp = swim && !p.freeFly ? (horse ? 1 : 0.65) : fly ? (p.freeFly ? 5 : p.mount === 'cloud' ? 1.7 : 2.4) : horse ? 2.3 : 1;
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
-    p.sneaking = !swim && !fly && !horse && p.onGround && !!(p.sneakHeld || p.sneakToggle || (p.slot === 0 && touchSneak));
+    p.sneaking = !swim && !fly && !horse && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (horse) sp *= 1 + 0.3 * skills.f('riding');
     else if (!fly) sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1);

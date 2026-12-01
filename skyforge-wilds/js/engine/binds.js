@@ -2,14 +2,14 @@
 // player pressed into the default it stands for (so a remapped key behaves exactly like the original).
 export const KEY_ACTIONS = [
   ['forward', 'Move forward', 'KeyW'], ['back', 'Move back', 'KeyS'], ['left', 'Move left', 'KeyA'], ['right', 'Move right', 'KeyD'],
-  ['jump', 'Jump / rise', 'Space'], ['down', 'Sink (flying, swimming)', 'KeyC'], ['use', 'Open / use', 'KeyE'],
-  ['map', 'Map', 'KeyM'], ['minimap', 'Mini map on / off', 'Tab'], ['blocks', 'Blocks menu', 'KeyQ'], ['shop', 'Shop', 'KeyB'], ['music', 'Music', 'KeyN'], ['ride', 'Ride a mount', 'KeyF'], ['home', 'Back to the courtyard', 'KeyH'],
+  ['jump', 'Jump · hold to glide', 'Space'], ['down', 'Sneak (hold) · sink in water', 'KeyC'], ['use', 'Talk · open a chest', 'KeyE'],
+  ['map', 'Map', 'KeyM'], ['minimap', 'Mini map on / off', 'Tab'], ['skills', 'Skills', 'KeyK'], ['music', 'Music', 'KeyN'], ['ride', 'Ride the horse', 'KeyF'], ['home', 'Back to the start', 'KeyH'],
 ];
 // Standard gamepad button indices.
 export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →', 'Home'];
 export const PAD_ACTIONS = [
-  ['jump', 'Jump / open a chest', 0], ['map', 'Map', 1], ['ride', 'Ride a mount', 2], ['break', 'Break (hammer)', 7], ['place', 'Use', 6],
-  ['prev', 'Hotbar: previous slot', 4], ['next', 'Hotbar: next slot', 5], ['shop', 'Shop (map: centre on you)', 3],
+  ['jump', 'Jump · talk · open a chest', 0], ['map', 'Map', 1], ['ride', 'Ride the horse', 2], ['break', 'Attack', 7], ['place', 'Sneak (hold)', 6],
+  ['prev', 'Hotbar: previous slot', 4], ['next', 'Hotbar: next slot', 5], ['skills', 'Skills (map: centre on you)', 3],
   ['split', 'Split screen layout', 8], ['pause', 'Pause', 9],
 ];
 const SAVE = 'skyforge.binds';

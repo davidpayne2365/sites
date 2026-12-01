@@ -13,10 +13,10 @@ const NOUN = ['Chalice', 'Horn', 'Key', 'Tablet', 'Banner', 'Lantern', 'Crown', 
 // Rewards: gear every fifth quest, a skill tome (+2) the rest of the time, turning through the skills.
 const GEAR = [['steel_sword', 'a Steel Sword', 'cuts deeper'], ['chainmail', 'Chainmail', 'take a quarter less harm'], ['bow', "a Hunter's Bow", 'shoots when no foe is in sword reach'],
   ['boots', 'Spring Boots', 'jump over two blocks'], ['horse', 'a Horse', 'ride with R / X or RIDE'], ['runeblade', 'the Runeblade', 'a finer blade'],
-  ['cloak', 'a Glide Cloak', 'glide farther and faster'], ['hammer', 'the Stonebreaker Hammer', 'breaks any wall'], ['plate', 'Plate Armour', 'take almost half less harm'],
+  ['cloak', 'a Glide Cloak', 'glide farther and faster'], ['plate', 'Plate Armour', 'take almost half less harm'],
   ['goldbow', 'the Golden Bow', 'arrows hit twice as hard'], ['dwarfaxe', 'a Dwarven War Axe', 'the hardest-hitting weapon there is'],
   ['dwarfplate', 'Dwarven Plate', 'take less than half the harm'], ['heart', 'the Heart of the Mountain', '+50 health']];
-const TOMES = ['blade', 'acrobatics', 'athletics', 'armour', 'vitality', 'marksman', 'stealth', 'mountaineering', 'exploration', 'swimming', 'riding', 'treasure', 'demolition'];
+const TOMES = ['blade', 'acrobatics', 'athletics', 'armour', 'vitality', 'marksman', 'stealth', 'mountaineering', 'exploration', 'swimming', 'riding', 'treasure'];
 const SAVE = 'skyforge.wilds.quests.v2';
 
 export class Quests {

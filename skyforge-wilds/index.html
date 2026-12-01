@@ -442,9 +442,9 @@
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
   <div class="tbtn" id="bJump">JUMP</div>
   <div class="tbtn" id="bSneak">SNEAK</div>
-  <div class="tbtn" id="bPlace">PLACE</div>
+  <div class="tbtn" style="display:none" id="bPlace">PLACE</div>
   <div class="tbtn" id="bBreak">⚔</div>
-  <div class="tbtn" id="bPal">BLOCKS</div>
+  <div class="tbtn" style="display:none" id="bPal">BLOCKS</div>
   <div class="tbtn" id="bMenu">MENU</div>
   <div class="tbtn" id="bShop" style="display:none">SHOP</div>
   <div class="tbtn" id="bCarpet">RIDE</div>
@@ -470,23 +470,27 @@
           <tr class="desk-only"><td>W A S D</td><td>Move</td></tr>
           <tr class="desk-only"><td>Mouse</td><td>Look (no need to hold a button)</td></tr>
           <tr class="desk-only"><td>← →</td><td>Turn left / right · ↑ ↓ move</td></tr>
-          <tr class="desk-only"><td>Space</td><td>Jump (1 block) · swim up in water</td></tr>
-          <tr class="desk-only"><td>E / right click</td><td>Open a treasure chest</td></tr>
-          <tr class="desk-only"><td>Right / left click</td><td>Use (chests, portals) / break with the hammer</td></tr>
+          <tr class="desk-only"><td>Space</td><td>Jump · hold while falling to glide · swim up</td></tr>
+          <tr class="desk-only"><td>Left click</td><td>Attack (sword; your bow once you have one)</td></tr>
+          <tr class="desk-only"><td>E</td><td>Talk to Thrain · open a treasure chest</td></tr>
+          <tr class="desk-only"><td>C / Ctrl / Shift</td><td>Sneak (hold) · sink in water</td></tr>
+          <tr class="desk-only"><td>K</td><td>Skills</td></tr>
           <tr class="desk-only"><td>Tab</td><td>Mini map on / off</td></tr>
-          <tr class="desk-only"><td>M</td><td>Map: corner → full screen (drag, wheel zoom, U underground) → off</td></tr>
-          <tr class="desk-only"><td>N</td><td>Music (albums, Auto, volumes)</td></tr>
-          <tr class="desk-only"><td>H</td><td>Back to the courtyard</td></tr>
-          <tr class="desk-only"><td>B</td><td>Shop: gear, tools and blocks</td></tr>
-          <tr class="desk-only"><td>F</td><td>Ride: horse → flying cloud → magic carpet → off · Space rise, C sink</td></tr>
+          <tr class="desk-only"><td>M</td><td>Map: corner → full screen (drag, wheel zoom) → off</td></tr>
+          <tr class="desk-only"><td>F</td><td>Ride the horse (once Thrain gives you one) · F again to get off</td></tr>
           <tr class="desk-only"><td>1–9 / wheel</td><td>Choose a hotbar slot (a torch there lights up around you)</td></tr>
-          <tr class="desk-only"><td>Q</td><td>Blocks menu</td></tr>
+          <tr class="desk-only"><td>N</td><td>Music</td></tr>
+          <tr class="desk-only"><td>H</td><td>Back to the start (the summit)</td></tr>
           <tr class="desk-only"><td>Esc</td><td>Menu (pause)</td></tr>
           <tr class="touch-only"><td>D-pad (bottom left)</td><td>Move · slide for diagonals</td></tr>
           <tr class="touch-only"><td>Drag anywhere else</td><td>Look around</td></tr>
-          <tr class="touch-only"><td>Buttons</td><td>Jump, place, break · chests show a message to tap</td></tr>
+          <tr class="touch-only"><td>JUMP</td><td>Jump · hold while falling to glide</td></tr>
+          <tr class="touch-only"><td>⚔</td><td>Attack</td></tr>
+          <tr class="touch-only"><td>SNEAK</td><td>Sneak on / off</td></tr>
+          <tr class="touch-only"><td>RIDE</td><td>Ride the horse (shows once you have one)</td></tr>
+          <tr class="touch-only"><td>Messages</td><td>Tap "Talk to Thrain" or a chest's message to use it</td></tr>
           <tr class="touch-only"><td>Corner map</td><td>Tap for the full map · drag to move · pinch to zoom</td></tr>
-          <tr class="touch-only"><td>MENU</td><td>Pause and set the view distance</td></tr>
+          <tr class="touch-only"><td>MENU</td><td>Pause: skills, back to start, graphics, music</td></tr>
         </table>
       </div>
       <div>
@@ -494,12 +498,13 @@
         <table>
           <tr><td>Left stick</td><td>Move</td></tr>
           <tr><td>Right stick</td><td>Look around</td></tr>
-          <tr><td>A</td><td>Jump · on a chest: open it</td></tr>
-          <tr><td>RT / LT</td><td>Break with the hammer / use (hold to repeat)</td></tr>
+          <tr><td>A</td><td>Jump · hold while falling to glide · talk to Thrain · open a chest</td></tr>
+          <tr><td>RT</td><td>Attack (sword; your bow once you have one)</td></tr>
+          <tr><td>LT</td><td>Sneak (hold) · L3 (press the left stick): sneak on / off</td></tr>
           <tr><td>LB / RB</td><td>Switch hotbar slots (a torch there lights up around you)</td></tr>
-          <tr><td>B</td><td>Full map, zoomed in on you: a floor plan of the level you're on (sticks move, LT / RT zoom, X underground, Y centre on you, B close). On the magic carpet or swimming, hold B to go down</td></tr>
-          <tr><td>Y</td><td>Shop (on the full map: centre on you)</td></tr>
-          <tr><td>X</td><td>Ride: horse → flying cloud → magic carpet → off (the ones you own). Next to a mounted friend: hop on the back</td></tr>
+          <tr><td>B</td><td>Full map (sticks move, LT / RT zoom, Y centre on you, B close) · in water: hold to sink · closes messages</td></tr>
+          <tr><td>Y</td><td>Skills (Y, A or B again closes)</td></tr>
+          <tr><td>X</td><td>Ride the horse (once you have one) · next to a mounted friend: hop on the back</td></tr>
                     <tr><td>View</td><td>Split: side by side / top-bottom</td></tr>
           <tr><td>Menu (Start)</td><td>Pause · Start, A or B again plays on</td></tr>
         </table>

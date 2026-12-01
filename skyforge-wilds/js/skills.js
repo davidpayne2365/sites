@@ -14,10 +14,9 @@ export const SKILLS = [
   ['marksman', 'Marksman', 'arrow hits', 'arrows hit harder and fly faster'],
   ['armour', 'Armour', 'taking hits', 'take less harm'],
   ['vitality', 'Vitality', 'healing from wounds', 'more health, faster healing'],
-  ['stealth', 'Stealth', 'sneaking near foes unseen (hold C / Ctrl / Shift, press the left stick, or SNEAK)', 'foes notice you later'],
+  ['stealth', 'Stealth', 'sneaking near foes unseen (hold C / Ctrl / Shift, hold LT, or SNEAK)', 'foes notice you later'],
   ['exploration', 'Exploration', 'discovering places', 'sense undiscovered places from farther away'],
   ['treasure', 'Treasure Hunting', 'opening chests', 'more coins from chests'],
-  ['demolition', 'Demolition', 'breaking blocks with the hammer', 'the hammer lasts longer'],
 ];
 const NAME = Object.fromEntries(SKILLS.map(([id, n]) => [id, n]));
 const SAVE = 'skyforge.wilds.skills.v1';
@@ -79,7 +78,8 @@ export class Skills {
     if (!this.panel) {
       const el = this.panel = document.createElement('div');
       el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)';
-      for (const ev of ['mousedown', 'touchstart', 'click']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'click' && e.target === el) this.close(); });
+      // (its own touches, scrolls and clicks stay here: the game underneath stops touch-scrolling)
+      for (const ev of ['mousedown', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'click' && e.target === el) this.close(); }, { passive: true });
       document.body.appendChild(el);
     }
     const rows = SKILLS.map(([id, n, by, gives]) => {
@@ -88,11 +88,11 @@ export class Skills {
         <div style="height:6px;border-radius:4px;background:#3a3128;overflow:hidden"><div style="height:100%;width:${pct}%;background:#ffcf4a"></div></div>
         <div style="font-size:12px;opacity:.75">Grows by ${by} · ${gives}</div></div>`;
     }).join('');
-    this.panel.innerHTML = `<div style="width:min(520px,94vw);max-height:86vh;overflow:auto;padding:16px 18px;border-radius:14px;background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui">
-      <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Skills</b><span>Level ${this.level} · ${this.maxHp()} health</span></div>
+    this.panel.innerHTML = `<div style="width:min(520px,94vw);max-height:86vh;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding:0 18px 16px;border-radius:14px;background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui">
+      <div style="position:sticky;top:0;background:#1c1712;padding:14px 0 6px;display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:18px">Skills</b><span style="flex:1;text-align:right">Level ${this.level} · ${this.maxHp()} health</span><button type="button" class="skx" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
       <div style="font-size:12px;opacity:.7;margin:2px 0 6px">Skills grow by doing. Every 10 skill-ups raise your level. Places found: ${this.seen.size} of ${this.allPlaces().length}.</div>
       ${rows}<button type="button" class="skclose" style="margin-top:8px;padding:8px 16px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:700 14px system-ui">Close</button></div>`;
-    this.panel.querySelector('.skclose').addEventListener('click', () => this.close());
+    for (const b of this.panel.querySelectorAll('.skclose, .skx')) { b.addEventListener('click', () => this.close()); b.addEventListener('touchend', e => { e.preventDefault(); this.close(); }); }
     this.panel.hidden = false;
   }
   close() { if (this.panel) this.panel.hidden = true; }
