@@ -20,7 +20,8 @@ import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, 
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
 import { Inventory, TORCH_TIME } from './engine/inventory.js';
 import { GROUND } from './gen/util.js';
-import { spawnPoint, CITY_H } from './gen/terrain.js';
+import { spawnPoint, CITY_H, siteOf } from './gen/terrain.js';
+import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { Quests } from './quests.js';
@@ -292,14 +293,33 @@ const LEGACY = { steel_sword: ['weapon', 1, 0.1, 'sword', 'Steel Sword'], runebl
 function grantLegacy(k, quiet) { const L = LEGACY[k]; if (!L) return; inv.items.delete(k); inv.save(); loot.take(makeItem(...L), quiet); }
 for (const k of Object.keys(LEGACY)) if (inv.items.has(k)) grantLegacy(k, true);
 const randomSlot = () => (Math.random() < 0.45 ? 'weapon' : Math.random() < 0.6 ? 'armour' : 'charm');
+// What each kind of place tends to hold: forges and halls weapons and armour, castles arms, groves and shrines charms...
+const THEME_LOOT = { castle: [0.5, 0.4], ruins: [0.5, 0.4], forge: [0.75, 0.2], hall: [0.3, 0.6], deep: [0.4, 0.45], watchtower: [0.7, 0.2],
+  grove: [0.15, 0.15], garden: [0.15, 0.15], shrine: [0.2, 0.2], statues: [0.2, 0.2], ruin: [0.3, 0.3], summit: [0.2, 0.2] };
+function themedSlot(theme) { const w = THEME_LOOT[theme]; if (!w) return randomSlot(); const r = Math.random(); return r < w[0] ? 'weapon' : r < w[0] + w[1] ? 'armour' : 'charm'; }
+const siteKind = (x, z) => { const s = siteOf(Math.floor(x / RS), Math.floor(z / RS), CFG.seed); return s && x > s.x0 - 30 && x < s.x1 + 30 && z > s.z0 - 30 && z < s.z1 + 30 ? s.c.kind : null; };
+// Clearing a place of its guards: a guaranteed item of its kind (better the first time). Remembered per place.
+const CLEARED_KEY = 'skyforge.wilds.cleared.v1';
+const clearedOnce = (() => { try { return new Set(JSON.parse(localStorage.getItem(CLEARED_KEY) || '[]')); } catch (e) { return new Set(); } })();
+function campCleared(camp, pos) {
+  if (!camp.theme || camp.pack) return;
+  const first = !clearedOnce.has(camp.key), luck = loot.stats().fx.luck || 0;
+  if (!first && Math.random() > 0.5) { toast(`${camp.name ? camp.name[0].toUpperCase() + camp.name.slice(1) : 'The place'} is clear`); return; }
+  const big = ['castle', 'ruins', 'hall', 'forge', 'deep', 'summit'].includes(camp.theme);
+  const r = first ? Math.max(big ? 2 : 1, rollRarity(luck)) : rollRarity(luck);
+  const lt = Math.max(0, Math.min(1, (Math.hypot(pos.x, pos.z) - 400) / 1200));
+  loot.drop(makeItem(themedSlot(camp.theme), r, lt), pos.x, pos.y, pos.z);
+  if (first) { clearedOnce.add(camp.key); try { localStorage.setItem(CLEARED_KEY, JSON.stringify([...clearedOnce])); } catch (e) { /* ignore */ } }
+  toast(`${camp.name ? camp.name[0].toUpperCase() + camp.name.slice(1) : 'The place'} is clear!${first ? ' Its treasure is yours.' : ''}`); sfx('big');
+}
 // Rarity: luck pushes it up (0 Common, 1 Rare, 2 Epic, 3 Legendary).
 function rollRarity(luck = 0) { const r = Math.random() / (1 + luck); return r < 0.015 ? 3 : r < 0.07 ? 2 : r < 0.3 ? 1 : 0; }
 const DROP = { goblin: 0.1, orc: 0.18, archer: 0.12, warg: 0.1 };
 function lootDrop(c) {
   const luck = loot.stats().fx.luck || 0;
-  if (c.K.boss) { const r = Math.random() / (1 + luck); loot.drop(makeItem(randomSlot(), c.kind === 'king' || r < 0.3 ? 3 : 2, c.t ?? 0), c.pos.x, c.pos.y, c.pos.z); return; }
+  if (c.K.boss) { const r = Math.random() / (1 + luck); loot.drop(makeItem(themedSlot(c.camp && c.camp.theme), c.kind === 'king' || r < 0.3 ? 3 : 2, c.t ?? 0), c.pos.x, c.pos.y, c.pos.z); return; }
   if (Math.random() > (DROP[c.kind] ?? 0.12) * (1 + luck) * (c.elite ? 8 : 1)) return;
-  loot.drop(makeItem(randomSlot(), Math.max(c.elite ? 1 : 0, rollRarity(luck)), c.t ?? 0), c.pos.x, c.pos.y, c.pos.z);
+  loot.drop(makeItem(themedSlot(c.camp && c.camp.theme), Math.max(c.elite ? 1 : 0, rollRarity(luck)), c.t ?? 0), c.pos.x, c.pos.y, c.pos.z);
 }
 function openGear() { if (document.pointerLockElement) { gearRelock = true; paletteUnlock = true; document.exitPointerLock(); } loot.open(); }
 const world = new World({
@@ -374,7 +394,7 @@ let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
-  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => lootDrop(c), bossTargets: () => quests.targets(),
+  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => lootDrop(c), campCleared: (camp, pos) => campCleared(camp, pos), bossTargets: () => quests.targets(),
   busy: p => quests.dlg.open,
 } });
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
@@ -1171,7 +1191,7 @@ function openChest(p) {
     const luck = loot.stats().fx.luck || 0, lt = Math.max(0, Math.min(1, (Math.hypot(x, z) - 400) / 1200));
     if (t.tier >= 3 || Math.random() < 0.45 * (1 + luck)) {
       const r = t.tier >= 5 ? 3 : t.tier >= 4 ? Math.max(2, rollRarity(luck)) : t.tier >= 3 ? Math.max(1, rollRarity(luck)) : rollRarity(luck);
-      loot.drop(makeItem(randomSlot(), r, lt), x + 0.5, y + 1, z + 0.5);
+      loot.drop(makeItem(themedSlot(siteKind(x, z)), r, lt), x + 0.5, y + 1, z + 0.5);
     }
   }
   const blocks = t.tier >= 4 ? [[BID.Torch, t.tier === 5 ? 4 : t.tier === 6 ? 3 : 2]] : [];

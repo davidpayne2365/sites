@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { siteOf, groundY, mountSites } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
+import { placeName } from '../gen/util.js';
+import { mountName } from '../gen/mountain.js';
 import { buildDino, SPECIES } from './dinos.js';
 
 // Base stats (a camp's level, 0..1, scales health and damage up: see spawn). wind: the wind-up before a blow lands,
@@ -147,10 +149,10 @@ export class Creatures {
       const x = nx ? (nx < 0 ? c.bx0 - 14 : c.bx1 + 15) : cx, z = nz ? (nz < 0 ? c.bz0 - 14 : c.bz1 + 15) : cz;
       const d = Math.hypot(x, z), tier = Math.max(0, Math.min(3, Math.floor((d - 400) / 230))), small = c.kind !== 'castle';
       const team = (THEMES[c.kind] || THEMES.fountain)[tier];
-      out.push({ key: `${c.bx0},${c.bz0}`, x, z, team: small && team.length > 2 ? team.slice(1) : team, theme: c.kind, t: Math.max(0, Math.min(1, (d - 400) / 1200)) });
+      out.push({ key: `${c.bx0},${c.bz0}`, x, z, team: small && team.length > 2 ? team.slice(1) : team, theme: c.kind, name: placeName(c.seed), t: Math.max(0, Math.min(1, (d - 400) / 1200)) });
     }
     // Guards on the ledge in front of each dwarven door.
-    for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: Math.hypot(m.x, m.z) < 900 ? ['golem', 'orc', 'archer'] : ['golem', 'golem', 'orc', 'archer'], theme: 'hall', t: Math.max(0, Math.min(1, (Math.hypot(m.x, m.z) - 400) / 1200)) });
+    for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: Math.hypot(m.x, m.z) < 900 ? ['golem', 'orc', 'archer'] : ['golem', 'golem', 'orc', 'archer'], theme: 'hall', name: mountName(m), t: Math.max(0, Math.min(1, (Math.hypot(m.x, m.z) - 400) / 1200)) });
     for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: b.king ? ['king', 'orc', 'orc', 'archer', 'archer'] : escort(b), boss: b, t: b.king ? 1 : b.t ?? 0 });
     return out;
   }
@@ -232,7 +234,7 @@ export class Creatures {
     for (const [key, k] of want) {
       if (this.camps.has(key)) continue;
       const t = this.cleared.get(key); if (t && performance.now() - t < 6 * 60000) continue; // cleared: back in 6 minutes
-      const camp = { key, members: [] };
+      const camp = { key, members: [], theme: k.boss ? k.boss.kind : k.theme, name: k.name, x: k.x, z: k.z, y: k.y };
       k.team.forEach((kind, i) => { const a = i * 2.4, r = i ? 4 + i : 0; camp.members.push(this.spawn(kind, k.x + Math.cos(a) * r, k.z + Math.sin(a) * r, camp, i === 0 ? k.boss : null, k.y, k.t || 0)); });
       this.camps.set(key, camp);
     }
@@ -369,7 +371,7 @@ export class Creatures {
       if (c.K.boss || Math.random() < 0.35) this.dropHerb(c.pos);
       if (this.hooks.died) this.hooks.died(c);
       if (c.boss) this.hooks.bossDown(c.boss.key);
-      if (camp.members.every(m => m.hp <= 0)) this.cleared.set(camp.key, performance.now());
+      if (camp.members.every(m => m.hp <= 0)) { this.cleared.set(camp.key, performance.now()); if (this.hooks.campCleared) this.hooks.campCleared(camp, c.pos); }
     }
   }
   boss() { for (const c of this.list) if (c.K.boss && c.hp > 0) return c; return null; }
