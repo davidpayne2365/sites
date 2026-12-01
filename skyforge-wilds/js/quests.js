@@ -2,6 +2,7 @@
 // farther out until you've been everywhere. At each place a warlord holds a relic, a piece of the key to the old
 // Skyforge; bring each one back to Thrain for a reward. When all are home, the sealed door in the mountainside opens
 // for the last quest: the Mountain King in the Skyforge itself.
+import * as THREE from 'three';
 import { makeBody, pose } from './engine/creatures.js';
 import { siteOf, trailsFor, mountSites, CITY_H } from './gen/terrain.js';
 import { mountName, sealedGate } from './gen/mountain.js';
@@ -29,6 +30,11 @@ export class Quests {
     const x = Math.cos(THRAIN.angle) * 27, z = Math.sin(THRAIN.angle) * 27, root = makeBody(THRAIN.look);
     root.position.set(x, CITY_H, z); scene.add(root);
     this.npcs = [{ i: 0, L, root, x, z, phase: 0 }];
+    // A big glowing ! (a quest to take) or ? (something to hand in) over his head, so he's easy to find.
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    this.markCv = cv; this.markTex = new THREE.CanvasTexture(cv); this.markTex.colorSpace = THREE.SRGBColorSpace; this.markSym = '';
+    this.mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.markTex, depthTest: false }));
+    this.mark.scale.set(2.2, 2.2, 1); this.mark.position.set(x, CITY_H + 3.4, z); this.mark.renderOrder = 5; scene.add(this.mark);
     this.dlg = this.makeDialog(); this.obj = this.makeObjective(); this.objT = 0;
   }
   save() { try { localStorage.setItem(SAVE, JSON.stringify(this.state)); } catch (e) { /* ignore */ } }
@@ -63,6 +69,14 @@ export class Quests {
     if (s.phase === 'go') { const t = this.steps[s.step]; return [{ key: t.key, x: t.x, z: t.z, y: t.y, item: t.item }]; }
     if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) return [{ key: 'final', x: g.inside[0], z: g.inside[2], y: g.inside[1], item: 'the Skyforge Hammer', king: true }]; }
     return [];
+  }
+  // Where the compass should point: Thrain when there's a quest to take or hand in, else the quest's place.
+  compassTarget() {
+    const s = this.state, n = this.npcs[0];
+    if (s.phase === 'go') { const t = this.steps[s.step]; return { x: t.x, z: t.z, label: t.place }; }
+    if (s.phase === 'final-go') { const g = sealedGate(this.seed); return g && { x: g.inside[0], z: g.inside[2], label: 'The Skyforge' }; }
+    if (s.phase === 'done') return null;
+    return { x: n.x, z: n.z, label: 'Thrain' };
   }
   bossDown(key) {
     const s = this.state;
@@ -140,6 +154,16 @@ export class Quests {
       if (best) n.root.rotation.y = Math.atan2(-(best.pos.x - n.x), -(best.pos.z - n.z));
       n.phase += dt; pose(n.root, n.phase, 0, 0); n.root.position.y = CITY_H + Math.sin(n.phase * 1.7) * 0.02;
     }
+    // The marker over his head: ! to take a quest, ? to hand one in, nothing while you're out on one.
+    const ph = this.state.phase, sym = ph === 'offer' || ph === 'final-offer' ? '!' : ph === 'got' || ph === 'final-got' ? '?' : '';
+    if (sym !== this.markSym) {
+      this.markSym = sym; this.mark.visible = !!sym;
+      const g = this.markCv.getContext('2d'); g.clearRect(0, 0, 128, 128);
+      g.font = '900 110px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 10; g.strokeStyle = '#3a2408'; g.strokeText(sym, 64, 68); g.fillStyle = '#ffcf4a'; g.fillText(sym, 64, 68);
+      this.markTex.needsUpdate = true;
+    }
+    if (this.mark.visible) this.mark.position.y = CITY_H + 3.4 + Math.sin(performance.now() / 300) * 0.15;
     this.objT -= dt; if (this.objT > 0 || !players[0]) return; this.objT = 0.3;
     const p = players[0], s = this.state, n0 = this.npcs[0], k = `${Math.min(s.step + 1, this.steps.length)}/${this.steps.length}`;
     let text = null;
@@ -147,6 +171,7 @@ export class Quests {
     else if (s.phase === 'got') text = `↩ ${k} Take ${this.steps[s.step].item} to Thrain in the White City, ${this.where(n0, p)}`;
     else if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) text = `⚔ The Mountain King: the Skyforge, ${this.where({ x: g.inside[0], z: g.inside[2] }, p)}`; }
     else if (s.phase === 'final-got') text = `↩ Take the Skyforge Hammer to Thrain, ${this.where(n0, p)}`;
+    else if (s.phase === 'offer' || s.phase === 'final-offer') text = `! Thrain has a quest for you: the White City plaza, ${this.where(n0, p)}`;
     this.obj.hidden = !text; if (text) this.obj.textContent = text;
   }
 }

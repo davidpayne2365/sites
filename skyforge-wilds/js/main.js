@@ -621,7 +621,7 @@ function updateCombat(dt) {
   skills.tick(dt);
   if (sealed && quests.unlocked && (gateT -= dt) <= 0) { gateT = 1; if (Math.hypot(p0.pos.x - sealed.m.x, p0.pos.z - sealed.m.z) < 90) for (const [x, y, z] of sealed.cells) if (world.isSolid(x, y, z)) world.set(x, y, z, 0); }
   signposts.update(dt, p0);
-  const h = skills.explore(p0, dt); hintEl.hidden = !h; if (h) hintEl.textContent = `✧ Something undiscovered lies ${quests.where(h, p0)}`;
+  skills.explore(p0, dt); // (finding places trains Exploration; no 'something nearby' line, it's distracting)
   hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
   bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%'; bossBar.firstChild.textContent = b.K.name; }
@@ -1094,6 +1094,12 @@ function drawCompass(p) {
   };
   const arrow = (px, y, side, col) => { if (!side) return; g.fillStyle = col; g.beginPath(); g.moveTo(px + side * 12 * dpr, y); g.lineTo(px + side * 7 * dpr, y - 4 * dpr); g.lineTo(px + side * 7 * dpr, y + 4 * dpr); g.closePath(); g.fill(); };
   const dist = (x, z) => { const d = Math.round(Math.hypot(x - p.pos.x, z - p.pos.z)); return d >= 1000 ? (d / 1000).toFixed(1) + 'k' : String(d); };
+  // The quest: Thrain (a quest to take or hand in), or the place you're sent to.
+  { const t = quests.compassTarget(); if (t) thing(t.x, t.z, (px, y, side) => {
+    g.fillStyle = '#ffcf4a'; g.strokeStyle = 'rgba(40,24,6,0.95)'; g.lineWidth = 2 * dpr;
+    g.beginPath(); g.moveTo(px, y - 8 * dpr); g.lineTo(px + 6 * dpr, y); g.lineTo(px, y + 8 * dpr); g.lineTo(px - 6 * dpr, y); g.closePath(); g.fill(); g.stroke();
+    arrow(px, y, side, '#ffcf4a');
+  }, `${t.label} ${dist(t.x, t.z)}`); }
   for (const q of locals) {
     if (q === p) continue;
     const col = '#' + PLAYER_COLORS[q.slot].toString(16).padStart(6, '0');
