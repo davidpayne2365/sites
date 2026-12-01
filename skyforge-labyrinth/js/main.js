@@ -78,7 +78,16 @@ if (isTouch) document.body.classList.add('touch');
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setSize(innerWidth, innerHeight, false);
+// The visible viewport size. On phones innerHeight can include (or exclude) the address bar, so prefer the
+// visual viewport when the browser has one; everything (canvas, renderer, HUDs, split-screen rects) uses this.
+function viewSize() {
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round(vv ? vv.width : innerWidth));
+  const h = Math.max(1, Math.round(vv ? vv.height : innerHeight));
+  return { w, h };
+}
+let VW = viewSize().w, VH = viewSize().h;
+renderer.setSize(VW, VH, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -1046,7 +1055,7 @@ function renderPreviews(now) {
     const item = p.palOpen && p.pvRect && curItem(p);
     if (!item || item.sky) continue;
     const { x, y, size } = p.pvRect;
-    const px = Math.round(x), py = Math.round(innerHeight - y - size), ps = Math.round(size);
+    const px = Math.round(x), py = Math.round(VH - y - size), ps = Math.round(size);
     pvMesh.material = blockMats(blockById(item.id));
     pvMesh.rotation.set(0, now * 0.0008, 0);
     renderer.setViewport(px, py, ps, ps);
@@ -1080,7 +1089,7 @@ function removeLocal(p) {
 // Screen regions. Two players: side by side (default) or top/bottom (View button / V key).
 let splitMode = 'v';
 function layoutViewports() {
-  const W = innerWidth, H = innerHeight, n = locals.length;
+  const W = VW, H = VH, n = locals.length;
   let rects;
   if (n <= 1) rects = [[0, 0, 1, 1]];
   else if (n === 2) rects = splitMode === 'h' ? [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] : [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]];
@@ -1105,13 +1114,29 @@ function toggleSplit() {
 // Resolution: always full (up to 4K width); the view distance is what adapts to keep the frame rate up.
 let maxPR = 1, pr = 1;
 function resetResolution() {
-  maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, 2, CFG.maxRenderWidth / innerWidth));
+  maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, 2, CFG.maxRenderWidth / VW));
   pr = maxPR;
   renderer.setPixelRatio(pr);
-  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setSize(VW, VH, false);
+}
+// Keep the canvas, the renderer and every HUD in step with the visible viewport. Called on resize, orientation
+// change, visual-viewport changes (mobile address bar) and from the frame loop if the size drifted.
+function syncViewport() {
+  const { w, h } = viewSize();
+  if (w === VW && h === VH) return false;
+  VW = w; VH = h;
+  resetResolution();
+  layoutViewports();
+  for (const p of locals) if (p.palOpen) layoutCarousel(p);
+  return true;
 }
 resetResolution();
-addEventListener('resize', () => { resetResolution(); layoutViewports(); for (const p of locals) if (p.palOpen) layoutCarousel(p); });
+addEventListener('resize', syncViewport);
+addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', syncViewport);
+  visualViewport.addEventListener('scroll', syncViewport);
+}
 
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
@@ -1829,7 +1854,7 @@ for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
   if (m) { const ev = new KeyboardEvent(type, { code: m, key: e.key, repeat: e.repeat, bubbles: true }); ev.__remapped = true; window.dispatchEvent(ev); }
 }, true);
 function shopKey(e) {
-  const n = shopItems().length, cols = innerWidth > 900 ? 2 : 1;
+  const n = shopItems().length, cols = VW > 900 ? 2 : 1;
   if (e.code === 'Escape' || e.code === 'KeyB' || e.code === 'Tab') closeShop();
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') { shop.sel = Math.min(n - 1, shop.sel + cols); renderShop(); }
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') { shop.sel = Math.max(0, shop.sel - cols); renderShop(); }
@@ -2822,10 +2847,12 @@ function frame(now) {
   // (far structures are disabled in the bowl world)
 
   // Render each player's region: the far pass (sky, distant labyrinth and castles), then the world.
+  // The visible viewport can change without a resize event on phones (address bar): catch it here.
+  syncViewport();
   renderer.setScissorTest(false);
   renderer.clear();
   renderer.setScissorTest(true);
-  const H = innerHeight;
+  const H = VH;
   for (const p of locals) {
     const { x, y, w, h } = p.vp;
     fitCamera(p);
@@ -2900,7 +2927,7 @@ function frame(now) {
       const i = viewStep(), ni = stepAutoView(viewAuto.ctl, i, fps, loading, now);
       if (ni !== i) setView(VIEW_STEPS[ni]);
     }
-    const lines = [`${fps} fps   ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}`];
+    const lines = [`${fps} fps   ${Math.round(VW * pr)}×${Math.round(VH * pr)}`];
     for (const p of locals) lines.push(`P${p.slot + 1} ${p.vehicle ? `DRIVE ${Math.abs(p.vehicle.speed).toFixed(0)} b/s` : 'WALK'} ${p.gamepadIndex !== null ? '🎮' : '⌨'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
     const st = world.stats, n = Math.max(1, st.n);
     lines.push(`chunks ${world.cols.size} (+${world.pending.size})  gen ${(st.gen / n).toFixed(0)} light ${(st.light / n).toFixed(0)} mesh ${(st.mesh / n).toFixed(0)} ms   sky ${skyStatus}`);
