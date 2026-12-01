@@ -174,6 +174,14 @@ export class Creatures {
     this.drops = []; this.herbGeo = new THREE.OctahedronGeometry(0.32); this.herbMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a });
   }
   solid(x, y, z) { return this.world.isSolid(Math.floor(x), Math.floor(y), Math.floor(z)); }
+  // Knocked back: pushed in small steps, and stopped by the first wall (never through it).
+  shove(c, dx, dz) {
+    const h = Math.min(1.6 * c.K.size, 1.9), n = Math.ceil(Math.hypot(dx, dz) / 0.2);
+    for (let i = 0; i < n; i++) for (const [ax, az] of [[dx / n, 0], [0, dz / n]]) {
+      const nx = c.pos.x + ax, nz = c.pos.z + az;
+      if (!this.solid(nx, c.pos.y + 0.1, nz) && !this.solid(nx, c.pos.y + h, nz)) { c.pos.x = nx; c.pos.z = nz; }
+    }
+  }
   // Camps near the players: one in front of each place's gate, a boss camp at each active quest target.
   campsNear(px, pz) {
     const out = [], rx0 = Math.floor(px / RS), rz0 = Math.floor(pz / RS);
@@ -352,7 +360,8 @@ export class Creatures {
       } else if (K.range) {
         if (K.blink && d < 6 && (c.blinkT = (c.blinkT || 0) - dt) <= 0) { // too close: the mage blinks away
           c.blinkT = 7; const a = Math.atan2(dz, dx) + Math.PI + (Math.random() - 0.5) * 1.6, nx = c.pos.x + Math.cos(a) * 10, nz = c.pos.z + Math.sin(a) * 10;
-          if (!this.solid(nx, c.pos.y + 0.5, nz) && !this.solid(nx, c.pos.y + 1.5, nz)) { this.floatNum(c.pos, '✦', '#ff4ad8', true); c.pos.x = nx; c.pos.z = nz; }
+          let clear = true; for (let t = 0.05; t <= 1 && clear; t += 0.05) { const qx = c.pos.x + (nx - c.pos.x) * t, qz = c.pos.z + (nz - c.pos.z) * t; clear = !this.solid(qx, c.pos.y + 0.5, qz) && !this.solid(qx, c.pos.y + 1.5, qz) && this.solid(qx, c.pos.y - 0.5, qz); } // (only where it could walk: never through a wall)
+          if (clear) { this.floatNum(c.pos, '✦', '#ff4ad8', true); c.pos.x = nx; c.pos.z = nz; }
         }
         if (d > K.range * 0.8) { mx = dx / d; mz = dz / d; } else if (d < 8) { mx = -dx / d; mz = -dz / d; sp *= 0.7; }
         if (d < K.range && c.cd <= 0 && myTurn) c.wind = K.wind;
@@ -377,7 +386,7 @@ export class Creatures {
       if (c.ground && !this.solid(nx, y + 1.1, nz) && !this.solid(nx, y + 2.1, nz) && !this.solid(c.pos.x, y + 2.1, c.pos.z)) { c.pos.y = Math.floor(y) + 1.01; c.pos.x = nx; c.pos.z = nz; return; }
       if (c.ground && (mx || mz)) c.vel.y = 7.5;
     };
-    if (mx || mz) { step(mx * sp * dt, 0); step(0, mz * sp * dt); c.phase += dt * sp * 2.2; }
+    if (mx || mz) { const n = Math.ceil(sp * dt / 0.3); for (let i = 0; i < n; i++) { step(mx * sp * dt / n, 0); step(0, mz * sp * dt / n); } c.phase += dt * sp * 2.2; } // (small steps: fast ones never skip a wall)
     c.vel.y = Math.max(-30, c.vel.y - 25 * dt);
     const ny = c.pos.y + c.vel.y * dt;
     if (c.vel.y <= 0 && this.solid(c.pos.x, ny, c.pos.z)) { c.pos.y = Math.floor(ny) + 1; c.vel.y = 0; c.ground = true; }
@@ -413,7 +422,7 @@ export class Creatures {
     this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), dot ? '#ff9a3a' : stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
     if (this.hooks.juice && !dot) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
     if (c.K.dino !== undefined && c.hp > 0 && c.hp <= c.maxHp * (c.K.boss ? 0.16 : 0.25) && !c.toldTame) { c.toldTame = true; this.floatNum(c.pos, 'TAME IT!', '#7dff8a', true); if (this.hooks.notice2) this.hooks.notice2(`The ${c.K.name} is weak: get close and press E / A / tap to tame it`); }
-    const k = c.K.boss ? 0.04 : 0.15; c.pos.x += kx * k; c.pos.z += kz * k;
+    const k = c.K.boss ? 0.04 : 0.15; this.shove(c, kx * k, kz * k);
     if (interrupt && (!c.K.boss || stagger > 0)) { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
     if (c.hp <= 0) {
       const camp = c.camp;
