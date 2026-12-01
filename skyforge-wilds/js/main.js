@@ -1135,9 +1135,8 @@ function goCity(p) {
     tap('onLeave', () => online.leave());
     tap('onClose', () => { box.style.display = 'none'; });
   }
-  // The rest of the menu list: Map, Settings (sound and graphics fold out), How to play.
+  // The rest of the menu list: Settings (sound and graphics fold out), How to play.
   const tapBtn = (id, fn) => { const el = document.getElementById(id); if (!el) return; for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation()); el.addEventListener('click', fn); el.addEventListener('touchend', e => { e.preventDefault(); fn(); }); };
-  tapBtn('mapBtn', () => { startPlaying(false); exploreMap.mode = 1; exploreMap.cycle(locals[0]); });
   tapBtn('setBtn', () => { const p = document.getElementById('setPanel'); p.hidden = !p.hidden; document.getElementById('setBtn').textContent = p.hidden ? '⚙ Settings' : '⚙ Settings ▴'; });
   tapBtn('helpBtn', () => { const d = overlay.querySelector('details.controls'); d.open = !d.open; if (d.open) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
