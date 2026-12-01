@@ -5,7 +5,8 @@ import { mountName } from './gen/mountain.js';
 import { placeName } from './gen/util.js';
 
 export const SKILLS = [
-  ['acrobatics', 'Acrobatics', 'jumping, gliding, landing from heights', 'jump higher, glide farther'],
+  ['acrobatics', 'Acrobatics', 'jumping, landing from heights', 'jump higher'],
+  ['gliding', 'Gliding', 'gliding through the air (hold jump while falling)', 'glide faster, and farther before you sink'],
   ['athletics', 'Athletics', 'running', 'run faster'],
   ['mountaineering', 'Mountaineering', 'climbing on foot', 'climb faster uphill'],
   ['swimming', 'Swimming', 'swimming', 'swim faster'],

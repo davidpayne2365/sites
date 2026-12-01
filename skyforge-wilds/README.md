@@ -12,7 +12,7 @@ door opens for the Mountain King.
 |---|---|
 | `main.js` | The game loop: input (keyboard, touch, controller), player, combat glue, HUD, pause menu hooks |
 | `quests.js` | Thrain's 86 quests in order, rewards, compass target |
-| `skills.js` | 12 learn-by-doing skills and the skills screen |
+| `skills.js` | 13 learn-by-doing skills and the skills screen |
 | `signposts.js` | Road signposts |
 | `engine/dinos.js` | Your dinosaurs (a reward every third relic): 9 species, riding, bites, health, parking where you leave them, permanent death |
 | `engine/fartrees.js`, `engine/treeworker.js` | Forests out to the horizon: blocky stand-ins worked out in a worker, replaced by real trees up close |

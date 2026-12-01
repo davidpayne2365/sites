@@ -1853,7 +1853,7 @@ function updatePlayer(p, dt) {
     p.ready = true;
     const mount = p.dino ? SPECIES[p.dino.sp] : null;
     p.gliding = !swim && jump && !p.onGround && v.y < -1; // anyone can glide
-    if (p.gliding) { wish.copy(fwd).multiplyScalar(9 * (1 + 0.3 * skills.f('acrobatics')) * (inv.has('cloak') ? 1.4 : 1)).addScaledVector(right, mx * 4); }
+    if (p.gliding) { wish.copy(fwd).multiplyScalar(9 * (1 + 0.9 * skills.f('gliding')) * (inv.has('cloak') ? 1.4 : 1)).addScaledVector(right, mx * 4); }
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : p.gliding ? 1.5 : 5));
     let sp = swim ? 0.65 * (mount ? mount.swim * 1.6 : 1) : mount ? mount.speed : 1;
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
@@ -1871,7 +1871,7 @@ function updatePlayer(p, dt) {
     } else {
       v.y = Math.max(-60, v.y - CFG.gravity * dt);
       if (jump && p.onGround) { v.y = (mount ? mount.jump : inv.has('boots') ? 11.6 : CFG.jumpVelocity) * (mount ? 1 + 0.12 * skills.f('riding') : 1 + 0.22 * skills.f('acrobatics')); p.onGround = false; if (!mount) skills.add('acrobatics', 1); }
-      if (p.gliding) v.y = Math.max(v.y, -2.4 * (1 - 0.45 * skills.f('acrobatics')) * (inv.has('cloak') ? 0.6 : 1));
+      if (p.gliding) v.y = Math.max(v.y, -2.4 * (1 - 0.55 * skills.f('gliding')) * (inv.has('cloak') ? 0.6 : 1));
     }
     // Collide in small substeps so fast movement never tunnels through blocks.
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt / 0.2));
@@ -1893,13 +1893,13 @@ function updatePlayer(p, dt) {
       if (moveAxis(p, 'y', dy)) { if (dy < 0) { p.onGround = true; grounded = true; } v.y = 0; }
     }
     if (!p.onGround && v.y <= 0 && collidesAt(p.pos.x, p.pos.y - 0.02, p.pos.z)) p.onGround = true;
-    // Skills that grow by moving: riding, swimming, running, climbing, gliding and landing from heights.
+    // Skills that grow by moving: riding, swimming, running, climbing, gliding, and landing from heights (acrobatics).
     { const lp = p.lastPos || (p.lastPos = p.pos.clone()), dh = Math.hypot(p.pos.x - lp.x, p.pos.z - lp.z), dyy = p.pos.y - lp.y;
       if (dh < 20 && Math.abs(dyy) < 20) { // (not a teleport)
         if (mount) skills.add('riding', dh * 0.06);
         else if (swim) { if (dh > 0.01) skills.add('swimming', dt * 0.8); }
         else if (p.onGround) { skills.add('athletics', dh * 0.08); if (dyy > 0) skills.add('mountaineering', dyy * 0.6); }
-        if (p.gliding) skills.add('acrobatics', dt * 0.6);
+        if (p.gliding) skills.add('gliding', dt * 1.2);
         if (!p.onGround && !swim) p.fallTop = Math.max(p.fallTop ?? p.pos.y, p.pos.y);
         else { if (p.fallTop !== undefined && p.fallTop - p.pos.y > 3) skills.add('acrobatics', (p.fallTop - p.pos.y) * 0.3); p.fallTop = undefined; }
       } else p.fallTop = undefined;
