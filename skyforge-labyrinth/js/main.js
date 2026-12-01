@@ -18,10 +18,8 @@ import { OPENING, BOUGHT, STORY, ENDLESS } from './story.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
 import { Music, TRACKS, audio, sfx } from './engine/music.js';
 import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
-import { regionPlan, RS } from './gen/maze.js';
 import { GROUND, siteKey } from './gen/util.js';
-import { floatingInfo } from './gen/castle.js';
-import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
+import { BOWL, CITY, SITES, terrainHeight, trailDistance } from './gen/bowl.js';
 import { Motes } from './engine/motes.js';
 
 // ---------------------------------------------------------------------------
@@ -325,7 +323,6 @@ function conquer(entry, box) {
   world.done = conquered.map(c => c.key);
   try { localStorage.setItem(CONQ_KEY, JSON.stringify(conquered)); } catch (e) { /* ignore */ }
   world.regen(box[0], box[1], box[2], box[3]);
-  trails.plans.delete(entry.key); if (trails.site === entry.key) { trails.site = null; trails.shown = ''; treasure.setTrail([]); }
 }
 
 // Coin trails: every place with a final chest (a castle, sky or floating castle, a dungeon, caves or a mine) gets a
@@ -337,46 +334,25 @@ world.onTrail = m => {
   if (m.error) { p.failed = performance.now(); return; } // (e.g. you were flying: try again in a few seconds)
   p.segs = m.segs; trails.shown = '';
 };
-// The place you're in, if it's one with a final chest.
+// The place you're in, if it's one with a final chest (the city or an outlying site).
 function siteAt(x, y, z) {
-  const rx = Math.floor(x / RS), rz = Math.floor(z / RS), plan = regionPlan(rx, rz, CFG.seed);
-  // Down in a cavern region: the castle in the cavern (the tunnels round it count too).
-  const d = deepInfo(plan);
-  if (d && y < d.ceil + 2) { // (under a castle, its crypt is higher up)
-    const box = [rx * RS, rz * RS, rx * RS + RS - 1, rz * RS + RS - 1], clr = [d.c.bx0, d.c.bz0, d.c.bx1, d.c.bz1];
-    return { key: d.key, box, area: clr, under: true, clr, floor: DEEP_FLOOR, deep: true };
+  // The city at the centre of the bowl.
+  if (Math.hypot(x - CITY.x, z - CITY.z) < CITY.r + 20) {
+    const box = [CITY.x - CITY.r - 20, CITY.z - CITY.r - 20, CITY.x + CITY.r + 20, CITY.z + CITY.r + 20];
+    return { key: 'city', box, area: box, under: false, clr: box };
   }
-  for (const c of plan.clearings) {
-    if (!['castle', 'ruins', 'skycastle', 'floating'].includes(c.kind)) continue;
-    let box = [c.bx0 - 8, c.bz0 - 8, c.bx1 + 8, c.bz1 + 8], area = [c.bx0, c.bz0, c.bx1, c.bz1];
-    if (c.kind === 'floating') { const f = floatingInfo(plan); if (f) { const R = f.R + 8; box = [Math.min(box[0], f.cx - R), Math.min(box[1], f.cz - R), Math.max(box[2], f.cx + R), Math.max(box[3], f.cz + R)]; area = box; } }
-    if (x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3]) return { key: siteKey(c), box, area, under: false, clr: [c.bx0, c.bz0, c.bx1, c.bz1] };
-  }
-  const c = plan.under ? (plan.under === 'tunnels' && plan.type === 'spawn' ? plan.underEntrance : plan.main) : null;
-  if (c && ((x >= c.bx0 - 4 && x <= c.bx1 + 4 && z >= c.bz0 - 4 && z <= c.bz1 + 4) || y < GROUND - 3)) {
-    const box = [rx * RS, rz * RS, rx * RS + RS - 1, rz * RS + RS - 1];
-    return { key: siteKey(c), box, area: box, under: true };
+  // Outlying sites.
+  for (const s of SITES) {
+    const sx = Math.cos(s.a) * s.d, sz = Math.sin(s.a) * s.d;
+    if (Math.hypot(x - sx, z - sz) < 30) {
+      const box = [sx - 30, sz - 30, sx + 30, sz + 30];
+      return { key: s.id, box, area: box, under: false, clr: box };
+    }
   }
   return null;
 }
 function updateTrails(dt) {
-  trails.t -= dt; if (trails.t > 0) return; trails.t = 0.5;
-  const p = locals[0]; if (!p || !p.ready || p.vehicle) return;
-  const s = siteAt(p.pos.x, p.pos.y, p.pos.z);
-  if (s && !world.done.includes(s.key)) {
-    trails.site = s.key;
-    const had = trails.plans.get(s.key);
-    if (!had || (had.failed && performance.now() - had.failed > 4000)) {
-      const id = ++trails.seq;
-      trails.plans.set(s.key, { id, segs: null });
-      world.requestTrail({ id, site: s.key, box: s.box, area: s.area, under: s.under, start: { x: p.pos.x, y: p.pos.y, z: p.pos.z }, final: null, opened: [...treasure.opened] });
-    }
-  }
-  // Show the stretch to the first chest of the tour that's still shut.
-  const plan = trails.site && trails.plans.get(trails.site);
-  let coins = [], sig = '';
-  if (plan && plan.segs) { const k = plan.segs.findIndex(sg => !treasure.opened.has(sg.to)); if (k >= 0) { coins = plan.segs[k].coins; sig = `${trails.site}:${k}`; } }
-  if (sig !== trails.shown) { trails.shown = sig; treasure.setTrail(coins); }
+  // Trails are baked into the world now; nothing to do here.
 }
 
 // Vehicles and the multiplayer hooks use world.set / get; local edits are saved and reported.
@@ -499,10 +475,7 @@ world.onFarMap = m => {
   farMap.visible = true; farRing.visible = true;
 };
 function updateFarMap(p) {
-  const ext = FAR.size * FAR.scale;
-  if (FAR.cx !== null && Math.hypot(p.pos.x - FAR.cx, p.pos.z - FAR.cz) < ext * 0.2) return;
-  FAR.cx = Math.round(p.pos.x / 64) * 64; FAR.cz = Math.round(p.pos.z / 64) * 64;
-  world.requestFarMap(FAR.cx - ext / 2, FAR.cz - ext / 2, FAR.size, FAR.scale, ++FAR.req);
+  // (the far height-map is disabled in the bowl world)
 }
 // Plain ground beyond the labyrinth map, out to the horizon.
 const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), new THREE.ShaderMaterial({
@@ -551,10 +524,9 @@ function loadSaved() {
     world.colEdits.get(ck).set(key, id);
   }
 }
-// Where you start: in the courtyard, in front of the fountain, looking north up the first path.
+// Where you start: in the city, in front of the keep, looking north up the first path.
 function homeSpot() {
-  const c = regionPlan(0, 0, CFG.seed).main;
-  return { pos: new THREE.Vector3((c.bx0 + c.bx1 + 1) / 2, G, (c.bz0 + c.bz1 + 1) / 2 + 13), yaw: 0 };
+  return { pos: new THREE.Vector3(CITY.x, G + 1, CITY.z + 40), yaw: 0 };
 }
 
 
@@ -633,6 +605,7 @@ class LocalPlayer {
     this.bob = 0; this.fovBoost = 0;
     this.gamepadIndex = null; this.prev = []; this.placeCd = 0; this.breakCd = 0;
     this.target = null; this.netT = 0; this.vehicle = null;
+    this.flight = false; this.lastJumpTap = 0; this.prevJumpBtn = false;
     this.vp = { x: 0, y: 0, w: innerWidth, h: innerHeight };
 
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 4000);
@@ -1500,14 +1473,10 @@ function bringDown(p, home) {
   const s = siteAt(p.pos.x, p.pos.y, p.pos.z) || { key: home.site, box: [p.pos.x - 90, p.pos.z - 90, p.pos.x + 90, p.pos.z + 90] };
   const key = home.site || s.key, deep = !!s.deep, floor = deep ? s.floor : GROUND;
   const box = deep ? [s.clr[0] - 3, s.clr[1] - 3, s.clr[2] + 3, s.clr[3] + 3] : s.box;
-  // Coins from the chests you skipped go into your purse.
-  const plan = trails.plans.get(key);
+  // (no trail plans in the bowl world)
   let bonus = 0;
-  if (plan && plan.segs) for (const sg of plan.segs) if (!treasure.opened.has(sg.to)) { bonus += sg.value || 0; treasure.opened.add(sg.to); }
-  if (bonus) { treasure.purse += bonus; treasure.save(); }
   if (!deep) world.hideAbove(box[0], box[1], box[2], box[3], GROUND); // (a cavern's floor and walls share those chunks: they stay until rebuilt)
   conquer({ key, kind: 'castle', x: (box[0] + box[2]) / 2, z: (box[1] + box[3]) / 2, b: s.clr, ...(deep ? { y: floor } : {}) }, [box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8]);
-  farStructs.forget(key);
   // Down on the meadow, where the castle stood.
   const c = s.clr || [p.pos.x, p.pos.z, p.pos.x, p.pos.z];
   const x = Math.floor((c[0] + c[2]) / 2) + 0.5, z = Math.floor((c[1] + c[3]) / 2) + 0.5, y = s.clr ? floor : p.pos.y;
@@ -2361,7 +2330,14 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
-bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
+let lastJumpTouch = 0;
+bindBtn('bJump', () => {
+  touchJump = true;
+  const now = performance.now();
+  const p = locals[0];
+  if (p && now - lastJumpTouch < 350) { p.flight = !p.flight; p.vel.set(0, 0, 0); toast(p.flight ? '✈ Flight mode: double-tap jump to land' : 'Walking'); }
+  lastJumpTouch = now;
+}, () => { touchJump = false; });
 bindBtn('bPlace', () => placeBlock(locals[0]));
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
@@ -2524,10 +2500,24 @@ function updatePlayer(p, dt) {
   }
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
 
+  // Double-tap jump toggles fast flight mode.
+  const jumpBtn = jump || (pad && pad.now[PAD.A]);
+  if (jumpBtn && !p.prevJumpBtn) {
+    const now = performance.now();
+    if (now - p.lastJumpTap < 350) { p.flight = !p.flight; p.vel.set(0, 0, 0); toast(p.flight ? '✈ Flight mode: double-tap jump to land' : 'Walking'); }
+    p.lastJumpTap = now;
+  }
+  p.prevJumpBtn = jumpBtn;
+
   fwd.set(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
   right.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
-  const speed = CFG.walkSpeed;
+  const speed = p.flight ? 60 : CFG.walkSpeed;
   wish.copy(fwd).multiplyScalar(mz).addScaledVector(right, mx).multiplyScalar(speed);
+  // In flight, also move vertically with the look direction.
+  if (p.flight) {
+    const pitchMove = -Math.sin(p.pitch) * mz * speed;
+    wish.y = pitchMove;
+  }
 
   const v = p.vel;
   const fx = Math.floor(p.pos.x), fz = Math.floor(p.pos.z);
@@ -2555,6 +2545,13 @@ function updatePlayer(p, dt) {
     if (z.t >= 1) { p.pos.copy(z.b); p.pos.y -= 0.2; p.zip = null; }
   } else {
     p.ready = true;
+    if (p.flight) {
+      // Fast flight: move in the look direction, no gravity.
+      const k = 1 - Math.exp(-dt * 8);
+      v.x += (wish.x - v.x) * k; v.y += (wish.y - v.y) * k; v.z += (wish.z - v.z) * k;
+      if (jump) v.y += 30 * dt;
+      if (down) v.y -= 30 * dt;
+    } else {
     const fly = p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount);
     const horse = p.mount === 'horse' && inv.has('horse');
     p.gliding = !fly && !swim && inv.has('glider') && jump && !p.onGround && v.y < -1;
@@ -2580,6 +2577,7 @@ function updatePlayer(p, dt) {
       v.y = Math.max(-60, v.y - CFG.gravity * dt);
       if (jump && p.onGround) { v.y = inv.has('boots') || horse ? 11.6 : CFG.jumpVelocity; p.onGround = false; }
       if (p.gliding) v.y = Math.max(v.y, -2.4);
+    }
     }
     // Collide in small substeps so fast movement never tunnels through blocks.
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt / 0.2));
@@ -2766,16 +2764,11 @@ const DEEP_COL = [new THREE.Color(0.55, 0.8, 1.0), new THREE.Color(0.78, 0.56, 1
 const motes = new Motes(scene), deepCol = new THREE.Color(), deepFog = new THREE.Color();
 const deepState = { cave: 0, cavern: 0, col: new THREE.Color(0.55, 0.88, 1.0), t: 0, plan: null };
 function updateDeep(p, dt) {
-  const rx = Math.floor(p.pos.x / RS), rz = Math.floor(p.pos.z / RS);
-  deepState.t -= dt;
-  if (deepState.t <= 0 || !deepState.plan || deepState.plan.rx !== rx || deepState.plan.rz !== rz) { deepState.t = 0.5; deepState.plan = regionPlan(rx, rz, CFG.seed); }
-  const plan = deepState.plan, d = deepInfo(plan), y = p.pos.y;
-  const inCavern = !!d && y < d.ceil + 2 && Math.hypot((p.pos.x - d.cx) / CAV_RX, (p.pos.z - d.cz) / CAV_RZ) < 1.05;
-  const want = inCavern ? 1 : y < 36 ? 0.7 : 0, k = 1 - Math.exp(-dt * 1.5);
-  deepState.cave += (want - deepState.cave) * k;
-  deepState.cavern += ((inCavern ? 1 : 0) - deepState.cavern) * k;
-  if (want) deepState.col.lerp(DEEP_COL[biomeOf(plan)], k);
-  motes.set(d && y < d.ceil + 2 && Math.hypot(p.pos.x - d.cx, p.pos.z - d.cz) < 160 ? { key: d.key, cx: d.cx, cz: d.cz, rx: CAV_RX - 6, rz: CAV_RZ - 6, floor: DEEP_FLOOR, top: d.ceil, biome: biomeOf(plan) } : null);
+  // No deep world any more: just fade the cave lighting out.
+  const k = 1 - Math.exp(-dt * 1.5);
+  deepState.cave += (0 - deepState.cave) * k;
+  deepState.cavern += (0 - deepState.cavern) * k;
+  motes.set(null);
 }
 
 // Never more than 60 frames a second, even on faster screens: smooth enough, and kind to the fans.
@@ -2812,7 +2805,7 @@ function frame(now) {
   world.flushDirty();
   // The deep (caverns, their castles, the tunnel network) isn't drawn while everyone is up on the ground, apart
   // from right round you; it all comes back the moment you go below ground level.
-  world.setDeepNear(locals.length && locals.every(p => p.pos.y > GROUND - 0.5) ? locals.map(p => [Math.floor(p.pos.x / 32), Math.floor(p.pos.z / 32)]) : null);
+  // (no deep world in the bowl)
   textures.flush(now);
   const time = now / 1000;
   chunkUniforms.time.value = time;
@@ -2860,7 +2853,7 @@ function frame(now) {
   // How far the real chunks reach right now (while they stream in, the far copies fill the gap).
   const loadedR = Math.max(8, Math.min(CFG.viewBlocks, world.missR));
   lodT -= dt;
-  if (lodT <= 0 && locals[0]) { lodT = 0.5; farStructs.update(locals[0].pos.x, locals[0].pos.z, LOD_RADIUS, loadedR, 6); }
+  // (far structures are disabled in the bowl world)
 
   // Render each player's region: the far pass (sky, distant labyrinth and castles), then the world.
   renderer.setScissorTest(false);
@@ -2918,7 +2911,7 @@ function frame(now) {
   updateMusic(dt);
   updateMounts(dt);
   updateRoar(dt);
-  if (running) gates.update(dt, locals, CFG.viewBlocks + 6);
+  // (gates are disabled in the bowl world)
   updateTorch(dt, now / 1000);
   exploreMap.draw(locals, { x: homeSpot().pos.x, z: homeSpot().pos.z - 13 });
   for (const p of locals) drawCompass(p);

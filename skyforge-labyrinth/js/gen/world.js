@@ -1,11 +1,8 @@
-// Builds the blocks for any box of the world: solid ground, the overgrown stone labyrinth, and every region's
-// castles, gardens and underground systems. Pure function of (seed, box): any worker gets identical results.
+// Builds the blocks for any box of the world: the bowl world (a great valley ringed by mountains, with a city at
+// its heart and trails out to every outlying place). Pure function of (seed, box): any worker gets identical results.
 import { Vol, GROUND, H, hash, hashf, fbm2, mix, RNG } from './util.js';
-import { buildDeep } from './deep.js';
-import { regionPlan, isWall, clearingAt, RS, RC, P } from './maze.js';
 import { B, plantFor, tree, bush, monument, chestId, lampPost, plantIds } from './decor.js';
-import { buildFeature } from './features.js';
-import { buildUnderground } from './under.js';
+import { generate as generateBowl, BOWL, CITY, SITES, terrainHeight, trailDistance } from './bowl.js';
 
 const G = GROUND;
 let ids = null;
@@ -41,32 +38,10 @@ function init() {
   return ids;
 }
 
-// Regions whose features may reach into a box (features never extend more than `reach` past their region).
-function regionsFor(x0, z0, x1, z1, reach = 72) {
-  const out = [];
-  for (let rz = Math.floor((z0 - reach) / RS); rz <= Math.floor((z1 + reach) / RS); rz++)
-    for (let rx = Math.floor((x0 - reach) / RS); rx <= Math.floor((x1 + reach) / RS); rx++) out.push([rx, rz]);
-  return out;
-}
 
 export function generate(x0, z0, sx, sz, seed, edits) {
-  const I = init();
-  const vol = new Vol(x0, z0, sx, sz);
-  // Solid ground: stone, then dirt, then the floor.
-  vol.fill(x0, 0, z0, vol.x1, G - 5, vol.z1, I.stone);
-  vol.fill(x0, G - 4, z0, vol.x1, G - 2, vol.z1, I.dirt);
-  vol.fill(x0, G - 1, z0, vol.x1, G - 1, vol.z1, I.floor);
-
-  const regions = regionsFor(x0, z0, vol.x1, vol.z1).map(([rx, rz]) => regionPlan(rx, rz, seed));
-  // 1. Underground systems first (they only carve below the ground), 2. the maze, 3. features on top.
-  for (const plan of regions) if (vol.overlaps(plan.X0 - 40, plan.Z0 - 40, plan.X0 + RS + 40, plan.Z0 + RS + 40)) buildUnderground(vol, plan);
-  for (const plan of regions) if (vol.overlaps(plan.X0, plan.Z0, plan.X0 + RS - 1, plan.Z0 + RS - 1)) drawMaze(vol, plan, I);
-  for (const plan of regions) for (const c of plan.clearings) { const m = c.kind === 'floating' ? 72 : 40; if (vol.overlaps(c.bx0 - m, c.bz0 - m, c.bx1 + m, c.bz1 + m)) buildFeature(vol, plan, c); }
-  // 4. The deep world: glowing tunnels under everything, caverns with castles, stairways down from dead ends.
-  buildDeep(vol, regions, (rx, rz) => regionPlan(rx, rz, seed));
-  // Players' own changes.
-  if (edits) for (const [x, y, z, id] of edits) vol.set(x, y, z, id);
-  return vol;
+  // The bowl world: terrain, city, trails and outlying places, all in one pass.
+  return generateBowl(x0, z0, sx, sz, seed, edits);
 }
 
 function drawMaze(vol, plan, I) {

@@ -7,11 +7,9 @@
 // Landmarks (castles, sky castles, dungeon, cave and mine entrances) appear once you've been near enough to see them;
 // opened chests are marked with a gold star. One marker of your own: click / tap a spot on the full map (or A at the
 // crosshair with a controller) to place it, again on it to remove it; the compass at the top of the screen points to it.
-import { regionPlan } from '../gen/maze.js';
 import { placeName } from '../gen/util.js';
 import { T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
-import { floatingInfo, castleIdentity, deepIdentity } from '../gen/castle.js';
-import { deepInfo, entrancesOf } from '../gen/deep.js';
+import { CITY, SITES } from '../gen/bowl.js';
 const C = 32, RS = 192;
 const DB = 'skyforge-labyrinth', STORE = 'map';
 const UNDER = { dungeon: 'Dungeon', caves: 'Caves', tunnels: 'Mine' };
@@ -117,32 +115,18 @@ export class ExploreMap {
       if (have) { have.label = label; have.icon = icon; have.known = true; } else this.marks.set(key, { k: key, x, z, icon, label, found: false, known: true });
     }
   }
-  // Rumours: every big landmark within ~8 regions shows on the map (dim, with a "?") before you find it, so you
-  // know where to head; the labyrinth paths themselves stay hidden until you walk them.
+  // Rumours: the city and every outlying place show on the map (dim, with a "?") before you find them, so you
+  // know where to head.
   scout(px, pz) {
-    if (!this.scanned) { this.scanned = new Set(); this.scanQ = []; }
-    const rx0 = Math.floor(px / RS), rz0 = Math.floor(pz / RS);
-    if (this.scanFrom !== rx0 + ',' + rz0) {
-      this.scanFrom = rx0 + ',' + rz0;
-      this.scanQ = [];
-      for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) if (!this.scanned.has((rx0 + dx) + ',' + (rz0 + dz))) this.scanQ.push([dx * dx + dz * dz, rx0 + dx, rz0 + dz]);
-      this.scanQ.sort((a, b) => b[0] - a[0]);
-    }
-    for (let n = 0; n < 3 && this.scanQ.length; n++) {
-      const [, rx, rz] = this.scanQ.pop(), k = rx + ',' + rz;
-      if (this.scanned.has(k)) continue;
-      this.scanned.add(k);
-      const plan = regionPlan(rx, rz, this.seed);
-      const add = (x, z, icon, label) => { const key = `${Math.round(x)},${Math.round(z)}`; if (!this.marks.has(key)) this.marks.set(key, { k: key, x, z, icon, label, found: false }); };
-      for (const c of plan.clearings) {
-        if (c.kind === 'floating') { const f = floatingInfo(plan); if (f) add(f.cx, f.cz, '☁', `${f.name}`); }
-        else if (c.kind === 'castle' || c.kind === 'ruins' || c.kind === 'skycastle') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, c.kind === 'skycastle' ? '☁' : '♜', id.name); }
-        else if (/Entrance$/.test(c.kind)) { const t = c.kind.replace('Entrance', ''); add(Math.floor((c.bx0 + c.bx1) / 2), Math.floor((c.bz0 + c.bz1) / 2), t === 'caves' ? '◒' : t === 'tunnels' ? '⛏' : '⚱', `${UNDER[t]} of ${placeName(c.seed)}`); }
-      }
-      // The deep: castles in glowing caverns far below, and the stairways down to them.
-      const d = deepInfo(plan);
-      if (d) add((d.c.bx0 + d.c.bx1 + 1) / 2, (d.c.bz0 + d.c.bz1 + 1) / 2, '✧', deepIdentity(d.c).name);
-      for (const e of entrancesOf(plan)) add(Math.floor(e.x), Math.floor(e.z), '⇩', 'Stairway to the Deep');
+    if (!this.scanned) this.scanned = new Set();
+    if (this.scanned.has('bowl')) return;
+    this.scanned.add('bowl');
+    const add = (x, z, icon, label) => { const key = `${Math.round(x)},${Math.round(z)}`; if (!this.marks.has(key)) this.marks.set(key, { k: key, x, z, icon, label, found: false }); };
+    add(CITY.x, CITY.z, '♜', 'The City');
+    for (const s of SITES) {
+      const x = Math.cos(s.a) * s.d, z = Math.sin(s.a) * s.d;
+      const icon = s.kind === 'castle' ? '♜' : s.kind === 'tower' ? '☁' : s.kind === 'mine' ? '⛏' : s.kind === 'lake' ? '◒' : s.kind === 'shrine' ? '✧' : '♜';
+      add(x, z, icon, s.name);
     }
   }
   onEdit(x, z) {

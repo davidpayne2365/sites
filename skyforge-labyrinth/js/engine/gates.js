@@ -3,7 +3,6 @@
 // leaves on hinges that swing slowly open as you walk up, away from you, and close again once you've gone.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { regionPlan, RS, RC, P } from '../gen/maze.js';
 import { T_SHAPE, SHAPE } from '../blocks.js';
 
 const LEAF_W = 2, BASE_H = 3.05, ARCH = 0.55;
@@ -57,23 +56,9 @@ export class Gates {
     this.live = new Map();  // key -> gate
     this.t = 0;
   }
-  // Every opening between a corridor and a clearing in a region.
+  // (no gates in the bowl world)
   spotsOf(rx, rz) {
-    const key = rx + ',' + rz;
-    if (this.plans.has(key)) return this.plans.get(key);
-    const plan = regionPlan(rx, rz, this.seed), C = plan.clear, out = [];
-    const X0 = rx * RS, Z0 = rz * RS;
-    for (let j = 0; j < RC; j++) for (let i = 0; i < RC; i++) {
-      // Across x: the wall between cells (i-1, j) and (i, j).
-      if (i > 0 && plan.openE[i - 1 + j * RC] && (C[i - 1 + j * RC] >= 0) !== (C[i + j * RC] >= 0))
-        out.push({ key: `x${X0 + i * P},${Z0 + j * P}`, axis: 'x', x: X0 + i * P, z: Z0 + j * P + 2 });
-      // Across z: the wall between cells (i, j-1) and (i, j).
-      if (j > 0 && plan.openS[i + (j - 1) * RC] && (C[i + (j - 1) * RC] >= 0) !== (C[i + j * RC] >= 0))
-        out.push({ key: `z${X0 + i * P},${Z0 + j * P}`, axis: 'z', x: X0 + i * P + 2, z: Z0 + j * P });
-    }
-    this.plans.set(key, out);
-    if (this.plans.size > 300) this.plans.delete(this.plans.keys().next().value);
-    return out;
+    return [];
   }
   // The opening must really be open (nothing built across it) before a gate goes in.
   clear(s) {
