@@ -159,7 +159,6 @@
   body.touch.hasride #bRide { display: flex; }
   #bRun { right: 190px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); font-size: 11px; }
   body.touch.riding #bSneak { display: none; }
-  body.touch #cityBtn { display: none; }  /* (phones use the Homestone in slot 2 instead) */  /* no sneaking on a dinosaur */
   /* On touch screens the health bars go up top, out of the way of the buttons. */
   body.touch #dinoBar { bottom: auto !important; top: calc(106px + env(safe-area-inset-top, 0px)) !important; }
   body.touch #bossBar { top: calc(140px + env(safe-area-inset-top, 0px)) !important; }
@@ -190,6 +189,16 @@
   .menu .gfxrow select { flex: 1; min-width: 120px; }
   .menu .gfxrow .perfrow { margin-left: auto; min-width: 0; font-size: 13px; }
   .card details.controls { margin-top: 6px; }
+  /* The menu: one simple column of buttons, Play at the top (like a console game's pause menu). */
+  .menu .mlist { display: flex; flex-direction: column; gap: 8px; }
+  .menu .mlist > button { width: 100%; margin: 0; padding: 11px 10px; font: inherit; font-weight: 800; font-size: 17px; letter-spacing: 0.03em; text-align: center;
+    border-radius: 10px; border: 1px solid rgba(212,175,90,0.45); background: rgba(255,255,255,0.06); color: #efe4c8; cursor: pointer; }
+  .menu .mlist > button:hover { background: rgba(212,175,90,0.16); }
+  .menu #setPanel { display: flex; flex-direction: column; gap: 8px; } .menu #setPanel[hidden] { display: none; }
+  .card .ptitle { display: none; font-family: 'Cinzel', Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c766; text-align: center; margin: 2px 0 4px; letter-spacing: 0.08em; }
+  #overlay.paused .card .ptitle { display: block; }
+  #overlay.paused .card .crest, #overlay.paused .card h1, #overlay.paused .card .orn { display: none; }
+  #overlay .card details.controls > summary { display: none; } /* (opened from ❓ How to play) */
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: radial-gradient(ellipse at center, rgba(10,14,22,0.55), rgba(10,14,22,0.85)); cursor: pointer; z-index: 10; }
   #overlay.hidden { display: none; }
@@ -385,19 +394,32 @@
       <path d="M46 24V10l14-6 14 6v14"/><path d="M60 4V-6"/><path d="M60 -6l10 3-10 3"/>
       <path d="M19 40V30l5-6 5 6v10"/><path d="M85 40V30l5-6 5 6v10"/><circle cx="60" cy="38" r="3"/></g></svg></div>
     <h1><span class="t1">Skyforge</span><span class="t2">Wilds</span></h1>
+    <div class="ptitle">Paused</div>
     <div class="orn" aria-hidden="true"><i></i>✦<i></i></div>
     <div class="pref iosfs" hidden>📱 For full screen on iPhone: tap Share <b>⬆</b>, then <b>Add to Home Screen</b>, and play from the new icon</div>
     <div class="menu">
       <button type="button" class="go" id="goText">Click to play</button>
-      <div class="mrow musicrow"><button type="button" id="skillsBtn">📈 Skills</button><button type="button" id="gearBtn">🎒 Gear</button><button type="button" id="cityBtn">🏰 City</button><button type="button" id="onlineBtn">🌐 Online</button><button type="button" id="bindsBtn">🎮 Controls</button><button type="button" id="homeBtn">⛰ Start</button></div>
+      <div class="mlist">
+        <button type="button" id="skillsBtn">📈 Skills</button>
+        <button type="button" id="gearBtn">🎒 Gear</button>
+        <button type="button" id="mapBtn">🗺 Map</button>
+        <button type="button" id="cityBtn">🏰 Back to Thrain</button>
+        <button type="button" id="onlineBtn">🌐 Online</button>
+        <button type="button" id="bindsBtn">🎮 Controls</button>
+        <button type="button" id="musicBtn">♪ Music</button>
+        <button type="button" id="setBtn">⚙ Settings</button>
+        <div id="setPanel" hidden>
       <div class="mbox"><h2>Sound</h2>
         <label class="sw"><span>Music</span><input type="checkbox" id="swMusic"></label>
         <label class="sw"><span>Sound effects</span><input type="checkbox" id="swSfx"></label>
         <label class="sw"><span>Weather &amp; ambience</span><input type="checkbox" id="swAmb"></label>
         <label class="sw"><span>Boss roars</span><input type="checkbox" id="swRoar"></label>
-        <button type="button" id="musicBtn" class="mlink">♪ Albums &amp; volume</button>
       </div>
       <div class="mbox setting gfxrow"><h2>Graphics</h2><select id="gfxSel"><option value="auto">Auto</option><option value="low">Low (cool and quiet)</option><option value="medium">Medium</option><option value="high">High</option></select><label><input type="checkbox" id="fpsChk"> Show FPS</label><span class="perfrow"><b id="perfFps">…</b><span id="perfLoad"></span></span></div>
+        </div>
+        <button type="button" id="helpBtn">❓ How to play</button>
+        <button type="button" id="homeBtn">⛰ Back to the summit</button>
+      </div>
     <details class="controls"><summary>How to play</summary>
     <div class="cols">
       <div>
