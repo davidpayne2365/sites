@@ -198,15 +198,17 @@ export class Creatures {
     for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: b.king ? ['king', 'orc', 'orc', 'archer', 'archer'] : escort(b), boss: b, t: b.king ? 1 : b.t ?? 0 });
     return out;
   }
-  spawn(kind, x, z, camp, boss, y0, t = 0) {
+  spawn(kind, x, z, camp, boss, y0, t = 0, elite) { // (elite: undefined rolls the dice; a name or null decides)
     const K = KINDS[kind], y = (y0 ?? groundY(Math.floor(x), Math.floor(z), this.seed)) + 0.5; // (y0: inside a mountain hall)
     const root = makeBody(kind); root.position.set(x, y, z); this.scene.add(root);
     const maxHp = Math.round(K.hp * (1 + 1.8 * t)), dmg = K.dmg * (1 + 0.9 * t);
     const c = { kind, K, root, pos: root.position, vel: new THREE.Vector3(), yaw: Math.random() * 6.28, hp: maxHp, maxHp, dmg, t, wind: 0, stun: 0, cd: 1 + Math.random(),
       home: new THREE.Vector3(x, y, z), phase: 0, atk: 0, hitT: 0, dead: 0, camp, boss, wander: null, wanderT: 0, ground: false };
+    c.nid = this.nidN = (this.nidN || 0) + 1; // (its number, for online play)
     // Elites (farther out, more often): stronger, glowing, with better loot.
-    if (!K.boss && !boss && t > 0.12 && Math.random() < 0.06 + 0.14 * t) {
-      c.elite = ['Fiery', 'Armoured', 'Swift', 'Vampiric'][Math.floor(Math.random() * 4)];
+    if (elite === undefined) elite = !K.boss && !boss && t > 0.12 && Math.random() < 0.06 + 0.14 * t ? ['Fiery', 'Armoured', 'Swift', 'Vampiric'][Math.floor(Math.random() * 4)] : null;
+    if (elite) {
+      c.elite = elite;
       c.maxHp = c.hp = Math.round(c.maxHp * 2.2); c.dmg *= 1.3; root.scale.setScalar(1.15);
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 40; const g = cv.getContext('2d');
       g.font = '800 24px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#ffcf3a';
@@ -241,6 +243,7 @@ export class Creatures {
   removeBody(c) { this.scene.remove(c.root); if (c.tag) this.scene.remove(c.tag); if (c.bar) { this.scene.remove(c.bar); c.bar.material.dispose(); c.bar = null; } }
   // players: who camps wake up for; extra: other things foes go for (parked dinosaurs), which wake no camps themselves.
   update(dt, players, extra = []) {
+    if (this.puppet) return this.puppetUpdate(dt, players); // (online, joined: the host runs the foes)
     this.t -= dt;
     if (this.t <= 0) { this.t = 0.5; this.manage(players); }
     const all = extra.length ? [...players, ...extra] : players;
@@ -411,6 +414,13 @@ export class Creatures {
   // dot: damage over time (a burn): no hop, no shake, a small orange number.
   hit(c, dmg, kx, kz, stagger = 0, interrupt = true, dot = false) {
     if (c.hp <= 0) return;
+    if (this.netHit) { // online, joined: the blow goes to the host's game (it works out what happens); it shows here at once
+      this.netHit(c, dmg, kx, kz, stagger, interrupt, dot);
+      if (!dot) c.hitT = 0.15;
+      this.floatNum(c.pos, String(Math.max(1, Math.round(dmg * (c.elite === 'Armoured' ? 0.5 : 1)))), dot ? '#ff9a3a' : stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
+      if (this.hooks.juice && !dot) this.hooks.juice(stagger > 0 ? 'heavy' : 'hit');
+      return;
+    }
     if (c.down > 0 && !(stagger > 0 || dot)) { this.floatNum(c.pos, 'heavy blow!', '#9ad8ff'); return; } // (only a heavy blow or fire keeps it down)
     if (c.K.armoured && (kx || kz)) { // a golem's front is stone: hit it from behind
       const l = Math.hypot(kx, kz), dot2 = (kx * -Math.sin(c.yaw) + kz * -Math.cos(c.yaw)) / l;
@@ -438,6 +448,59 @@ export class Creatures {
       if (camp.members.every(m => m.hp <= 0)) { this.cleared.set(camp.key, performance.now()); if (this.hooks.campCleared) this.hooks.campCleared(camp, c.pos); }
     }
   }
+  // --- Online play --------------------------------------------------------------------------------------------
+  // Hosting: the foes near any of the given spots, small enough to send ten times a second.
+  snap(pts) {
+    const out = [], r = v => Math.round(v * 100) / 100;
+    for (const c of this.list) {
+      if (c.dead > 0.8 || !pts.some(p => Math.hypot(p.x - c.pos.x, p.z - c.pos.z) < 140)) continue;
+      out.push([c.nid, c.kind, r(c.pos.x), r(c.pos.y), r(c.pos.z), r(c.yaw), Math.ceil(Math.max(0, c.hp)), c.maxHp, c.elite || 0, r(c.wind > 0 ? 1 - c.wind / c.K.wind : 0), c.stun > 0 ? 1 : 0, r(c.atk), c.down > 0 ? 1 : 0, c.burn ? 1 : 0, r(c.t)]);
+    }
+    return out;
+  }
+  // Joined: make the foes here match the host's.
+  applySnap(arr) {
+    const map = this.puppets || (this.puppets = new Map()), seen = new Set();
+    for (const [nid, kind, x, y, z, yaw, hp, maxHp, elite, wf, stun, atk, down, burn, t] of arr) {
+      if (!KINDS[kind]) continue;
+      seen.add(nid);
+      let c = map.get(nid);
+      if (!c) { c = this.spawn(kind, x, z, null, null, y - 0.5, t, elite || null); c.nid = nid; c.yaw = yaw; c.goal = new THREE.Vector3(x, y, z); map.set(nid, c); }
+      c.goal.set(x, y, z); c.goalYaw = yaw; c.maxHp = maxHp; c.wf = wf; c.stun = stun; c.down = down; c.burnSeen = burn; c.atk = Math.max(c.atk, atk);
+      if (hp <= 0 && c.hp > 0) c.dead = 0.001;
+      c.hp = hp;
+    }
+    for (const [nid, c] of map) if (!seen.has(nid) && c.hp > 0) { this.removeBody(c); c.dead = 9; map.delete(nid); }
+  }
+  puppetUpdate(dt, players) {
+    for (const c of this.list) {
+      const K = c.K;
+      if (c.tag) c.tag.position.set(c.pos.x, c.pos.y + (K.barY ?? 2.0) * K.size * 1.15 + 0.8, c.pos.z);
+      if (c.hp <= 0) { if (c.bar) c.bar.visible = false; c.dead += dt; c.root.rotation.z = Math.min(1.5, c.dead * 3); continue; }
+      const k = 1 - Math.exp(-dt * 12), ox = c.pos.x, oz = c.pos.z;
+      if (c.goal) c.pos.lerp(c.goal, k);
+      const dy = Math.atan2(Math.sin((c.goalYaw ?? c.yaw) - c.yaw), Math.cos((c.goalYaw ?? c.yaw) - c.yaw)); c.yaw += dy * k;
+      const moving = Math.hypot(c.pos.x - ox, c.pos.z - oz) > dt * 0.4 ? 1 : 0; c.phase += dt * K.speed * 2.2 * moving;
+      if (c.hitT > 0) c.hitT -= dt; c.atk = Math.max(0, c.atk - dt * 3);
+      if (c.bar) {
+        const n = Math.max(1, Math.round(20 * c.hp / c.maxHp)); c.bar.visible = c.hp < c.maxHp;
+        if (n !== c.barN) { c.barN = n; c.bar.material.map = this.barMap(n); }
+        c.bar.position.set(c.pos.x, c.pos.y + (K.barY ?? 2.0) * K.size + 0.35, c.pos.z);
+      }
+      // What a blow of yours did to it (burning, frozen) goes to the host's game.
+      if (c.burn) { if (this.netFx) this.netFx(c, { burn: c.burn }); c.burn = null; }
+      if (c.slowT > 0) { if (this.netFx) this.netFx(c, { slow: c.slowT }); c.slowT = 0; }
+      const wf = c.wf || 0;
+      for (const m of c.root.userData.mats) m.emissive.setRGB(c.hitT > 0 ? 0.6 : c.burnSeen ? 0.55 : wf * 0.7, c.hitT > 0 ? 0 : c.burnSeen ? 0.2 : wf * 0.3, 0);
+      c.root.rotation.x = c.stun ? -0.3 : 0; c.root.rotation.z = c.down ? 1.4 : 0;
+      c.root.rotation.y = c.yaw;
+      pose(c.root, c.phase, moving, c.atk, wf);
+    }
+    this.list = this.list.filter(c => { if (c.dead > 1.6) { this.removeBody(c); if (this.puppets) this.puppets.delete(c.nid); return false; } return true; });
+    this.moveNums(dt); this.moveArrows(dt, players);
+  }
+  // Back to running the foes here (left the game, or the host left): the copies go.
+  clearPuppets() { for (const c of this.list) this.removeBody(c); this.list = []; if (this.puppets) this.puppets.clear(); }
   boss() { for (const c of this.list) if (c.K.boss && c.hp > 0) return c; return null; }
   // Healing herbs, dropped by fallen foes (always by a boss): walk over one to heal.
   dropHerb(pos) {
@@ -456,6 +519,7 @@ export class Creatures {
   // Arrows: from archers at players, or from the player's bow at creatures.
   // kind: null (an arrow), 'web' (slows you) or 'fire' (a fireball: flies straight, burns).
   shoot(x, y, z, tx, ty, tz, speed, dmg, fromPlayer, dir, kind = null) {
+    if (this.onShot && !fromPlayer) this.onShot([x, y, z, tx, ty, tz, speed, dmg, kind]); // (online, hosting: the shot flies in the other games too)
     const v = new THREE.Vector3();
     if (dir) v.copy(dir).multiplyScalar(speed);
     else { v.set(tx - x, ty - y, tz - z); const d = v.length(); v.multiplyScalar(speed / d); if (kind !== 'fire') v.y += 7.5 * d / speed; } // aim a little high (they drop)

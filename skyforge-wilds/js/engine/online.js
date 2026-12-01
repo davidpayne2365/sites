@@ -1,0 +1,140 @@
+// Online play: two to four people in one world, over the internet. One hosts (their game runs the foes for everyone:
+// where they go, who they hit, when they die); the others join with the host's room code and see the same foes,
+// fight them and get hurt by them. Everyone sees everyone else move, ride and break blocks. Each player keeps their
+// own quests, loot and chests. The messages go through a small relay on the same Cloudflare Worker as the game
+// (server/relay.js): it just passes them on to the others in the room.
+//
+// Messages (JSON): hello {id, name, host, seed} · p {id, x, y, z, yaw, pitch, d (dinosaur species or -1), sn (sneaking),
+// bz (busy), f (host only: the foes near the others)} · b {x, y, z, id} (a block) · hit {to, n, dmg, kx, kz, st, ir, dot}
+// · fx {to, n, burn, slow} · stun {to, n} · hurt {to, dmg, n, kind, elite, x, y, z} · shot {a: shoot's arguments}
+// · died {n, kind, elite, t, x, y, z, boss} · and from the relay: room {ids}, join {id}, leave {id}.
+import * as THREE from 'three';
+import { KINDS } from './creatures.js';
+
+const WORDS = ['WOLF', 'RAPTOR', 'STONE', 'RIVER', 'EMBER', 'FROST', 'GULL', 'OAK', 'STORM', 'FANG', 'TIDE', 'PEAK'];
+const NAME_KEY = 'skyforge.wilds.netname';
+
+export function createOnline(ctx) {
+  const { creatures, remotePlayers, world, locals, toast, cfg } = ctx;
+  const me = Math.random().toString(36).slice(2, 10);
+  const O = { me, ws: null, room: null, role: null, hostId: null, peers: new Map(), proxies: new Map(), status: 'Not connected' };
+  let name = 'Player'; try { name = localStorage.getItem(NAME_KEY) || 'Player'; } catch (e) { /* ignore */ }
+  O.name = () => name;
+  O.setName = n => { name = (n || 'Player').slice(0, 16); try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ignore */ } };
+  const send = m => { if (O.ws && O.ws.readyState === 1) O.ws.send(JSON.stringify(m)); };
+  O.send = send;
+  O.active = () => !!(O.ws && O.ws.readyState === 1);
+  O.isHost = () => O.role === 'host' && O.active();
+  O.isGuest = () => O.role === 'guest' && O.active() && !!O.hostId;
+  O.onChange = () => {};
+  const setStatus = s => { O.status = s; O.onChange(); };
+
+  O.newCode = () => WORDS[Math.floor(Math.random() * WORDS.length)] + '-' + String(1000 + Math.floor(Math.random() * 9000));
+  O.host = () => O.connect(O.newCode(), 'host');
+  O.join = code => O.connect(String(code || '').trim().toUpperCase(), 'guest');
+  O.connect = (code, role) => {
+    if (!/^[A-Z0-9-]{3,16}$/.test(code)) { setStatus('That code doesn\'t look right (like WOLF-4821)'); return; }
+    O.leave(true);
+    O.room = code; O.role = role; O.hostId = role === 'host' ? me : null;
+    setStatus(role === 'host' ? `Starting room ${code}…` : `Joining ${code}…`);
+    const url = location.origin.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(code) + '&id=' + me;
+    let ws; try { ws = new WebSocket(url); } catch (e) { setStatus('Could not connect'); return; }
+    O.ws = ws;
+    ws.onopen = () => { send({ t: 'hello', id: me, name, host: role === 'host', seed: cfg.seed }); setStatus(role === 'host' ? `Hosting ${code}: waiting for players` : `Connected to ${code}: looking for the host…`); };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } handle(m); };
+    ws.onclose = () => { if (O.ws !== ws) return; O.ws = null; cleanup(); setStatus(O.room ? 'Disconnected' : 'Not connected'); if (O.room) toast('Online: disconnected'); };
+    ws.onerror = () => setStatus('Could not reach the room');
+  };
+  O.leave = quiet => {
+    const ws = O.ws; O.ws = null; O.room = null; O.role = null; O.hostId = null;
+    if (ws) try { ws.close(); } catch (e) { /* ignore */ }
+    cleanup(); if (!quiet) setStatus('Not connected');
+  };
+  // Back to a game of your own: no copies of someone else's foes, no one else's avatar.
+  function cleanup() {
+    for (const id of [...O.peers.keys()]) dropPeer(id);
+    if (creatures.puppet) { creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); }
+    creatures.onShot = null;
+  }
+  function dropPeer(id) {
+    const p = O.peers.get(id); if (!p) return;
+    O.peers.delete(id); O.proxies.delete(id); remotePlayers.remove(id);
+    if (id === O.hostId && O.role === 'guest') { O.hostId = null; creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); toast('The host left: your world runs its own foes again'); setStatus(`In ${O.room}: the host left`); }
+    else toast(`${p.name} left`);
+    O.onChange();
+  }
+  function becomeGuestOf(id) {
+    O.hostId = id;
+    creatures.clearPuppets(); creatures.puppet = true;
+    creatures.netHit = (c, dmg, kx, kz, st, ir, dot) => send({ t: 'hit', to: O.hostId, n: c.nid, dmg, kx, kz, st, ir, dot });
+    creatures.netFx = (c, fx) => send({ t: 'fx', to: O.hostId, n: c.nid, ...fx });
+  }
+  function handle(m) {
+    if (m.t === 'room') { if (O.role === 'guest' && !m.ids.length) setStatus(`No one is in ${O.room} yet: check the code`); return; }
+    if (m.t === 'join') { send({ t: 'hello', id: me, name, host: O.role === 'host', seed: cfg.seed, to: m.id }); return; }
+    if (m.t === 'leave') { dropPeer(m.id); return; }
+    if (m.to && m.to !== me) return;
+    if (m.t === 'hello') {
+      const fresh = !O.peers.has(m.id);
+      O.peers.set(m.id, { id: m.id, name: String(m.name || 'Player').slice(0, 16), host: !!m.host });
+      if (fresh) { toast(`${O.peers.get(m.id).name} joined`); if (!O.peers.get(m.id).seen) send({ t: 'hello', id: me, name, host: O.role === 'host', seed: cfg.seed, to: m.id }); }
+      O.peers.get(m.id).seen = true;
+      if (m.host && O.role === 'guest' && O.hostId !== m.id) {
+        if (m.seed !== cfg.seed) toast('Different worlds! Both of you need the same world seed');
+        becomeGuestOf(m.id); O.teleport = true;
+      }
+      if (O.role === 'host') creatures.onShot = a => send({ t: 'shot', a });
+      setStatus(O.role === 'host' ? `Hosting ${O.room}: ${O.peers.size + 1} playing` : `In ${O.room}: ${O.peers.size + 1} playing`);
+      return;
+    }
+    const peer = O.peers.get(m.id);
+    if (m.t === 'p' && peer) {
+      remotePlayers.upsert(m.id, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, pitch: m.pitch, d: m.d, name: peer.name });
+      // The host's game treats you as one more player its foes can see and chase.
+      let px = O.proxies.get(m.id);
+      if (!px) { px = { remote: m.id, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hp: 1, ready: true }; O.proxies.set(m.id, px); }
+      px.pos.set(m.x, m.y, m.z); px.hp = m.hp ?? 1; px.sneaking = !!m.sn; px.busy = !!m.bz;
+      if (m.f && O.isGuest() && m.id === O.hostId) creatures.applySnap(m.f);
+      if (O.teleport && m.id === O.hostId && locals[0]) { O.teleport = false; locals[0].pos.set(m.x + 1.5, m.y + 0.5, m.z + 1.5); locals[0].vel.set(0, 0, 0); toast(`You join ${peer.name}`); }
+      return;
+    }
+    if (m.t === 'b') { world.set(m.x, m.y, m.z, m.id, 'remote'); return; }
+    const foe = n => creatures.list.find(c => c.nid === n && c.hp > 0);
+    if (m.t === 'hit' && O.isHost()) { const c = foe(m.n); if (c) { c.lastHitBy = m.id; creatures.hit(c, +m.dmg || 0, +m.kx || 0, +m.kz || 0, +m.st || 0, m.ir !== false, !!m.dot); } return; }
+    if (m.t === 'fx' && O.isHost()) { const c = foe(m.n); if (c) { if (m.burn) c.burn = { t: +m.burn.t || 3, dps: +m.burn.dps || 1 }; if (m.slow) c.slowT = Math.max(c.slowT || 0, +m.slow); } return; }
+    if (m.t === 'stun' && O.isHost()) { const c = foe(m.n); if (c) { c.stun = 1.2; c.wind = 0; } return; }
+    if (m.t === 'hurt' && locals[0]) {
+      const c = foe(m.n), from = c || { pos: new THREE.Vector3(m.x, m.y, m.z), kind: m.kind, elite: m.elite };
+      const before = c ? c.stun : 0;
+      ctx.hurtPlayer(locals[0], +m.dmg || 0, from);
+      if (c && c.stun > before) { c.stun = 1; send({ t: 'stun', to: O.hostId, n: c.nid }); } // (a perfect block staggers it in the host's game too)
+      return;
+    }
+    if (m.t === 'shot' && O.isGuest() && Array.isArray(m.a)) { const [x, y, z, tx, ty, tz, speed, dmg, kind] = m.a; creatures.shoot(x, y, z, tx, ty, tz, speed, dmg, false, null, kind); return; }
+    if (m.t === 'died' && O.isGuest()) {
+      // Everyone near gets their own share: loot, and a quest's boss counts for you too.
+      const c = creatures.list.find(q => q.nid === m.n);
+      if (c && c.hp > 0) { c.hp = 0; c.dead = 0.001; }
+      const p = locals[0];
+      if (p && Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < 60) ctx.died(c || { kind: m.kind, K: KINDS[m.kind], elite: m.elite || null, t: m.t2 || 0, pos: new THREE.Vector3(m.x, m.y, m.z), camp: null }, m.boss);
+    }
+  }
+  // Hosting: when one of your foes falls, everyone hears.
+  O.foeDied = c => { if (O.isHost()) send({ t: 'died', n: c.nid, kind: c.kind, elite: c.elite || 0, t2: c.t, x: c.pos.x, y: c.pos.y, z: c.pos.z, boss: c.boss ? c.boss.key : null }); };
+  // Hosting: one of your foes hit someone in another game (their own game works out blocks and dodges).
+  O.hurtRemote = (px, dmg, from) => {
+    if (from && from.arrow) return; // (arrows fly in their game too, and hit them there)
+    send({ t: 'hurt', to: px.remote, dmg, n: from && from.nid, kind: from && from.kind, elite: from && from.elite, x: from && from.pos ? from.pos.x : 0, y: from && from.pos ? from.pos.y : 0, z: from && from.pos ? from.pos.z : 0 });
+  };
+  // Ten times a second: where you are (and, hosting, the foes near each of the others).
+  O.tick = (p, s) => {
+    if (!O.active()) return;
+    const m = { t: 'p', id: me, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(2), pitch: +s.pitch.toFixed(2), d: p.dino ? p.dino.sp : -1, hp: Math.ceil(p.hp || 0), sn: p.sneaking ? 1 : 0, bz: ctx.busy(p) ? 1 : 0 };
+    if (O.isHost() && O.proxies.size) m.f = creatures.snap([...O.proxies.values()].map(q => q.pos));
+    send(m);
+  };
+  O.block = (x, y, z, id) => send({ t: 'b', x, y, z, id });
+  // The others, for your foes to chase (hosting only).
+  O.targets = () => (O.isHost() ? [...O.proxies.values()].filter(q => O.peers.has(q.remote)) : []);
+  return O;
+}

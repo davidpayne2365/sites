@@ -9,7 +9,7 @@ import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE } from './blocks
 import { World } from './engine/chunks.js';
 import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
-import { Dinos, SPECIES } from './engine/dinos.js';
+import { Dinos, SPECIES, buildDino } from './engine/dinos.js';
 import { FarTrees } from './engine/fartrees.js';
 import { Weather } from './engine/weather.js';
 import { Townsfolk } from './engine/townsfolk.js';
@@ -27,6 +27,7 @@ import { spawnPoint, CITY_H, siteOf, mountSites } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
+import { createOnline } from './engine/online.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Signposts } from './signposts.js';
@@ -389,9 +390,9 @@ const sealed = sealedGate(CFG.seed), sealedSet = new Set(sealed ? sealed.cells.m
 let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
-  arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
-  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => lootDrop(c), campCleared: camp => campCleared(camp), bossTargets: () => quests.targets(),
-  busy: p => quests.dlg.open,
+  arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => (p.remote ? 0 : skills.add('stealth', dt * 0.5)),
+  hurtPlayer: (p, dmg, from) => (p.remote ? online.hurtRemote(p, dmg, from) : p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => (p.remote ? 0 : healPlayer(p, f)), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => { lootDrop(c); online.foeDied(c); }, campCleared: camp => campCleared(camp), bossTargets: () => quests.targets(),
+  busy: p => (p.remote ? p.busy : quests.dlg.open),
 } });
 // The people of the White City (see townsfolk.js): strollers, and travellers with carts on the roads. They can die.
 const townsfolk = new Townsfolk({ scene, world, seed: CFG.seed, hooks: {
@@ -608,7 +609,7 @@ function updateCombat(dt) {
     if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * (1 + (loot.stats().fx.regen || 0)) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
   }
-  creatures.update(dt, locals.filter(p => p.ready), locals[0] ? [...dinos.targets(), ...townsfolk.targets(locals[0].pos.x, locals[0].pos.z)] : dinos.targets());
+  creatures.update(dt, [...locals.filter(p => p.ready), ...online.targets()], locals[0] ? [...dinos.targets(), ...townsfolk.targets(locals[0].pos.x, locals[0].pos.z)] : dinos.targets());
   townsfolk.update(dt, locals[0]);
   loot.update(dt, locals.filter(p => p.ready));
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
@@ -678,7 +679,8 @@ function homeSpot() {
 //   net.onLocalPlayer(state, slot)  -> called ~10x per second per local player with { x, y, z, yaw, pitch }
 // Incoming data goes through Game.world.set(x,y,z,id,'remote') and Game.players.upsert / remove.
 // ---------------------------------------------------------------------------
-const net = { onLocalBlock() {}, onLocalPlayer() {} };
+// Online play (see engine/online.js): these send your blocks and where you are to the others.
+const net = { onLocalBlock: (x, y, z, id) => online.block(x, y, z, id), onLocalPlayer: (s, slot) => { if (slot === 0 && locals[0]) online.tick(locals[0], s); } };
 
 
 // ---------------------------------------------------------------------------
@@ -718,13 +720,27 @@ const remotePlayers = {
       this.map.set(id, p);
     }
     p.target.set(s.x, s.y, s.z); p.yaw = s.yaw || 0; p.pitch = s.pitch || 0;
+    if (s.name && s.name !== p.name) { p.name = s.name; if (p.tag) { scene.remove(p.tag); p.tag.material.map.dispose(); } p.tag = nameTag(s.name); scene.add(p.tag); }
+    const d = s.d ?? -1; // (riding: show their dinosaur under them)
+    if (d !== p.d) { p.d = d; if (p.dinoMesh) { scene.remove(p.dinoMesh); p.dinoMesh = null; } if (d >= 0 && SPECIES[d]) { p.dinoMesh = buildDino(SPECIES[d]); scene.add(p.dinoMesh); p.lift = (SPECIES[d].ht + SPECIES[d].bh * 0.6) * SPECIES[d].s - 0.6; } else p.lift = 0; }
   },
-  remove(id) { const p = this.map.get(id); if (p) { scene.remove(p.group); this.map.delete(id); } },
+  remove(id) { const p = this.map.get(id); if (p) { scene.remove(p.group); if (p.tag) scene.remove(p.tag); if (p.dinoMesh) scene.remove(p.dinoMesh); this.map.delete(id); } },
   update(dt) {
     const k = 1 - Math.exp(-dt * 12);
-    for (const p of this.map.values()) { p.group.position.lerp(p.target, k); p.group.rotation.y = p.yaw; p.head.rotation.x = p.pitch; }
+    for (const p of this.map.values()) {
+      p.pos = p.pos || p.group.position.clone(); p.pos.lerp(p.target, k);
+      p.group.position.set(p.pos.x, p.pos.y + (p.lift || 0), p.pos.z); p.group.rotation.y = p.yaw; p.head.rotation.x = p.pitch;
+      if (p.dinoMesh) { p.dinoMesh.position.copy(p.pos); p.dinoMesh.rotation.y = p.yaw; }
+      if (p.tag) p.tag.position.set(p.pos.x, p.pos.y + (p.lift || 0) + 2.4, p.pos.z);
+    }
   },
 };
+function nameTag(text) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 40; const g = cv.getContext('2d');
+  g.font = '800 24px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#bfe4ff';
+  g.strokeText(text, 128, 28); g.fillText(text, 128, 28);
+  const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthWrite: false, transparent: true })); t.scale.set(3.2, 0.5, 1); return t;
+}
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 2654435761); return h >>> 0; }
 
 // ---------------------------------------------------------------------------
@@ -735,6 +751,10 @@ function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imu
 const AVATAR_LAYER = 1;
 const hudsEl = document.getElementById('huds');
 const locals = [];
+// Online play with friends far away (host or join with a room code: the pause menu's 🌐 Online).
+const online = createOnline({ creatures, remotePlayers, world, locals, toast: m => toast(m), cfg: CFG,
+  hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), busy: p => quests.dlg.open || !!p.dead,
+  died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); } });
 
 class LocalPlayer {
   constructor(slot, pos, yaw) {
@@ -1033,7 +1053,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, townsfolk, dinos, farTrees, loot, weather, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { online, creatures, townsfolk, dinos, farTrees, loot, weather, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1076,6 +1096,36 @@ function goCity(p) {
   if (gb) {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) gb.addEventListener(ev, e => e.stopPropagation());
     gb.addEventListener('click', () => loot.open()); gb.addEventListener('touchend', e => { e.preventDefault(); loot.open(); });
+  }
+  // 🌐 Online: host a game (you get a room code to send) or join one with a code.
+  const ob = document.getElementById('onlineBtn');
+  if (ob) {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(4,6,10,.72);font:600 15px system-ui;color:#eee6d2';
+    box.innerHTML = `<div style="width:min(420px,92vw);padding:18px 20px;border-radius:14px;background:#141a24;border:1px solid rgba(255,207,74,.5);text-align:center">
+      <div style="font:800 20px system-ui;color:#ffcf4a;margin-bottom:6px">🌐 Play online</div>
+      <div style="font-size:13px;color:#aab4c4;margin-bottom:12px">One of you hosts and sends the code; the other joins with it. The host's game runs the foes for everyone.</div>
+      <label style="display:block;margin-bottom:10px">Your name <input id="onName" maxlength="16" style="font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #556;background:#0c1018;color:#fff;width:150px"></label>
+      <button type="button" id="onHost" style="font:800 15px system-ui;padding:9px 18px;border-radius:999px;border:1px solid #ffcf4a;background:rgba(255,207,74,.22);color:#ffcf4a;margin:4px">Host a game</button>
+      <div style="margin:10px 0 4px"><input id="onCode" placeholder="WOLF-4821" maxlength="16" style="font:800 16px system-ui;text-transform:uppercase;padding:7px 10px;border-radius:8px;border:1px solid #556;background:#0c1018;color:#fff;width:120px;text-align:center">
+      <button type="button" id="onJoin" style="font:800 15px system-ui;padding:8px 16px;border-radius:999px;border:1px solid #7fd0ff;background:rgba(127,208,255,.18);color:#7fd0ff;margin:4px">Join</button></div>
+      <div id="onStatus" style="margin:10px 0;min-height:20px;color:#cfe6ff"></div>
+      <div id="onBig" style="font:900 30px system-ui;letter-spacing:2px;color:#fff;min-height:6px"></div>
+      <button type="button" id="onLeave" style="font:700 14px system-ui;padding:7px 14px;border-radius:999px;border:1px solid #888;background:transparent;color:#ccc;margin:8px 4px 0">Leave</button>
+      <button type="button" id="onClose" style="font:700 14px system-ui;padding:7px 14px;border-radius:999px;border:1px solid #888;background:transparent;color:#ccc;margin:8px 4px 0">Close</button></div>`;
+    document.body.appendChild(box);
+    for (const ev of ['click', 'touchend', 'mousedown', 'touchstart', 'keydown']) { box.addEventListener(ev, e => e.stopPropagation()); ob.addEventListener(ev, e => e.stopPropagation()); }
+    const $ = id => box.querySelector('#' + id), name = $('onName');
+    const show = () => { $('onStatus').textContent = online.status; $('onBig').textContent = online.role === 'host' && online.active() ? online.room : ''; };
+    online.onChange = show;
+    const tap = (id, fn) => { $(id).addEventListener('click', fn); $(id).addEventListener('touchend', e => { e.preventDefault(); fn(); }); };
+    const open = () => { name.value = online.name(); show(); box.style.display = 'flex'; };
+    ob.addEventListener('click', open); ob.addEventListener('touchend', e => { e.preventDefault(); open(); });
+    name.addEventListener('change', () => online.setName(name.value));
+    tap('onHost', () => { online.setName(name.value); online.host(); });
+    tap('onJoin', () => { online.setName(name.value); online.join($('onCode').value); });
+    tap('onLeave', () => online.leave());
+    tap('onClose', () => { box.style.display = 'none'; });
   }
   const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
   if (cb) {
@@ -1464,7 +1514,7 @@ function useAction(p) {
 // Taming: wear a wild dinosaur down (a raptor below a quarter of its health, the tyrannosaurus below a sixth), then
 // stay beside it for two seconds (E / A / tap). It joins your dinosaurs. Being hit or walking off breaks it.
 function tameable(p) {
-  if (p.dino) return null;
+  if (p.dino || online.isGuest()) return null; // (online, only the host can tame: the wild ones live in the host's game)
   let best = null, bd = 4.5;
   for (const c of creatures.list) {
     if (c.hp <= 0 || c.K.dino === undefined || c.hp > c.maxHp * (c.K.boss ? 0.16 : 0.25)) continue;
