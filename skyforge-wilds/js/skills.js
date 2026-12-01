@@ -93,8 +93,9 @@ export class Skills {
       <div style="font-size:12px;opacity:.7;margin:2px 0 6px">Skills grow by doing. Every 10 skill-ups raise your level. Places found: ${this.seen.size} of ${this.allPlaces().length}.</div>
       ${rows}<button type="button" class="skclose" style="margin-top:8px;padding:8px 16px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:700 14px system-ui">Close</button></div>`;
     for (const b of this.panel.querySelectorAll('.skclose, .skx')) { b.addEventListener('click', () => this.close()); b.addEventListener('touchend', e => { e.preventDefault(); this.close(); }); }
-    this.panel.hidden = false;
+    this.panel.style.display = 'flex';
   }
-  close() { if (this.panel) this.panel.hidden = true; }
-  get isOpen() { return !!this.panel && !this.panel.hidden; }
+  // (display, not the hidden attribute: the panel's own display:flex would override hidden and it would never go)
+  close() { if (this.panel) this.panel.style.display = 'none'; }
+  get isOpen() { return !!this.panel && this.panel.style.display !== 'none'; }
 }
