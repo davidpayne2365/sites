@@ -136,15 +136,17 @@ export class Creatures {
     this.nums = this.nums.filter(n => { n.t += dt; n.m.position.y += dt * 1.6; n.m.material.opacity = Math.max(0, 1 - n.t / 0.9); if (n.t > 0.9) { this.scene.remove(n.m); n.m.material.dispose(); return false; } return true; });
   }
   removeBody(c) { this.scene.remove(c.root); if (c.bar) { this.scene.remove(c.bar); c.bar.material.dispose(); c.bar = null; } }
-  update(dt, players) {
+  // players: who camps wake up for; extra: other things foes go for (parked dinosaurs), which wake no camps themselves.
+  update(dt, players, extra = []) {
     this.t -= dt;
     if (this.t <= 0) { this.t = 0.5; this.manage(players); }
+    const all = extra.length ? [...players, ...extra] : players;
     // Attack turns: at most two foes wind up on the same player at once; the rest circle and wait.
     this.turns = new Map(); for (const c of this.list) if (c.hp > 0 && c.wind > 0 && c.tgt) this.turns.set(c.tgt, (this.turns.get(c.tgt) || 0) + 1);
-    for (const c of this.list) this.think(c, dt, players);
+    for (const c of this.list) this.think(c, dt, all);
     this.moveDrops(dt, players); this.moveNums(dt);
     this.list = this.list.filter(c => { if (c.dead > 1.6) { this.removeBody(c); return false; } return true; });
-    this.moveArrows(dt, players);
+    this.moveArrows(dt, all);
   }
   // Packs of wargs that stalk travellers out in the open valley (never near the city or a camp), every minute or two.
   stalk(players) {
@@ -269,12 +271,12 @@ export class Creatures {
     }
     return n;
   }
-  hit(c, dmg, kx, kz, stagger = 0) {
+  hit(c, dmg, kx, kz, stagger = 0, interrupt = true) {
     c.hp -= dmg; c.hitT = 0.15; c.vel.y = 3; c.wanderT = 0; c.leap = null;
     this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
     if (this.hooks.juice) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
     const k = c.K.boss ? 0.04 : 0.15; c.pos.x += kx * k; c.pos.z += kz * k;
-    if (!c.K.boss || stagger > 0) { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
+    if (interrupt && (!c.K.boss || stagger > 0)) { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
     if (c.hp <= 0) {
       const camp = c.camp;
       if (c.K.boss || Math.random() < 0.35) this.dropHerb(c.pos);

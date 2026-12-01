@@ -355,11 +355,27 @@ let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
-  hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
+  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
   busy: p => quests.dlg.open,
 } });
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
-const dinos = new Dinos(scene, {});
+const dinos = new Dinos(scene, {
+  // A parked dinosaur bites the nearest foe in reach (returns which way it turned, or null).
+  defend: (d, sp) => {
+    let best = null, bd = sp.reach * (0.8 + 0.2 * sp.s) + 0.5;
+    for (const c of creatures.list) { if (c.hp <= 0) continue; const dd = Math.hypot(c.pos.x - d.x, c.pos.z - d.z); if (dd < bd && Math.abs(c.pos.y - d.y) < 3) { bd = dd; best = c; } }
+    if (!best) return null;
+    const dx = best.pos.x - d.x, dz = best.pos.z - d.z, l = Math.hypot(dx, dz) || 1;
+    creatures.hit(best, sp.bite * 0.8, dx / l * 3, dz / l * 3, 0, false); // (no stagger: a parked dino doesn't win every fight)
+    return Math.atan2(-dx, -dz);
+  },
+});
+// Foes have found a parked dinosaur.
+function hurtParked(d, dmg) {
+  const sp = SPECIES[d.sp];
+  if (dinos.hurt(d, dmg)) { toast(`${d.name} the ${sp.name} was killed while you were away. It's gone.`); sfx('break'); }
+  else if (!d.warned || performance.now() - d.warned > 20000) { d.warned = performance.now(); toast(`${d.name} is under attack!`); }
+}
 function giftDino(k, quiet) {
   const a = 1.65 + 0.5 + (k % 6) * 0.22, r = 19;
   const d = dinos.gift(k, Math.cos(a) * r, CITY_H, Math.sin(a) * r, Math.PI / 2 - a);
@@ -464,7 +480,7 @@ function updateCombat(dt) {
     if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
   }
-  creatures.update(dt, locals.filter(p => p.ready));
+  creatures.update(dt, locals.filter(p => p.ready), dinos.targets());
   quests.update(dt, locals);
   const p0 = locals[0]; if (!p0) return;
   hpBar.hidden = p0.hp >= maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);

@@ -132,6 +132,16 @@ export class Dinos {
     if (m) { if (m.userData.tag) this.scene.remove(m.userData.tag); this.dying.push({ m, t: 0 }); }
     return true;
   }
+  // Parked dinosaurs as targets for foes (each keeps one target object, so foes can take turns on it).
+  targets() {
+    const out = [];
+    for (const d of this.s.list) {
+      if (d.rider) continue;
+      const t = d.tgt || (d.tgt = { pos: new THREE.Vector3(), isDino: true, d, hp: 1 });
+      t.pos.set(d.x, d.y, d.z); t.hp = d.hp; out.push(t);
+    }
+    return out;
+  }
   // Where your parked dinosaurs are (for the map).
   marks() { return this.s.list.filter(d => !d.rider).map(d => ({ x: d.x, z: d.z, icon: '🦖' })); }
   update(dt, players) {
@@ -151,6 +161,9 @@ export class Dinos {
       if ((d.hurtT = Math.max(0, (d.hurtT || 0) - dt)) === 0 && d.hp < sp.hp) { d.hp = Math.min(sp.hp, d.hp + sp.hp * 0.02 * dt); this.saveT = this.saveT || 3; }
       let speed = 0;
       if (r) { d.x = r.pos.x; d.y = r.pos.y; d.z = r.pos.z; d.yaw = r.yaw; speed = Math.hypot(r.vel.x, r.vel.z); }
+      else if (this.hooks.defend && (d.defT = (d.defT || 0) - dt) <= 0) { // parked: bite back at a foe in reach
+        d.defT = 1.8; const yaw = this.hooks.defend(d, sp); if (yaw !== null && yaw !== undefined) { d.yaw = yaw; d.biteT = 1; }
+      }
       m.position.set(d.x, d.y, d.z); m.rotation.y = d.yaw;
       // Walk (legs swing with speed), sway the tail, breathe, bite.
       d.gait = (d.gait || 0) + dt * speed * 1.4 / sp.s;
