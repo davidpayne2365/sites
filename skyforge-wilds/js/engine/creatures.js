@@ -338,6 +338,7 @@ export class Creatures {
     if (!c.camp?.pack && Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > 45) tgt = null;
     c.tgt = tgt; if (tgt && c.camp && c.camp.guard) c.woke = true; // (once awake, it keeps after you)
     let mx = 0, mz = 0, sp = K.speed * (enraged ? 1.2 : 1) * (c.elite === 'Swift' ? 1.5 : 1);
+    if (c.tough > 0) c.tough -= dt; if (c.stagN > 0) c.stagN = Math.max(0, c.stagN - dt * 0.6); // (poise comes back over time)
     if (c.stun > 0) { c.stun -= dt; c.wind = 0; tgt = null; c.root.rotation.x = -0.3; } else c.root.rotation.x = 0; // staggered: reeling back
     if (c.stun > 0) { /* (no thinking while staggered) */ } else if (c.leap) {
       // Mid-leap: it flies straight along the line it chose, so a sidestep or roll lets it sail past.
@@ -423,7 +424,12 @@ export class Creatures {
     if (this.hooks.juice && !dot) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
     if (c.K.dino !== undefined && c.hp > 0 && c.hp <= c.maxHp * (c.K.boss ? 0.16 : 0.25) && !c.toldTame) { c.toldTame = true; this.floatNum(c.pos, 'TAME IT!', '#7dff8a', true); if (this.hooks.notice2) this.hooks.notice2(`The ${c.K.name} is weak: get close and press E / A / tap to tame it`); }
     const k = c.K.boss ? 0.04 : 0.15; this.shove(c, kx * k, kz * k);
-    if (interrupt && (!c.K.boss || stagger > 0)) { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
+    // Poise: a few quick staggers in a row and it stops flinching for a moment and hits back (no stun-locking).
+    if (interrupt && (!c.K.boss || stagger > 0) && !(c.tough > 0)) {
+      c.stagN = (c.stagN || 0) + (stagger > 1 ? 2 : 1);
+      if (c.stagN >= (c.K.size >= 1.5 ? 2 : c.K.size >= 1.1 ? 3 : 4) && c.hp > 0) { c.stagN = 0; c.tough = 2.4; c.stun = 0; c.cd = 0; this.floatNum(c.pos, '!', '#ffb030', true); }
+      else { c.wind = 0; c.stun = Math.max(c.stun, c.K.boss ? stagger : Math.max(stagger, 0.35)); }
+    }
     if (c.hp <= 0) {
       const camp = c.camp;
       if (c.K.boss || Math.random() < 0.35) this.dropHerb(c.pos);
