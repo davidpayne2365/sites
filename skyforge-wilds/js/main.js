@@ -472,6 +472,65 @@ function onHitFx(p, c, dmg, g) {
     }
   }
 }
+// Special abilities, unlocked as your skills grow, each on its own cooldown (Q / T / X / G, LB / RB / D-pad ↑ ↓, or tap
+// the bar). On foot only. They hit everything around you (or in your path) with your weapon's damage and effects.
+const ABILITIES = [
+  { id: 'whirl', name: 'Whirlwind', icon: '🌪', key: 'Q', pad: 'LB', cd: 8, ok: () => skills.lv('blade') >= 5, need: 'Blade 5', what: 'spin and hit everything around you' },
+  { id: 'dash', name: 'Dash Strike', icon: '⚡', key: 'T', pad: 'RB', cd: 6, ok: () => skills.lv('athletics') >= 8, need: 'Athletics 8', what: 'dash forward through foes' },
+  { id: 'slam', name: 'Ground Slam', icon: '💥', key: 'X', pad: 'D↑', cd: 12, ok: () => skills.lv('blade') >= 15, need: 'Blade 15', what: 'stagger everything near, even bosses' },
+  { id: 'nova', name: 'Fire Nova', icon: '🔥', key: 'G', pad: 'D↓', cd: 15, ok: () => skills.level >= 6, need: 'Level 6', what: 'set everything around you alight' },
+];
+const abBar = mkHud('left:50%;bottom:118px;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto');
+abBar.innerHTML = ABILITIES.map((a, i) => `<div data-i="${i}" title="${a.name}: ${a.what}" style="position:relative;width:46px;height:46px;border-radius:12px;background:rgba(20,16,12,.72);border:2px solid rgba(255,207,74,.5);display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;overflow:hidden"><span>${a.icon}</span><i style="position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.7) 0deg, transparent 0deg)"></i><b style="position:absolute;bottom:1px;right:4px;font:800 10px system-ui;color:#ffcf4a;text-shadow:0 1px 2px #000"></b></div>`).join('');
+for (const el of abBar.children) {
+  const go = e => { e.preventDefault(); e.stopPropagation(); useAbility(locals[0], Number(el.dataset.i)); };
+  el.addEventListener('touchstart', go, { passive: false }); el.addEventListener('mousedown', go);
+}
+const ringFx = [];
+function ring(p, r, color) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(p.pos.x, p.pos.y + 0.15, p.pos.z); scene.add(m); ringFx.push({ m, r, t: 0 });
+}
+function useAbility(p, i) {
+  const a = ABILITIES[i]; if (!p || !a || !(p.hp > 0) || p.dino || p.blocking) return;
+  if (!a.ok()) { notice(`${a.name} unlocks at ${a.need}`); return; }
+  p.abCd = p.abCd || [0, 0, 0, 0]; if (p.abCd[i] > 0) return;
+  p.abCd[i] = a.cd;
+  const g = loot.stats(), base = g.dmg * (1 + skills.f('blade')) * (inv.has('crown') ? 1.5 : 1);
+  const around = (r, fn) => { for (const c of creatures.list) { if (c.hp <= 0) continue; const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < r + c.K.size * 0.5 && Math.abs(c.pos.y - p.pos.y) < 3) fn(c, dx / d, dz / d); } };
+  if (a.id === 'whirl') { around(4.2, (c, x, z) => { creatures.hit(c, base * 1.4, x * 6, z * 6, 0.5); onHitFx(p, c, base * 1.4, g); }); ring(p, 4.2, 0xffffff); sfx('break'); shakeT = 0.2; shakeA = 5; }
+  if (a.id === 'dash') {
+    const f = new THREE.Vector3(); p.camera.getWorldDirection(f); const l = Math.hypot(f.x, f.z) || 1;
+    p.dodgeV = { x: f.x / l * 22, z: f.z / l * 22 }; p.dodgeT = 0.35; p.iframes = 0.45; p.dashT = 0.4; p.dashHit = new Set(); sfx('tap');
+  }
+  if (a.id === 'slam') { around(5.5, (c, x, z) => creatures.hit(c, base * 1.1, x * 9, z * 9, 1.6)); ring(p, 5.5, 0xc8a070); sfx('big'); shakeT = 0.35; shakeA = 10; }
+  if (a.id === 'nova') { around(6.5, c => { creatures.hit(c, base * 0.7, 0, 0, 0); c.burn = { t: 4, dps: base * 0.25 }; }); ring(p, 6.5, 0xff7a2a); sfx('big'); shakeT = 0.2; shakeA = 5; }
+  skills.add('blade', 3);
+}
+function updateAbilities(dt) {
+  for (const p of locals) {
+    if (p.abCd) for (let i = 0; i < 4; i++) p.abCd[i] = Math.max(0, p.abCd[i] - dt);
+    if (p.dashT > 0) { // the dash hits each foe it passes through once
+      p.dashT -= dt;
+      for (const c of creatures.list) if (c.hp > 0 && !p.dashHit.has(c) && Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) < 2.4 + c.K.size * 0.5) {
+        p.dashHit.add(c); const g = loot.stats(), dmg = g.dmg * (1 + skills.f('blade')) * 1.8;
+        creatures.hit(c, dmg, p.dodgeV.x * 0.3, p.dodgeV.z * 0.3, 0.6); onHitFx(p, c, dmg, g);
+      }
+    }
+  }
+  for (let i = ringFx.length - 1; i >= 0; i--) { const o = ringFx[i]; o.t += dt; const k = Math.min(1, o.t / 0.35); o.m.scale.setScalar(0.3 + o.r * k); o.m.material.opacity = 0.8 * (1 - k); if (k >= 1) { scene.remove(o.m); o.m.geometry.dispose(); ringFx.splice(i, 1); } }
+  // The bar: icons, cooldowns, and which key or button; newly unlocked abilities are announced.
+  const p0 = locals[0]; if (!p0) return;
+  if (isTouch && !abBar.dataset.top) { abBar.dataset.top = '1'; abBar.style.top = 'calc(48px + env(safe-area-inset-top, 0px))'; abBar.style.bottom = 'auto'; } // (phones: clear of the D-pad)
+  const pad = p0.gamepadIndex !== null;
+  ABILITIES.forEach((a, i) => {
+    const el = abBar.children[i], ok = a.ok(), cd = (p0.abCd && p0.abCd[i]) || 0;
+    el.style.opacity = ok ? (p0.dino ? 0.4 : 1) : 0.35;
+    el.children[1].style.background = `conic-gradient(rgba(0,0,0,.7) ${(360 * cd / a.cd).toFixed(0)}deg, transparent 0deg)`;
+    el.children[2].textContent = isTouch ? '' : pad ? a.pad : a.key;
+    if (ok && !(p0.abKnown || (p0.abKnown = new Set(ABILITIES.filter(x => x.ok()).map(x => x.id)))).has(a.id)) { p0.abKnown.add(a.id); toast(`New ability: ${a.name} ${a.icon} (${a.key} / ${a.pad}${isTouch ? ' / tap it' : ''}): ${a.what}`); sfx('big'); }
+  });
+}
 function healPlayer(p, frac) { const max = maxHp(); if (p.hp > 0 && p.hp < max) { p.hp = Math.min(max, p.hp + max * frac); if (p.slot === 0) toast('Healing herb'); sfx('coin'); } }
 // Blocking (hold right-click / LT / the shield button): a block facing the blow takes 70% off; one timed just as
 // the blow lands (within 0.25s of raising the guard) is perfect: no harm, and the attacker is staggered.
@@ -566,6 +625,7 @@ function updateCombat(dt) {
   dinoBar.hidden = !p0.dino;
   if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
   for (const p of locals) updateTame(p, dt);
+  updateAbilities(dt);
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
   talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
@@ -1558,6 +1618,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') toggleSplit();
   if (e.code === 'KeyF') toggleMount(locals[0]);
   if (e.code === 'KeyR' && !e.repeat) dodge(locals[0]);
+  if (!e.repeat) { const k = ['KeyQ', 'KeyT', 'KeyX', 'KeyG'].indexOf(e.code); if (k >= 0) useAbility(locals[0], k); }
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
@@ -1713,8 +1774,12 @@ function updatePlayer(p, dt) {
     // B: the full map, zoomed in on you (swimming: hold B to sink instead).
     if (p.swimming) down = down || now[PAD.B];
     else if (pressed(PAD.B) && p.slot === 0) { if (foesNear(p)) dodge(p); else { openFullMap(p); return; } }
-    if (pressed(PAD.LB)) cycleBlock(p, -1);
-    if (pressed(PAD.RB)) cycleBlock(p, 1);
+    if (pressed(PAD.LB)) useAbility(p, 0);
+    if (pressed(PAD.RB)) useAbility(p, 1);
+    if (pressed(PAD.UP)) useAbility(p, 2);
+    if (pressed(PAD.DOWN)) useAbility(p, 3);
+    if (pressed(PAD.LEFT)) cycleBlock(p, -1);
+    if (pressed(PAD.RIGHT)) cycleBlock(p, 1);
     // RT attacks, LT blocks. Hold RT to keep swinging.
     p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
