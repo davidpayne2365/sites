@@ -1055,7 +1055,7 @@ function renderPreviews(now) {
     const item = p.palOpen && p.pvRect && curItem(p);
     if (!item || item.sky) continue;
     const { x, y, size } = p.pvRect;
-    const px = Math.round(x), py = Math.round(VH - y - size), ps = Math.round(size);
+    const px = Math.round(x * pr), py = Math.round((VH - y - size) * pr), ps = Math.round(size * pr);
     pvMesh.material = blockMats(blockById(item.id));
     pvMesh.rotation.set(0, now * 0.0008, 0);
     renderer.setViewport(px, py, ps, ps);
@@ -1114,16 +1114,25 @@ function toggleSplit() {
 // Resolution: always full (up to 4K width); the view distance is what adapts to keep the frame rate up.
 let maxPR = 1, pr = 1;
 function resetResolution() {
+  // The canvas fills the visible viewport (CSS 100dvh / visualViewport); its drawing buffer is that size times
+  // the pixel ratio. Both must be set together, or the buffer and the CSS box disagree and part of the screen
+  // is never drawn (a black band at the bottom on phones).
   maxPR = Math.max(0.5, Math.min(devicePixelRatio || 1, 2, CFG.maxRenderWidth / VW));
   pr = maxPR;
   renderer.setPixelRatio(pr);
   renderer.setSize(VW, VH, false);
+  canvas.style.width = VW + 'px';
+  canvas.style.height = VH + 'px';
 }
 // Keep the canvas, the renderer and every HUD in step with the visible viewport. Called on resize, orientation
 // change, visual-viewport changes (mobile address bar) and from the frame loop if the size drifted.
 function syncViewport() {
   const { w, h } = viewSize();
-  if (w === VW && h === VH) return false;
+  // Also catch the case where the CSS box and the drawing buffer have drifted apart (mobile address bar,
+  // orientation change) even when the reported size looks unchanged.
+  const bufW = Math.round(VW * pr), bufH = Math.round(VH * pr);
+  const drifted = renderer.domElement.width !== bufW || renderer.domElement.height !== bufH;
+  if (w === VW && h === VH && !drifted) return false;
   VW = w; VH = h;
   resetResolution();
   layoutViewports();
@@ -1132,11 +1141,20 @@ function syncViewport() {
 }
 resetResolution();
 addEventListener('resize', syncViewport);
-addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
+addEventListener('orientationchange', () => { syncViewport(); setTimeout(syncViewport, 120); setTimeout(syncViewport, 400); });
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', syncViewport);
   visualViewport.addEventListener('scroll', syncViewport);
 }
+```
+
+Finally, the CSS: `#game` uses `height: 100%; height: 100dvh;` but `resetResolution` now sets an explicit pixel height, which is correct. However the `100dvh` fallback can still fight the inline style on some browsers if `dvh` is unsupported. Make the canvas sizing robust by letting the inline pixel size win and keeping `100dvh` only as a pre-JS fallback:
+
+skyforge-labyrinth/index.html
+```html
+<<<<<<< SEARCH
+  /* The canvas fills the visible viewport exactly (its pixel size is set from JS to match). */
+  #game { position: fixed; left: 0; top: 0; width: 100%; height: 100%; height: 100dvh; display: block; }
 
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
@@ -2852,9 +2870,12 @@ function frame(now) {
   renderer.setScissorTest(false);
   renderer.clear();
   renderer.setScissorTest(true);
-  const H = VH;
+  // WebGL viewport / scissor rects are in drawing-buffer pixels, not CSS pixels: scale by the pixel ratio
+  // (on phones pr is 2-3, so using CSS units left the bottom of the buffer undrawn: a black band).
+  const H = VH * pr;
   for (const p of locals) {
     const { x, y, w, h } = p.vp;
+    const px = Math.round(x * pr), py = Math.round(y * pr), pw = Math.round(w * pr), ph = Math.round(h * pr);
     fitCamera(p);
     const cp = p.camera.position;
     const sky = (world.light(Math.floor(cp.x), Math.floor(cp.y), Math.floor(cp.z)) >> 4) / 15;
@@ -2883,13 +2904,13 @@ function frame(now) {
     daySky.uniforms.brightness.value = 0.15 + 0.85 * u;
     skyDome.position.copy(p.camera.position); daySky.mesh.position.copy(p.camera.position);
     farGround.position.set(p.pos.x, G - 0.3, p.pos.z);
-    renderer.setViewport(x, H - y - h, w, h);
-    renderer.setScissor(x, H - y - h, w, h);
+    renderer.setViewport(px, H - py - ph, pw, ph);
+    renderer.setScissor(px, H - py - ph, pw, ph);
     p.camera.updateMatrixWorld();
     farCam.fov = p.camera.fov; farCam.aspect = p.camera.aspect; farCam.updateProjectionMatrix();
     farCam.position.copy(p.camera.position); farCam.quaternion.copy(p.camera.quaternion); farCam.updateMatrixWorld();
     farUniforms.uVP.value.multiplyMatrices(farCam.projectionMatrix, farCam.matrixWorldInverse);
-    farUniforms.pixAngle.value = 2 * Math.tan(THREE.MathUtils.degToRad(farCam.fov / 2)) / Math.max(1, h * pr);
+    farUniforms.pixAngle.value = 2 * Math.tan(THREE.MathUtils.degToRad(farCam.fov / 2)) / Math.max(1, ph);
     if (u < 0.02 && cp.y < GROUND - 4) { // underground: no sky and no far labyrinth, just the dark
       renderer.getClearColor(clearKeep); const ca = renderer.getClearAlpha();
       renderer.setClearColor(tmpFog, 1); renderer.clear(); renderer.setClearColor(clearKeep, ca);
