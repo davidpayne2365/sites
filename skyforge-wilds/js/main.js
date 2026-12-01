@@ -23,6 +23,8 @@ import { GROUND, siteKey } from './gen/util.js';
 import { floatingInfo } from './gen/castle.js';
 import { siteOf, spawnPoint } from './gen/terrain.js';
 import { FarLand } from './engine/farland.js';
+import { Creatures } from './engine/creatures.js';
+import { Quests } from './quests.js';
 import { deepInfo, biomeOf, DEEP_FLOOR, CAV_RX, CAV_RZ } from './gen/deep.js';
 import { Motes } from './engine/motes.js';
 
@@ -542,6 +544,70 @@ const farLand = new FarLand(scene, FAR_LAYER, farUniforms, CFG.seed);
 // Every castle and floating castle out to the horizon, built for real and shrunk.
 const gates = new Gates(scene, world, CFG.seed, k => sfx(k)); // wrought-iron gates into the clearings
 const farStructs = new FarStructures({ scene, world, textures, materials: lodMats, seed: CFG.seed, layer: FAR_LAYER });
+
+// --- Creatures, combat and quests (engine/creatures.js, quests.js) ---
+let questRelock = false;
+const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
+  toast: m => toast(m), sfx: k => sfx(k), hammerLife: HAMMER_LIFE,
+  dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
+  dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
+} });
+const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
+  hurtPlayer: (p, dmg) => hurtPlayer(p, dmg), bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
+  busy: p => quests.dlg.open || (p.slot === 0 && reader.open),
+} });
+const mkHud = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:20;pointer-events:none;' + css; document.body.appendChild(d); return d; };
+const hpBar = mkHud('left:50%;bottom:78px;transform:translateX(-50%);width:200px;height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden');
+hpBar.innerHTML = '<div style="height:100%;width:100%;background:linear-gradient(#e0574f,#a3241e)"></div>'; hpBar.hidden = true;
+const bossBar = mkHud('left:50%;top:74px;transform:translateX(-50%);width:min(420px,80vw);color:#fff;font:700 13px system-ui;text-align:center;text-shadow:0 1px 3px #000');
+bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px"><div style="height:100%;width:100%;background:#c0392b"></div></div>'; bossBar.hidden = true;
+const bossFill = bossBar.lastChild.firstChild;
+const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
+const talkPrompt = mkHud('left:50%;bottom:140px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;padding:8px 16px;border-radius:12px;background:rgba(20,16,12,.85);color:#ffcf4a;font:700 15px system-ui');
+talkPrompt.hidden = true;
+for (const ev of ['mousedown', 'touchstart']) talkPrompt.addEventListener(ev, e => e.stopPropagation());
+const swingGeo = new THREE.RingGeometry(0.9, 1.25, 18, 1, Math.PI * 0.15, Math.PI * 0.7);
+// Being hit: armour takes some of it; at zero you're carried back to the summit (nothing is lost).
+function hurtPlayer(p, dmg) {
+  if (!(p.hp > 0)) return;
+  p.hp -= dmg * (inv.has('plate') ? 0.55 : inv.has('chainmail') ? 0.75 : 1); p.hurtT = 6;
+  if (p.slot === 0) hurtFx.style.opacity = '0.6';
+  sfx('tap');
+  if (p.hp <= 0) { p.hp = 0; toast('You were defeated. Back to the summit…'); setTimeout(() => { goHome(p); p.hp = 100; }, 900); }
+}
+// The sword (and, once you have one, the bow): a sweeping blow at whatever is in front of you.
+function attack(p) {
+  if (!creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 40)) return false; // nothing to fight: clicks work as before
+  if ((p.atkCd || 0) > 0) return true;
+  p.atkCd = 0.42;
+  const fwd = new THREE.Vector3(); p.camera.getWorldDirection(fwd);
+  const flat = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
+  if (!p.swingFx) { p.swingFx = new THREE.Mesh(swingGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); scene.add(p.swingFx); }
+  const m = p.swingFx; m.position.set(p.pos.x, p.pos.y + 1.4, p.pos.z).addScaledVector(fwd, 1.3); m.lookAt(p.pos.x, p.pos.y + 1.4, p.pos.z); m.rotation.z += Math.random() * 2; m.material.opacity = 0.7;
+  const dmg = inv.has('runeblade') ? 34 : inv.has('steel_sword') ? 20 : 12;
+  if (creatures.strike(p, flat, 3.4, dmg)) { sfx('break'); return true; }
+  if (inv.has('bow') || inv.has('goldbow')) { creatures.shoot(p.pos.x, p.pos.y + 1.55, p.pos.z, 0, 0, 0, 45, inv.has('goldbow') ? 36 : 18, true, fwd); sfx('click'); }
+  return true;
+}
+function updateCombat(dt) {
+  for (const p of locals) {
+    if (p.hp === undefined) p.hp = 100;
+    p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
+    if (!p.hurtT && p.hp > 0 && p.hp < 100) p.hp = Math.min(100, p.hp + 8 * dt);
+    if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
+  }
+  creatures.update(dt, locals.filter(p => p.ready));
+  quests.update(dt, locals);
+  const p0 = locals[0]; if (!p0) return;
+  hpBar.hidden = p0.hp >= 100 && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
+  hpBar.firstChild.style.width = p0.hp + '%';
+  hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
+  const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
+  bossBar.hidden = !near; if (near) bossFill.style.width = Math.max(0, 100 * b.hp / b.K.hp) + '%';
+  const n = quests.nearNpc(p0);
+  talkPrompt.hidden = !n || quests.dlg.open;
+  if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+}
 let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : isTouch ? 2400 : 2800; // (the city must show from the peaks)
 let lodT = 0;
 
@@ -1157,7 +1223,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, quests, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1166,11 +1232,7 @@ function savePos() { const p = locals[0]; if (p && !p.vehicle && p.ready) try { 
 setInterval(savePos, 3000);
 // Double-tap jump: fly fast (no mount needed); double-tap again to stop flying and fall. Counted as the key,
 // button or touch goes down (not per frame), so it works even when the frame rate is low.
-function jumpTap(p, t = performance.now()) { // t: when the press happened (an event's own timestamp when there is one)
-  if (!p || p.vehicle) return;
-  if (t - (p.jumpTap || 0) < 400) { p.freeFly = !p.freeFly; p.jumpTap = 0; toast(p.freeFly ? 'Flying: hold jump to rise, C / B to sink, double-tap jump to drop' : 'Falling'); }
-  else p.jumpTap = t;
-}
+function jumpTap() { /* (flying was removed: jump, and hold jump while falling to glide) */ }
 function goHome(p) {
   if (!p || p.vehicle) return;
   const h = homeSpot();
@@ -1397,6 +1459,7 @@ function unlinkPair(list, pos) {
 }
 const partnerOf = (list, t) => { const k = `${t.x},${t.y},${t.z}`; for (const q of list) { if (q.a && q.b && q.a.join(',') === k) return q.b; if (q.a && q.b && q.b.join(',') === k) return q.a; } return null; };
 function breakBlock(p) {
+  if (attack(p)) return; // a foe nearby: the click is a sword blow
   const t = p.target; if (!t || t.y < 1) return;
   const key = `${t.x},${t.y},${t.z}`;
   if (t.id === BID.Portal) { notice('Portals can\u2019t be broken'); return; }
@@ -1832,6 +1895,7 @@ function buy() {
   for (const p of locals) p.hud.gear.textContent = gearIcons();
 }
 function openShop() {
+  return; // (the shop is closed for now: gear comes from quests)
   if (shop.open) { closeShop(); return; }
   shop.open = true; shop.el.hidden = false; document.body.classList.add('shopopen');
   if (locals[0]) locals[0].vel.set(0, 0, 0);
@@ -2309,6 +2373,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' && !e.repeat) jumpTap(p0, e.timeStamp);
   if (shop.open) { shopKey(e); return; }
   if (confirmUI.open && confirmUI.p === locals[0]) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') closeConfirm(true); else if (['Escape', 'KeyQ', 'Backspace', 'Tab'].includes(e.code)) closeConfirm(false); return; }
+  if (quests.dlg.open) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') quests.primary(); else if (e.code === 'Escape') quests.close(); return; }
   if (reader.open) { if (['Escape', 'KeyE', 'Enter', 'Tab'].includes(e.code)) closeReader(); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') readerStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') readerStep(1); return; }
   if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
   if (e.code === 'KeyN') { openMusic(); return; }
@@ -2347,7 +2412,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
-  if (e.code === 'KeyE') useAction(locals[0]);
+  if (e.code === 'KeyE') { const n = quests.nearNpc(locals[0]); if (n) quests.talk(n, locals[0]); else useAction(locals[0]); }
   if (/^Digit[1-9]$/.test(e.code)) selectSlot(locals[0], Number(e.code.slice(5)) - 1);
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -2486,6 +2551,9 @@ function updatePlayer(p, dt) {
   if (confirmUI.open && confirmUI.p === p) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.A)) closeConfirm(true); else if (pressed(PAD.B)) closeConfirm(false); }
+  } else if (quests.dlg.open) {
+    mx = 0; mz = 0; jump = false;
+    if (pad) { const { pressed } = pad; if (pressed(PAD.A)) quests.primary(); else if (pressed(PAD.B)) quests.close(); }
   } else if (p.slot === 0 && reader.open) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A)) closeReader(); if (pressed(PAD.LB)) readerStep(-1); if (pressed(PAD.RB)) readerStep(1); }
@@ -2561,6 +2629,7 @@ function updatePlayer(p, dt) {
       p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - ry * curve * CFG.padPitchSpeed * dt));
     }
     // A on a steering wheel gets in; otherwise A jumps.
+    { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
     if (pressed(PAD.A) && targetIsWheel(p)) { enterVehicle(p, p.target); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.A) && targetIsUsable(p)) { useTarget(p); return; }
@@ -2619,7 +2688,7 @@ function updatePlayer(p, dt) {
     p.ready = true;
     const fly = p.freeFly || (p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount));
     const horse = p.mount === 'horse' && inv.has('horse');
-    p.gliding = !fly && !swim && inv.has('glider') && jump && !p.onGround && v.y < -1;
+    p.gliding = !fly && !swim && jump && !p.onGround && v.y < -1; // anyone can glide
     if (p.gliding) { wish.copy(fwd).multiplyScalar(9).addScaledVector(right, mx * 4); }
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : fly ? 6 : p.gliding ? 1.5 : 5));
     const sp = swim && !p.freeFly ? (horse ? 1 : 0.65) : fly ? (p.freeFly ? 5 : p.mount === 'cloud' ? 1.7 : 2.4) : horse ? 2.3 : 1;
@@ -2851,6 +2920,7 @@ function frame(now) {
   updatePadNav(dt); // menus (does nothing while playing, but keeps its button states fresh)
   if (running) {
     for (const p of locals) updatePlayer(p, dt);
+    if (running) updateCombat(dt);
     checkArrival();
     updateTrails(dt);
     updateLanding();
