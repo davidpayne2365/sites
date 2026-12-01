@@ -809,28 +809,33 @@ const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
 // The hotbar only ever holds torches (held to light the way).
 const onBar = id => id === BID.Torch; // (the hotbar only ever holds torches)
+// The Homestone (slot 2): tap it (or press 2) and you're back in the White City, facing Thrain. Not a block.
+const HOMESTONE = -7;
+const HOMESTONE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><radialGradient id="g" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#bff4ff"/><stop offset=".55" stop-color="#3fb6e8"/><stop offset="1" stop-color="#1a4a7a"/></radialGradient></defs><ellipse cx="16" cy="18" rx="11" ry="12" fill="url(#g)" stroke="#0e2a44" stroke-width="1.5"/><path d="M12 22v-7l4-4 4 4v7z" fill="#fff" opacity=".9"/><rect x="15" y="17" width="2" height="5" fill="#3fb6e8"/></svg>');
 function loadHotbar() {
-  // Slot 1 is always your torch (it never burns out); the rest are empty for now.
-  return [BID.Torch, 0, 0, 0, 0, 0, 0, 0, 0];
+  // Slot 1 is always your torch (it never burns out), slot 2 the Homestone; the rest are empty for now.
+  return [BID.Torch, HOMESTONE, 0, 0, 0, 0, 0, 0, 0];
 }
 function saveHotbar(p) { try { localStorage.setItem('skyforge.wilds.hotbar.v2.' + p.slot, JSON.stringify(p.favs)); } catch (e) { /* ignore */ } }
 function renderHotbar(p) {
   [...p.hud.bar.children].forEach((el, i) => {
-    const id = p.favs[i], n = id ? inv.count(id) : 0, b = n ? blockById(id) : null;
+    const id = p.favs[i], n = id > 0 ? inv.count(id) : 0, b = n ? blockById(id) : null;
     const img = el.querySelector('img'), cnt = el.querySelector('b');
+    if (id === HOMESTONE) { if (img.getAttribute('src') !== HOMESTONE_ICON) img.src = HOMESTONE_ICON; img.style.visibility = 'visible'; img.alt = el.title = 'Homestone: back to Thrain in the White City'; cnt.textContent = ''; el.classList.remove('sel'); return; }
     if (b) { if (img.getAttribute('src') !== b.icon) img.src = b.icon; img.style.visibility = 'visible'; img.alt = b.name; el.title = id === BID.Torch ? 'Torch (never burns out)' : `${b.name} ×${n}`; cnt.textContent = id === BID.Torch ? '' : n; }
     else { img.style.visibility = 'hidden'; el.title = 'Empty'; cnt.textContent = ''; }
     el.classList.toggle('sel', i === p.favIdx);
   });
 }
 function selectSlot(p, i, quiet) {
+  if (p.favs[(i + HOTBAR_SIZE) % HOTBAR_SIZE] === HOMESTONE) { if (!quiet) askRecall(p); return; } // (used, not held: it asks first)
   p.favIdx = (i + HOTBAR_SIZE) % HOTBAR_SIZE;
   renderHotbar(p);
   selectBlock(p, p.favs[p.favIdx], quiet);
 }
-const cycleBlock = (p, d) => selectSlot(p, p.favIdx + d);
+const cycleBlock = (p, d) => { let i = p.favIdx + d; if (p.favs[(i + HOTBAR_SIZE) % HOTBAR_SIZE] === HOMESTONE) i += d; selectSlot(p, i); }; // (scrolling skips the Homestone)
 // Torch on / off (controller): hold the torch, or put it away.
-function toggleTorch(p) { const k = p.favs.indexOf(BID.Torch); if (k < 0 || !inv.count(BID.Torch)) { notice('No torches'); return; } selectSlot(p, p.favIdx === k ? (k + 1) % HOTBAR_SIZE : k); }
+function toggleTorch(p) { const k = p.favs.indexOf(BID.Torch); if (k < 0 || !inv.count(BID.Torch)) { notice('No torches'); return; } selectSlot(p, p.favIdx === k ? 2 : k); } // (off: an empty hand)
 
 function selectBlock(p, id, quiet) {
   p.selected = id && inv.count(id) ? id : 0;
@@ -1041,6 +1046,24 @@ function goHome(p) {
   p.pos.copy(h.pos).add(new THREE.Vector3(p.slot * 1.5, 0, 0)); p.yaw = h.yaw; p.pitch = -0.3; p.vel.set(0, 0, 0);
   toast('Back on the summit');
 }
+// The Homestone asks first (so you never use it by accident): Yes (Enter / Y / A or tap) or No (Esc / N / B or tap).
+let recallAsk = null;
+const recallBox = mkHud('left:50%;top:38%;transform:translate(-50%,-50%);pointer-events:auto;padding:14px 18px;border-radius:12px;background:rgba(12,16,24,.88);border:1px solid rgba(255,207,74,.55);color:#f2ead6;font:600 15px system-ui;text-align:center;z-index:40');
+recallBox.innerHTML = '<div style="margin-bottom:10px">Use the Homestone and go back to Thrain in the White City?</div><button type="button" data-a="1" style="font:700 14px system-ui;padding:8px 18px;margin:0 6px;border-radius:999px;border:1px solid #ffcf4a;background:rgba(255,207,74,.25);color:#ffcf4a">Yes (A)</button><button type="button" data-a="0" style="font:700 14px system-ui;padding:8px 18px;margin:0 6px;border-radius:999px;border:1px solid #889;background:rgba(255,255,255,.08);color:#dde">No (B)</button>';
+recallBox.hidden = true;
+function askRecall(p) { recallAsk = p; recallBox.hidden = false; }
+function answerRecall(yes) { const p = recallAsk; recallAsk = null; recallBox.hidden = true; if (yes) recall(p); }
+for (const btn of recallBox.querySelectorAll('button')) {
+  const go = e => { e.preventDefault(); e.stopPropagation(); answerRecall(btn.dataset.a === '1'); };
+  btn.addEventListener('click', go); btn.addEventListener('touchstart', go, { passive: false });
+}
+// The Homestone: back to the plaza, facing Thrain (riding or not: a dinosaur you're on comes too).
+function recall(p) {
+  if (!p) return;
+  if ((p.recallT || 0) > performance.now()) { notice('The Homestone is still glowing…'); return; }
+  p.recallT = performance.now() + 3000;
+  goCity(p); sfx('big'); toast('The Homestone carries you home to Thrain');
+}
 // After a defeat: back in the White City plaza, by Thrain.
 function goCity(p) {
   if (!p) return;
@@ -1053,6 +1076,12 @@ function goCity(p) {
   if (gb) {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) gb.addEventListener(ev, e => e.stopPropagation());
     gb.addEventListener('click', () => loot.open()); gb.addEventListener('touchend', e => { e.preventDefault(); loot.open(); });
+  }
+  const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
+  if (cb) {
+    for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) cb.addEventListener(ev, e => e.stopPropagation());
+    const go = () => { recall(locals[0]); startPlaying(false); };
+    cb.addEventListener('click', go); cb.addEventListener('touchend', e => { e.preventDefault(); go(); });
   }
   const sb = document.getElementById('skillsBtn');
   if (sb) {
@@ -1585,6 +1614,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
   keys.add(e.code);
   if (!running || !locals[0]) return;
+  if (recallAsk) { if (['Enter', 'KeyY', 'KeyE'].includes(e.code)) answerRecall(true); else if (['Escape', 'KeyN'].includes(e.code)) answerRecall(false); return; }
   if (skills.isOpen) { if (['Escape', 'KeyK', 'KeyE', 'Enter'].includes(e.code)) skills.close(); return; }
   if (loot.isOpen) {
     if (['Escape', 'KeyI', 'KeyE'].includes(e.code)) loot.close();
@@ -1727,7 +1757,10 @@ function updatePlayer(p, dt) {
 
   p.placeCd -= dt; p.breakCd -= dt;
   const pad = readPad(p);
-  if (p.slot === 0 && loot.isOpen) {
+  if (recallAsk === p) {
+    mx = 0; mz = 0; jump = false;
+    if (pad) { const { pressed } = pad; if (pressed(PAD.A)) answerRecall(true); else if (pressed(PAD.B)) answerRecall(false); }
+  } else if (p.slot === 0 && loot.isOpen) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.LB) || pressed(PAD.LEFT)) loot.tab(-1); if (pressed(PAD.RB) || pressed(PAD.RIGHT)) loot.tab(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.B) || pressed(PAD.VIEW) || pressed(PAD.MENU)) loot.close(); }
   } else if (p.slot === 0 && skills.isOpen) {
