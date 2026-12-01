@@ -111,7 +111,7 @@ export class ExploreMap {
     if (m) { for (let i = 0; i < C * C; i++) if (m.s[i] & 1) { m.t[i] = c.topId[i]; m.y[i] = c.topY[i]; } this.touchRegion(k); }
     for (const mk of c.marks) {
       let x, z, icon, label;
-      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = mk[5] === 'tunnel' ? '◖' : mk[5] === 'lighthouse' ? '⛯' : /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
+      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = { tunnel: '◖', lighthouse: '⛯', wreck: '⚓', cave: '◒', fort: '☠' }[mk[5]] || /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
       else continue;
       const key = `${Math.round(x)},${Math.round(z)}`, have = this.marks.get(key);
       // The real name replaces the rumour (keeping whether you've found it).

@@ -23,6 +23,12 @@ export const KINDS = {
   raptor:  { name: 'Wild Raptor', hp: 40, speed: 7.6, dmg: 10, reach: 2.0, wind: 0.35, cd: 1.4, size: 1, dino: 0, leap: true, aggro: 26, barY: 1.4 },
   rex:     { name: 'Wild Tyrannosaurus', hp: 1400, speed: 4.2, dmg: 42, reach: 4.6, wind: 1.0, cd: 2.4, size: 2.2, dino: 8, aggro: 40, boss: true },
   warg:    { name: 'Warg', hp: 34, speed: 7.2, dmg: 9, reach: 1.9, wind: 0.55, cd: 2.2, size: 1, skin: 0x6a6a72, cloth: 0x3a3a42, beast: true, leap: true, aggro: 30, barY: 1.4 },
+  // On the coast:
+  pirate:  { name: 'Pirate Cutthroat', hp: 48, speed: 5.4, dmg: 10, reach: 2.1, wind: 0.4, cd: 1.3, size: 0.98, skin: 0xd8a47a, cloth: 0x7a1e1e, gear: 'cutlass', aggro: 20, human: true, hair: 0xb02020 },  // quick blades
+  gunner:  { name: 'Pirate Gunner', hp: 30, speed: 4.2, dmg: 13, range: 24, wind: 1.1, cd: 3.2, size: 0.95, skin: 0xc8946a, cloth: 0x2a3a5a, gear: 'pistol', shot: 'ball', aggro: 26, human: true, hair: 0x1a1a1a },  // flintlocks from afar
+  crab:    { name: 'Giant Crab', hp: 90, speed: 4.8, dmg: 12, reach: 2.2, wind: 0.6, cd: 1.8, size: 1.1, skin: 0xc0442a, cloth: 0xe8b090, crab: true, armoured: true, aggro: 16, barY: 1.2 },  // shell in front: get round it
+  drowned: { name: 'Drowned Sailor', hp: 44, speed: 4.0, dmg: 10, reach: 2.0, wind: 0.6, cd: 1.7, size: 1.0, skin: 0x7a9a8a, cloth: 0x2a4a4a, gear: 'sword', aggro: 18, revive: true, eyes: 0x6affc8, hair: 0x2a5a2a },  // rises again
+  captain: { name: 'Captain Saltbeard', hp: 650, speed: 4.4, dmg: 22, reach: 2.8, wind: 0.7, cd: 1.6, size: 1.35, skin: 0xd8a47a, cloth: 0x5a1020, gear: 'cutlass', aggro: 30, boss: true, human: true, hat: true },
   warlord: { name: 'Orc Warlord', hp: 170, speed: 3.6, dmg: 16, reach: 3.0, wind: 0.95, cd: 2.2, size: 1.7, skin: 0x40592f, cloth: 0x7a1e1e, gear: 'axe', aggro: 24, boss: true },
   king:    { name: 'The Mountain King', hp: 1100, speed: 3.4, dmg: 28, reach: 3.8, wind: 1.05, cd: 2.0, size: 2.4, skin: 0x3a4a2a, cloth: 0x2a2a44, gear: 'axe', aggro: 32, boss: true },
 };
@@ -54,6 +60,7 @@ export function makeBody(look) {
   const K = typeof look === 'string' ? KINDS[look] : look;
   if (K.beast) return makeBeast(K);
   if (K.spider) return makeSpider(K);
+  if (K.crab) return makeCrab(K);
   if (K.dino !== undefined) { const r = buildDino(SPECIES[K.dino]); r.userData.K = K; return r; }
   const root = new THREE.Group(), body = new THREE.Group();
   const skin = lam(K.skin).clone(), cloth = lam(K.cloth).clone(), dark = lam(0x2a2420);
@@ -68,12 +75,15 @@ export function makeBody(look) {
   part(head, 0.08, 0.07, 0.02, eye, -0.11, 0.05, -0.25); part(head, 0.08, 0.07, 0.02, eye, 0.11, 0.05, -0.25);
   if (K.gear === 'dagger' || K.gear === 'bow') { part(head, 0.34, 0.08, 0.06, skin, -0.38, 0.06, 0).rotation.z = 0.35; part(head, 0.34, 0.08, 0.06, skin, 0.38, 0.06, 0).rotation.z = -0.35; } // goblin ears
   if (K.gear === 'axe') { const t = lam(0xece4cc); part(head, 0.06, 0.12, 0.06, t, -0.13, -0.24, -0.25); part(head, 0.06, 0.12, 0.06, t, 0.13, -0.24, -0.25); } // tusks
-  if (K.boss) { const h = lam(0x5a5a5e), horn = lam(0xd8cfb4); part(head, 0.56, 0.16, 0.54, h, 0, 0.27, 0); part(head, 0.1, 0.34, 0.1, horn, -0.32, 0.42, 0).rotation.z = 0.5; part(head, 0.1, 0.34, 0.1, horn, 0.32, 0.42, 0).rotation.z = -0.5; part(body, 0.7, 1.1, 0.06, cloth, 0, 1.0, 0.24); }
+  if (K.hat) { const h = lam(0x1a1414), g = lam(0xd8b040); part(head, 0.9, 0.08, 0.7, h, 0, 0.28, 0); part(head, 0.5, 0.26, 0.46, h, 0, 0.42, 0); part(head, 0.52, 0.05, 0.48, g, 0, 0.32, 0); part(head, 0.5, 0.3, 0.1, lam(0x2a1a10), 0, -0.26, -0.24); part(body, 0.7, 1.1, 0.06, cloth, 0, 1.0, 0.24); } // tricorn, beard, coat
+  else if (K.boss) { const h = lam(0x5a5a5e), horn = lam(0xd8cfb4); part(head, 0.56, 0.16, 0.54, h, 0, 0.27, 0); part(head, 0.1, 0.34, 0.1, horn, -0.32, 0.42, 0).rotation.z = 0.5; part(head, 0.1, 0.34, 0.1, horn, 0.32, 0.42, 0).rotation.z = -0.5; part(body, 0.7, 1.1, 0.06, cloth, 0, 1.0, 0.24); }
   if (K.hair) part(head, 0.54, 0.14, 0.52, lam(K.hair), 0, 0.26, 0);
   // What they hold, in the right hand.
   const hand = new THREE.Group(); hand.position.set(0, -0.68, -0.06); AR.add(hand);
   if (K.gear === 'dagger') part(hand, 0.06, 0.06, 0.5, lam(0xb8bcc4), 0, 0, -0.22);
   if (K.gear === 'sword') part(hand, 0.07, 0.07, 1.0, lam(0xc8ccd4), 0, 0, -0.45);
+  if (K.gear === 'cutlass') { part(hand, 0.18, 0.1, 0.1, lam(0xd8b040), 0, 0, -0.05); part(hand, 0.05, 0.14, 0.9, lam(0xd0d4dc), 0, 0.04, -0.5).rotation.x = -0.12; }
+  if (K.gear === 'pistol') { part(hand, 0.1, 0.16, 0.18, lam(0x5a3a20), 0, -0.04, 0); part(hand, 0.08, 0.08, 0.55, lam(0x3a3a40), 0, 0.04, -0.3); }
   if (K.gear === 'club') part(hand, 0.22, 0.22, 1.3, lam(0x5a3e24), 0, 0, -0.5);
   if (K.gear === 'staff') { part(hand, 0.07, 0.07, 1.7, lam(0x3a2a1e), 0, 0, -0.2); part(hand, 0.2, 0.2, 0.2, new THREE.MeshBasicMaterial({ color: 0xff4ad8 }), 0, 0, -1.1); }
   if (K.gear === 'axe') { part(hand, 0.08, 0.08, 1.1, lam(0x6b4a2b), 0, 0, -0.42); part(hand, 0.08, 0.42, 0.32, lam(0x9a9ea6), 0, 0.12, -0.88); }
@@ -96,10 +106,26 @@ function makeSpider(K) {
   root.userData = { legs, mats: [skin, cloth], K, body };
   return root;
 }
+// A giant crab: a wide shell, two big claws in front, six legs.
+function makeCrab(K) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.scale.setScalar(K.size);
+  const skin = lam(K.skin).clone(), cloth = lam(K.cloth).clone(), eye = lam(0x111111);
+  part(body, 1.4, 0.5, 1.0, skin, 0, 0.75, 0); part(body, 1.1, 0.2, 0.8, cloth, 0, 0.5, 0);
+  for (const x of [-0.22, 0.22]) { part(body, 0.06, 0.3, 0.06, skin, x, 1.1, -0.42); part(body, 0.12, 0.12, 0.12, eye, x, 1.28, -0.42); }
+  for (const x of [-1, 1]) { const c = new THREE.Group(); c.position.set(x * 0.6, 0.8, -0.5); body.add(c); part(c, 0.2, 0.2, 0.6, skin, 0, 0, -0.25); part(c, 0.36, 0.32, 0.42, skin, 0, 0.05, -0.7); part(c, 0.12, 0.1, 0.3, cloth, x * 0.1, -0.12, -0.9); }
+  const legs = [];
+  for (let k = 0; k < 6; k++) {
+    const side = k < 3 ? -1 : 1, z = -0.3 + (k % 3) * 0.3, g = new THREE.Group(); g.position.set(side * 0.55, 0.7, z); body.add(g);
+    part(g, 0.6, 0.08, 0.08, skin, side * 0.3, 0.05, 0).rotation.z = side * -0.3; part(g, 0.08, 0.7, 0.08, skin, side * 0.6, -0.3, 0);
+    legs.push(g);
+  }
+  root.userData = { legs, mats: [skin, cloth], K, body };
+  return root;
+}
 // Walk and attack poses: phase advances while moving; attack 0..1 swings the right arm.
 export function pose(root, phase, moving, attack, windup = 0) {
   const { L, R, AL, AR, K, body } = root.userData, s = Math.sin(phase) * 0.7 * moving;
-  if (K.spider) { root.userData.legs.forEach((g, k) => { g.rotation.y = Math.sin(phase * 1.5 + k * 1.3) * 0.35 * moving; }); root.userData.body.position.y = -0.25 * windup; return; }
+  if (K.spider || K.crab) { root.userData.legs.forEach((g, k) => { g.rotation.y = Math.sin(phase * 1.5 + k * 1.3) * 0.35 * moving; }); root.userData.body.position.y = -0.25 * windup; return; }
   if (K.dino !== undefined) {
     const u = root.userData; u.legs.forEach((g, i) => { g.rotation.x = Math.sin(phase + i * Math.PI) * 0.7 * moving; });
     u.head.rotation.x = -u.sp.up - 0.35 * (windup || Math.sin(attack * Math.PI)); u.jaw.rotation.x = 0.5 * (windup || Math.sin(attack * Math.PI)); u.body.position.y = -0.15 * windup; return;
@@ -121,6 +147,13 @@ const THEMES = {
   grove: [['spider', 'spider'], ['spider', 'spider', 'goblin'], ['spider', 'spider', 'spider', 'troll'], ['troll', 'spider', 'spider', 'spider']],
   watchtower: [['goblin', 'archer'], ['goblin', 'archer', 'archer'], ['orc', 'archer', 'archer', 'goblin'], ['orc', 'orc', 'archer', 'archer', 'mage']],
   fountain: [['goblin', 'goblin'], ['goblin', 'orc', 'archer'], ['troll', 'goblin', 'archer'], ['troll', 'orc', 'archer', 'mage']],
+};
+// Who keeps the places on the coast (by how far out: the coast is all far out, so mostly the top two).
+const COAST = {
+  wreck: [['drowned', 'crab'], ['drowned', 'crab', 'drowned'], ['drowned', 'crab', 'drowned', 'crab']],
+  cave: [['crab', 'crab'], ['crab', 'drowned', 'crab'], ['crab', 'drowned', 'crab', 'drowned']],
+  pirate: [['pirate', 'gunner'], ['pirate', 'gunner', 'pirate'], ['pirate', 'gunner', 'pirate', 'gunner']],
+  captain: [['captain', 'pirate', 'gunner']],
 };
 THEMES.ruins = THEMES.castle; THEMES.shrine = THEMES.statues = THEMES.ruin; THEMES.garden = THEMES.grove; THEMES.well = THEMES.gazebo = THEMES.fountain;
 // A quest boss's escort, by where it waits and how far into the quests you are.
@@ -232,11 +265,11 @@ export class Creatures {
   // Guards come with the castle's chunks (so they're standing in their rooms long before you walk in).
   addGuards(c) {
     for (const mk of c.marks) if (mk[0] === 'guard') {
-      const [, x, y, z, n] = mk, key = `g:${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
+      const [, x, y, z, n, theme] = mk, key = `g:${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
       const d = Math.hypot(x, z), tier = Math.max(0, Math.min(3, Math.floor((d - 400) / 230))), t = Math.max(0, Math.min(1, (d - 400) / 1200));
       const hall = mountSites(this.seed).some(m => Math.hypot(m.x - x, m.z - z) < 110);
-      const base = hall ? ['golem', 'orc', 'archer', 'golem'] : THEMES.castle[tier], h = Math.abs(Math.round(x * 7 + z * 13 + y));
-      this.guards.set(key, { key, x, y, z, t, col: c.cx + ',' + c.cz, team: Array.from({ length: n }, (_, i) => base[(h + i) % base.length]), guard: true, theme: hall ? 'hall' : 'castle' });
+      const base = COAST[theme] ? COAST[theme][Math.min(tier, COAST[theme].length - 1)] : hall ? ['golem', 'orc', 'archer', 'golem'] : THEMES.castle[tier], h = Math.abs(Math.round(x * 7 + z * 13 + y));
+      this.guards.set(key, { key, x, y, z, t, col: c.cx + ',' + c.cz, team: theme === 'captain' ? base.slice() : Array.from({ length: n }, (_, i) => base[(h + i) % base.length]), guard: true, theme: COAST[theme] ? theme : hall ? 'hall' : 'castle' });
     }
   }
   removeGuards(c) { const col = c.cx + ',' + c.cz; for (const [k, g] of this.guards) if (g.col === col) this.guards.delete(k); }
@@ -313,7 +346,7 @@ export class Creatures {
         if (c.wind <= 0) {
           c.atk = 1; c.cd = K.cd * (enraged ? 0.65 : 1);
           if (K.leap && d > 2.2) { c.leap = { dx: dx / d, dz: dz / d, t: 0.6, hit: false }; c.vel.y = 6; }
-          else if (K.range) this.shoot(c.pos.x, c.pos.y + 1.4 * K.size, c.pos.z, tgt.pos.x, tgt.pos.y + 1.1, tgt.pos.z, K.shot === 'fire' ? 16 : K.shot === 'web' ? 22 : 30, c.dmg, false, null, K.shot);
+          else if (K.range) this.shoot(c.pos.x, c.pos.y + 1.4 * K.size, c.pos.z, tgt.pos.x, tgt.pos.y + 1.1, tgt.pos.z, K.shot === 'fire' ? 16 : K.shot === 'web' ? 22 : K.shot === 'ball' ? 40 : 30, c.dmg, false, null, K.shot);
           else if (d <= K.reach * 1.15 && Math.abs(tgt.pos.y - c.pos.y) < 2.5) { this.hooks.hurtPlayer(tgt, c.dmg, c); if (c.elite === 'Vampiric') c.hp = Math.min(c.maxHp, c.hp + c.dmg * 0.6); } // (stepped back? it misses)
         }
       } else if (K.range) {
@@ -411,9 +444,9 @@ export class Creatures {
     const v = new THREE.Vector3();
     if (dir) v.copy(dir).multiplyScalar(speed);
     else { v.set(tx - x, ty - y, tz - z); const d = v.length(); v.multiplyScalar(speed / d); if (kind !== 'fire') v.y += 7.5 * d / speed; } // aim a little high (they drop)
-    if (!this.orbGeo) { this.orbGeo = new THREE.SphereGeometry(1, 8, 6); this.webMat = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }); this.fireMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a }); }
-    const m = kind ? new THREE.Mesh(this.orbGeo, kind === 'web' ? this.webMat : this.fireMat) : new THREE.Mesh(this.arrowGeo, this.arrowMat);
-    if (kind) m.scale.setScalar(kind === 'fire' ? 0.38 : 0.25);
+    if (!this.orbGeo) { this.orbGeo = new THREE.SphereGeometry(1, 8, 6); this.webMat = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }); this.fireMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a }); this.ballMat = new THREE.MeshBasicMaterial({ color: 0x222226 }); }
+    const m = kind ? new THREE.Mesh(this.orbGeo, kind === 'web' ? this.webMat : kind === 'ball' ? this.ballMat : this.fireMat) : new THREE.Mesh(this.arrowGeo, this.arrowMat);
+    if (kind) m.scale.setScalar(kind === 'fire' ? 0.38 : kind === 'ball' ? 0.14 : 0.25);
     m.position.set(x, y, z); this.scene.add(m);
     this.arrows.push({ m, v, dmg, fromPlayer, t: 0, kind });
   }

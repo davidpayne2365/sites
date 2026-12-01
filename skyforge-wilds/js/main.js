@@ -1,7 +1,7 @@
 // Skyforge Labyrinth — an endless overgrown stone labyrinth full of castles, dungeons, caves and tunnels, each
 // hiding treasure chests full of coins. Streamed in chunks built by worker threads (js/gen, js/engine).
 // Built so multiplayer (e.g. Firebase Realtime Database) can be plugged in later via `window.Game.net`.
-import { coastPlan } from './gen/coast.js';
+import { coastPlan, coastNear } from './gen/coast.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { SKIES } from './skies.js';
@@ -1244,7 +1244,7 @@ function openChest(p) {
   healPlayer(p, heal);
   { // and loot: a good chance in any chest, always in a place's final one (better in bigger hoards)
     const luck = loot.stats().fx.luck || 0, lt = Math.max(0, Math.min(1, (Math.hypot(x, z) - 400) / 1200));
-    const kind = siteKind(x, z), castleish = ['castle', 'ruins'].includes(kind) || mountSites(CFG.seed).some(m => Math.hypot(m.x - x, m.z - z) < 110);
+    const kind = siteKind(x, z), castleish = ['castle', 'ruins'].includes(kind) || mountSites(CFG.seed).some(m => Math.hypot(m.x - x, m.z - z) < 110) || coastNear(x, z, CFG.seed);
     if (t.tier >= 3 || Math.random() < (castleish ? 0.85 : 0.3) * (1 + luck)) {
       const r = t.tier >= 5 ? 3 : t.tier >= 4 ? Math.max(2, rollRarity(luck)) : t.tier >= 3 ? Math.max(castleish ? 2 : 1, rollRarity(luck)) : rollRarity(luck);
       loot.drop(makeItem(themedSlot(siteKind(x, z)), r, lt), x + 0.5, y + 1, z + 0.5);
