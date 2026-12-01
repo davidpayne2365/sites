@@ -1805,7 +1805,10 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
-    if (pressed(PAD.LS)) { p.sneakToggle = !p.sneakToggle; toast(p.sneakToggle ? 'Sneaking' : 'Not sneaking'); }
+    // L3: sprint (until you let go of the stick); R3: sneak on / off.
+    if (pressed(PAD.LS)) { p.sprint = !p.sprint; if (p.sprint) p.sneakToggle = false; }
+    if (Math.hypot(lx, ly) < 0.2) p.sprint = false;
+    if (pressed(PAD.RS)) { p.sneakToggle = !p.sneakToggle; if (p.sneakToggle) p.sprint = false; toast(p.sneakToggle ? 'Sneaking' : 'Not sneaking'); }
     // B: dodge roll (swimming: hold B to sink instead).
     if (p.swimming) down = down || now[PAD.B];
     else if (pressed(PAD.B)) dodge(p);
@@ -1818,8 +1821,9 @@ function updatePlayer(p, dt) {
     // RT attacks, LT blocks. Hold RT to keep swinging.
     p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
-    if (pressed(PAD.VIEW) && p.slot === 0) { loot.atForge = false; loot.open(); return; } // View: gear
-    if (pressed(PAD.RS)) toggleSplit(); // R3: split screen layout
+    // View: tap for gear, hold for the split screen layout (two players).
+    if (now[PAD.VIEW]) { p.viewT = (p.viewT || 0) + dt; if (p.viewT > 0.7 && !p.viewDone) { p.viewDone = true; toggleSplit(); } }
+    else if (p.viewT) { if (!p.viewDone && p.slot === 0) { loot.atForge = false; loot.open(); } p.viewT = 0; p.viewDone = false; }
     if (pressed(PAD.MENU)) pause();
   }
   // ← → turn (when no menu or map is open).
@@ -1853,7 +1857,7 @@ function updatePlayer(p, dt) {
     p.sneaking = !swim && !mount && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (mount) sp *= 1 + 0.3 * skills.f('riding');
-    else sp *= (p.webT > 0 ? 0.45 : 1) * (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
+    else sp *= (p.sprint && !p.sneaking && !p.blocking ? 1.55 : 1) * (p.webT > 0 ? 0.45 : 1) * (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
     p.wishX = wish.x; p.wishZ = wish.z;
     if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
     if (swim) {

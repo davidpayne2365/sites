@@ -14,7 +14,7 @@ export const SKILLS = [
   ['marksman', 'Marksman', 'arrow hits', 'arrows hit harder and fly faster'],
   ['armour', 'Armour', 'taking hits', 'take less harm'],
   ['vitality', 'Vitality', 'healing from wounds', 'more health, faster healing'],
-  ['stealth', 'Stealth', 'sneaking near foes unseen (hold C / Ctrl / Shift, hold LT, or SNEAK)', 'foes notice you later'],
+  ['stealth', 'Stealth', 'sneaking near foes unseen (hold C / Ctrl / Shift, R3, or SNEAK)', 'foes notice you later'],
   ['exploration', 'Exploration', 'discovering places', 'counts toward your level'],
   ['treasure', 'Treasure Hunting', 'opening chests', 'chests heal you more'],
 ];
