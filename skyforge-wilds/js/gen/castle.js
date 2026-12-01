@@ -7,10 +7,10 @@
 //   towers    — a cluster of tall towers joined by bridges high above the ground
 //   ruins     — a crumbling, overgrown castle swallowed by the labyrinth
 //   sky       — a castle on a rock spire you climb by a spiral path, or on a floating island reached by a stair tower
-import { RNG, GROUND, hash, hashf, mix, fbm2, fbm3, placeName, DONE, siteKey } from './util.js';
-import { B, tree, bush, monument, fountain, lampPost, well, brazier, chestId, flowerBed, chandelier, plantFor, statue, plantIds } from './decor.js';
+import { RNG, GROUND, hash, hashf, mix, fbm2, placeName, DONE, siteKey } from './util.js';
+import { B, tree, bush, monument, fountain, well, brazier, chestId, flowerBed, chandelier, plantFor, statue, plantIds } from './decor.js';
 import { facingOf } from '../blocks.js';
-import { openingPoints, clearingGround } from './features.js';
+import { clearingGround } from './features.js';
 import { ringStair, towerDoor } from './features.js';
 import { SIDE } from './maze.js';
 
@@ -51,7 +51,6 @@ class TVol {
   sphere(cu, cy, cw, r, m, onlyAir, minY) { const [x, z] = this.pt(cu, cw); this.vol.sphere(x, cy, z, r, m, onlyAir, minY); }
   chest(u, y, w, facing, coins, tier, home) { const [x, z] = this.cell(u, w); this.vol.chest(x, y, z, chestId(this.f(facing)), coins, tier, home); }
   coin(u, y, w, v = 1) { const [x, z] = this.cell(u, w); this.vol.coin(x, y, z, v); }
-  portal(u0, y0, w0, u1, y1, w1, dest) { const [a, b] = this.cell(u0, w0), [c, d] = this.cell(u1, w1); this.vol.portal(a, y0, b, c, y1, d, dest); }
   get fx() { return { push: ([k, u, y, w, ...rest]) => { const [x, z] = this.pt(u, w); this.vol.fx.push([k, x, y, z, ...rest]); } }; }
   get coins() { return this.vol.coins; }
   get chests() { return this.vol.chests; }
@@ -714,10 +713,6 @@ function roofCorners(b, spots, r = 5) {
   return spots.filter(([u, w]) => [...roofStair.steps, ...roofStair.arrive, ...roofStair.rail].every(([x, z]) => Math.hypot(x - u, z - w) > r));
 }
 // Is (u, w) (with a margin) over a room that exists on the top floor?
-function onTopRoof(b, u, w, m = 0) {
-  const top = b.present[b.Ltop];
-  return b.rooms.some(r => top.has(r.id) && u - m >= r.x0 - 1 && u + m <= r.x1 + 1 && w - m >= r.z0 - 1 && w + m <= r.z1 + 1);
-}
 function parapet(T, ax, y, az, bx, bz, S) {
   T.fill(ax, y, az, bx, y, bz, S.wall);
   T.each(ax, az, bx, bz, (u, w) => { if (((u + w) & 1) === 0) T.set(u, y + 1, w, S.wall); });
@@ -1044,7 +1039,7 @@ function tower(T, cu, cw, o) {
 // from the clearing's RNG exactly as buildCastle does.
 export function castleIdentity(c) {
   const rng = new RNG(c.seed);
-  const kind = c.kind === 'floating' ? 'floating' : c.kind === 'ruins' ? 'ruins' : c.kind === 'skycastle' ? 'sky' : rng.weighted([['keep', 40], ['palace', 20], ['fortress', 20], ['towers', 20]]);
+  const kind = c.kind === 'ruins' ? 'ruins' : rng.weighted([['keep', 40], ['palace', 20], ['fortress', 20], ['towers', 20]]);
   const S = rng.pick(castleStyles());
   return { kind, name: `${S.name} of ${placeName(c.seed)}` };
 }
@@ -1091,9 +1086,9 @@ function deepKind(c, rng) { return c.tall ? rng.weighted([['keep', 35], ['palace
 export function buildCastle(vol, plan, c, rng) {
   CUR_SITE = siteKey(c);
   if (DONE.has(CUR_SITE)) { meadow(vol, c); return; }
-  const T = new TVol(vol, c.kind === 'floating' ? { ...c, gate: SIDE.S } : c);
+  const T = new TVol(vol, c);
   const sty = castleStyles();
-  const kind = c.kind === 'floating' ? 'floating' : c.kind === 'ruins' ? 'ruins' : c.kind === 'skycastle' ? 'sky' : rng.weighted([['keep', 40], ['palace', 20], ['fortress', 20], ['towers', 20]]);
+  const kind = c.kind === 'ruins' ? 'ruins' : rng.weighted([['keep', 40], ['palace', 20], ['fortress', 20], ['towers', 20]]);
   const S = { ...rng.pick(sty) };
   if (kind === 'ruins') { const m = sty[5]; Object.assign(S, { wall: m.wall, trim: m.trim, inner: m.inner, pillar: m.pillar }); }
   S.rng = rng;
@@ -1101,7 +1096,6 @@ export function buildCastle(vol, plan, c, rng) {
   clearingGround(vol, c, c.seed, 0.9);
   const W = T.W, D = T.D;
   const o = { T, S, rng, W, D, c, plan, seed: c.seed };
-  if (kind === 'floating') { skyFortress(o, floatingInfo(plan)); return; }
   // A path from the gate side of the clearing to the castle gate.
   const gateU = Math.floor(W / 2) - 1;
   T.fill(gateU - 1, G - 1, D - 8, gateU + 3, G - 1, D - 1, S.path);
@@ -1111,12 +1105,9 @@ export function buildCastle(vol, plan, c, rng) {
   else if (kind === 'fortress') fortress(o);
   else if (kind === 'towers') towerCluster(o);
   else if (kind === 'ruins') ruins(o);
-  else if (kind === 'floating') skyFortress(o, floatingInfo(plan));
-  else skyCastle(o);
 }
 
 // Clear a rectangle to bare ground (keeps the floor), removing plants.
-function clearGround(T, u0, w0, u1, w1, m) { T.fill(u0, G, w0, u1, G + 1, w1, 0); if (m) T.fill(u0, G - 1, w0, u1, G - 1, w1, m); }
 
 function curtain(o, u0, w0, u1, w1, h, opts = {}) {
   const { T, S, rng } = o;
@@ -1384,150 +1375,8 @@ function ruins(o) {
 // ---------------------------------------------------------------------------
 // Sky castles.
 // ---------------------------------------------------------------------------
-function skyCastle(o) {
-  const { rng } = o;
-  if (rng.chance(0.55)) spireCastle(o); else floatingCastle(o);
-}
 // A castle on top of a rock mesa; a walled spiral path winds up its outside.
-function spireCastle(o) {
-  const { T, S, rng, W, D } = o;
-  const cu = W / 2, cw = D / 2;
-  const Rp = rng.int(19, 24), top = G + rng.int(65, 100);
-  const rock = mix([[B('rock_wall_08'), 4], [B('cliff_side'), 3], [B('Stone'), 2], [B('mossy_rock'), 1]], o.seed, 4);
-  // The mesa: a rough column, widest in a few bulges, grass on top, roots hanging over the rim.
-  T.each(Math.floor(cu - Rp - 2), Math.floor(cw - Rp - 2), Math.ceil(cu + Rp + 2), Math.ceil(cw + Rp + 2), (u, w) => {
-    const du = u + 0.5 - cu, dw = w + 0.5 - cw, d = Math.hypot(du, dw);
-    if (d >= Rp) return;
-    const inner = d < Rp - 1.5;
-    T.fill(u, G - 2, w, u, top - 2, w, rock);
-    T.set(u, top - 1, w, B('Grass'));
-    if (!inner && hashf(u, w, o.seed) < 0.3) T.fill(u, top - 2 - (hash(u, w) % 6), w, u, top - 2, w, B('Jungle Leaves'));
-  });
-  // Inside the mesa: a tower of rooms, floor upon floor for the whole height of the rock, joined like any castle
-  // (one guided route up through every room, the treasure at the top). A doorway at the foot (away from where the
-  // spiral path starts) tunnels in; or dig in from the path at any height. Its own RNG, so the castle on top keeps
-  // its layout.
-  {
-    const s = Math.floor((Rp - 3) * Math.SQRT2), iu0 = Math.floor(cu - s / 2), iw0 = Math.floor(cw - s / 2);
-    const lv = Math.max(3, Math.floor((top - 5 - G) / LH)); // stops under the top castle's foundations
-    const irng = new RNG(hash(o.seed, 4242));
-    const theme = irng.pick(['classic', 'wizard', 'military', 'royal']);
-    const tb = building(T, { S, rng: irng, theme, seed: o.seed + 77, x0: iu0, z0: iw0, x1: iu0 + s - 1, z1: iw0 + s - 1, levels: lv, roof: 'none',
-      entrances: [{ side: 'N' }], treasure: 900 + lv * 120, tier: 4, minR: 7, maxR: 12, noHome: true }); // the castle on top is the end
-    const en = tb.entrances[0];
-    if (en) {
-      const t = en.at, out = Math.floor(cw - Rp - 2);
-      T.fill(t, G, out, t + 2, G + 3, iw0 - 1, 0);          // the tunnel through the rock
-      T.fill(t, G - 1, out, t + 2, G - 1, iw0 - 1, S.path);  // paved
-      for (let w = iw0 - 3; w > out + 1; w -= 4) { T.set(t - 1, G + 2, w, B('Mese Lamp')); T.set(t + 3, G + 2, w, B('Mese Lamp')); }
-      // A frame round the mouth of the tunnel.
-      const mw = Math.floor(cw - Math.sqrt(Math.max(0, Rp * Rp - (t + 1.5 - cu) ** 2))) - 1;
-      T.fill(t - 1, G, mw, t - 1, G + 4, mw, S.pillar); T.fill(t + 3, G, mw, t + 3, G + 4, mw, S.pillar); T.fill(t - 1, G + 4, mw, t + 3, G + 4, mw, S.trim);
-    }
-  }
-  // Spiral path: a 3-wide ledge outside the mesa rising 1 block per 2 along the path (slabs make the half steps).
-  const r0 = Rp, r1 = Rp + 3, rm = (r0 + r1) / 2, slope = 0.5;
-  const turn = 2 * Math.PI * rm * slope; // rise per full turn
-  const a0 = Math.PI / 2; // starts on the gate side (+w)
-  const rise = top - G;
-  T.each(Math.floor(cu - r1 - 1), Math.floor(cw - r1 - 1), Math.ceil(cu + r1 + 1), Math.ceil(cw + r1 + 1), (u, w) => {
-    const du = u + 0.5 - cu, dw = w + 0.5 - cw, d = Math.hypot(du, dw);
-    if (d < r0 || d >= r1 + 1) return;
-    let a = Math.atan2(dw, du) - a0; a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    for (let t = 0; ; t++) {
-      const h2 = Math.floor((a * rm * slope + t * turn) * 2); // height in half blocks
-      const hb = Math.floor(h2 / 2), half = h2 & 1;
-      if (h2 > 2 * rise) break; // the last step is level with the top
-      const y = G + hb;
-      if (d >= r1) {
-        if (hb >= 2) { T.fill(u, y - 2, w, u, y + 1, w, S.wall); if ((u * 7 + w * 3 + t) % 13 === 0) T.set(u, y + 2, w, B('Mese Post Light')); }
-      } else {
-        T.fill(u, y - 3, w, u, y - 1, w, S.trim);
-        T.set(u, y, w, half ? S.slab : 0);
-        T.fill(u, y + 1, w, u, y + 4, w, 0);
-      }
-    }
-  });
-  // The castle on top.
-  const s = Math.floor((Rp - 2) * 1.35);
-  const bu0 = Math.floor(cu - s / 2), bw0 = Math.floor(cw - s / 2);
-  const levels = rng.int(2, 4);
-  const b = building(T, { S, rng, theme: 'wizard', seed: o.seed + 1, x0: bu0, z0: bw0, x1: bu0 + s - 1, z1: bw0 + s - 1, y0: top, levels, roof: 'terrace',
-    entrances: [{ side: 'S' }, { side: 'N' }, { side: 'E' }, { side: 'W' }], treasure: 1200 + levels * 200, tier: 4, setback: true });
-  const ry = b.top + 1;
-  parapet(T, bu0, ry, bw0, bu0 + s - 1, bw0, S); parapet(T, bu0, ry, bw0 + s - 1, bu0 + s - 1, bw0 + s - 1, S);
-  parapet(T, bu0, ry, bw0, bu0, bw0 + s - 1, S); parapet(T, bu0 + s - 1, ry, bw0, bu0 + s - 1, bw0 + s - 1, S);
-  // Turrets on the rim between the castle and the edge.
-  for (let k = 0; k < 4; k++) {
-    const a = k * Math.PI / 2 + Math.PI / 4, tu = Math.floor(cu + Math.cos(a) * (Rp - 3.5)), tw = Math.floor(cw + Math.sin(a) * (Rp - 3.5));
-    T.cyl(tu + 0.5, tw + 0.5, 2, top, top + 8, S.wall);
-    let r = 2.8, y = top + 9; while (r > 0.6) { T.cyl(tu + 0.5, tw + 0.5, r, y, y, S.roof); r -= 0.5; y++; }
-    T.set(tu, y, tw, S.banner);
-    T.set(tu, top + 7, tw, B('Mese Lamp'));
-  }
-  // A path of the castle's stone around the top.
-  T.cyl(cu, cw, Rp - 1, top - 1, top - 1, S.path, 3);
-  // Gate posts at the foot of the path.
-  const fu = Math.floor(cu + Math.cos(a0) * rm), fw = Math.floor(cw + Math.sin(a0) * rm);
-  lampPost(T, fu - 3, G, fw + 3, 'Stone Bricks'); lampPost(T, fu + 3, G, fw + 3, 'Stone Bricks');
-}
 // A floating island castle reached by a tall stair tower and a bridge.
-function floatingCastle(o) {
-  const { T, S, rng, W, D } = o;
-  const top = G + rng.int(55, 85), R = rng.int(22, 27);
-  const cu = W / 2, cw = D / 2 - 6;
-  const rock = mix([[B('rock_wall_08'), 4], [B('cliff_side'), 3], [B('Stone'), 2], [B('Dirt'), 1]], o.seed, 4);
-  // Island: an inverted cone of rock with a grassy top.
-  T.each(Math.floor(cu - R - 2), Math.floor(cw - R - 2), Math.ceil(cu + R + 2), Math.ceil(cw + R + 2), (u, w) => {
-    const d = Math.hypot(u + 0.5 - cu, w + 0.5 - cw) + (fbm2(u / 8, w / 8, o.seed, 2) - 0.5) * 4;
-    if (d > R) return;
-    const depth = Math.floor((1 - d / R) * 26 + 3 + fbm2(u / 5, w / 5, o.seed + 1, 2) * 6);
-    T.fill(u, top - depth, w, u, top - 2, w, rock);
-    T.set(u, top - 1, w, B('Grass'));
-    if (hashf(u, w, o.seed) < 0.06) T.fill(u, top - depth - 1 - (hash(u, w) % 6), w, u, top - depth - 1, w, B('Jungle Leaves'));
-  });
-  // Stair tower at the front, tall enough to reach the island's surface, then a bridge.
-  const levels = Math.ceil((top - G) / LH);
-  const towerTop = G + levels * LH; // stand height of the tower's roof
-  const tu0 = Math.floor(cu - 7), tw0 = Math.floor(D - 22);
-  const tb = building(T, { S, rng, theme: 'wizard', seed: o.seed + 9, x0: tu0, z0: tw0, x1: tu0 + 14, z1: tw0 + 14, levels, roof: 'terrace', minR: 11, maxR: 11,
-    entrances: [{ side: 'S' }], treasure: 60, tier: 2, noHall: true });
-  parapet(T, tu0, tb.top + 1, tw0, tu0 + 14, tw0, S); parapet(T, tu0, tb.top + 1, tw0 + 14, tu0 + 14, tw0 + 14, S);
-  parapet(T, tu0, tb.top + 1, tw0, tu0, tw0 + 14, S); parapet(T, tu0 + 14, tb.top + 1, tw0, tu0 + 14, tw0 + 14, S);
-  // Bridge from the tower roof to the island edge, then steps down to the island surface.
-  const bu = Math.floor(cu), bridgeY = towerTop;
-  const edgeW = Math.ceil(cw + R - 3);
-  T.fill(bu - 1, bridgeY - 1, edgeW - 2, bu + 1, bridgeY - 1, tw0 + 1, S.trim);
-  T.fill(bu - 1, bridgeY, edgeW - 2, bu + 1, bridgeY + 3, tw0 + 1, 0);
-  T.fill(bu - 2, bridgeY, edgeW, bu - 2, bridgeY, tw0 - 1, S.wall); T.fill(bu + 2, bridgeY, edgeW, bu + 2, bridgeY, tw0 - 1, S.wall);
-  for (let w = edgeW; w < tw0; w += 4) T.set(bu - 2, bridgeY + 1, w, B('Mese Post Light'));
-  // Steps down (or up) from the bridge to the island top.
-  let y = bridgeY, w = edgeW - 2;
-  while (y > top) { y--; w--; T.fill(bu - 1, y - 1, w, bu + 1, y - 1, w, S.trim); T.fill(bu - 1, y, w, bu + 1, y + 3, w, 0); }
-  while (y < top) { T.fill(bu - 1, y - 1, w, bu + 1, y, w, S.trim); y++; w--; T.fill(bu - 1, y, w, bu + 1, y + 3, w, 0); }
-  // The castle on the island.
-  const s = Math.floor(R * 1.15);
-  const bu0 = Math.floor(cu - s / 2), bw0 = Math.floor(cw - s / 2) - 2;
-  const lv = rng.int(2, 4);
-  const b = building(T, { S, rng, theme: 'royal', seed: o.seed + 1, x0: bu0, z0: bw0, x1: bu0 + s - 1, z1: bw0 + s - 1, y0: top, levels: lv, roof: 'terrace',
-    entrances: [{ side: 'S' }], treasure: 1300 + lv * 200, tier: 4, setback: true });
-  const ry = b.top + 1;
-  parapet(T, bu0, ry, bw0, bu0 + s - 1, bw0, S); parapet(T, bu0, ry, bw0 + s - 1, bu0 + s - 1, bw0 + s - 1, S);
-  parapet(T, bu0, ry, bw0, bu0, bw0 + s - 1, S); parapet(T, bu0 + s - 1, ry, bw0, bu0 + s - 1, bw0 + s - 1, S);
-  for (const [tu, tw] of [[bu0 - 1, bw0 - 1], [bu0 + s, bw0 - 1], [bu0 - 1, bw0 + s], [bu0 + s, bw0 + s]]) {
-    T.cyl(tu + 0.5, tw + 0.5, 3, top - 1, b.top + 6, S.wall);
-    let r = 4, yy = b.top + 7; while (r > 0.6) { T.cyl(tu + 0.5, tw + 0.5, r, yy, yy, S.roof); r -= 0.5; yy++; }
-    T.set(tu, yy, tw, S.banner);
-  }
-  // Path on the island from the steps to the door, and a rim of slabs.
-  T.fill(bu - 1, top - 1, bw0 + s, bu + 1, top - 1, w, S.path);
-  T.each(Math.floor(cu - R - 3), Math.floor(cw - R - 3), Math.ceil(cu + R + 3), Math.ceil(cw + R + 3), (u, ww) => {
-    if (Math.hypot(u + 0.5 - cu, ww + 0.5 - cw) < R - 4) return; // only the island's rim (never the stair tower's roof)
-    if (u >= tu0 - 2 && u <= tu0 + 16 && ww >= tw0 - 2 && ww <= tw0 + 16) return;
-    if (T.get(u, top - 1, ww) && !T.get(u, top - 1, ww - 1) + !T.get(u, top - 1, ww + 1) + !T.get(u - 1, top - 1, ww) + !T.get(u + 1, top - 1, ww) > 0 && T.get(u, top, ww) === 0) T.set(u, top, ww, S.slab);
-  });
-  for (let n = 0; n < 6; n++) { const a = rng.range(0, 6.28), d = rng.range(R * 0.75, R - 3); tree(T, Math.floor(cu + Math.cos(a) * d), top, Math.floor(cw + Math.sin(a) * d), rng.pick(['oak', 'aspen']), 0.8); }
-}
 export { TVol, building, tower };
 
 // ---------------------------------------------------------------------------
@@ -1535,163 +1384,3 @@ export { TVol, building, tower };
 // reach them by the portals at the ends of dungeons, caves, mine tunnels and on watchtowers (or by flying).
 // Variants: Dracula (dark gothic, needle spires), Cloud Palace, Crystal Citadel, Ember Fortress, Jade Temple,
 // Overgrown Sky Ruin.
-// ---------------------------------------------------------------------------
-const FLOAT_VARIANTS = ['dracula', 'dracula', 'cloud', 'crystal', 'ember', 'jade', 'ruin'];
-export function floatingInfo(plan) {
-  const c = plan.main;
-  if (!c || c.kind !== 'floating') return null;
-  const cx = Math.floor((c.bx0 + c.bx1) / 2), cz = Math.floor((c.bz0 + c.bz1) / 2);
-  const h = hash(c.seed, 0xf10a7);
-  const R = 52 + (h % 11), top = 166 + ((h >>> 8) % 14);
-  const variant = FLOAT_VARIANTS[(h >>> 16) % FLOAT_VARIANTS.length];
-  const names = { dracula: 'Dracula’s Spires', cloud: 'Cloud Palace', crystal: 'Crystal Citadel', ember: 'Ember Fortress', jade: 'Jade Sky Temple', ruin: 'Overgrown Sky Ruin' };
-  return { cx, cz, R, top, variant, name: `${names[variant]} of ${placeName(c.seed)}`,
-    pad: { x: cx + 0.5, y: top, z: cz + R - 13 + 0.5, yaw: 0 },
-    below: { x: cx + 0.5, y: GROUND, z: c.bz1 - 2 + 0.5, yaw: 0 } };
-}
-// The nearest floating castle to (x, z): its arrival pad (or null).
-export function nearestFloating(x, z, seed, regionPlan) {
-  const RSZ = 192, rx0 = Math.floor(x / RSZ), rz0 = Math.floor(z / RSZ);
-  let best = null;
-  for (let rz = rz0 - 4; rz <= rz0 + 4; rz++) for (let rx = rx0 - 4; rx <= rx0 + 4; rx++) {
-    const info = floatingInfo(regionPlan(rx, rz, seed));
-    if (!info) continue;
-    const d = Math.hypot(info.cx - x, info.cz - z);
-    if (!best || d < best.d) best = { d, info };
-  }
-  return best && best.info;
-}
-function skyFortress(o, info) {
-  const { T, rng } = o;
-  const sty = castleStyles();
-  const pickS = { dracula: [8, 4], cloud: [2], crystal: [6], ember: [4], jade: [10], ruin: [5] }[info.variant];
-  const S = { ...sty[rng.pick(pickS)] };
-  if (info.variant === 'dracula') Object.assign(S, { roof: B('Obsidian Bricks'), banner: rng.pick([B('Red Wool'), B('Black Wool')]), carpet: B('Red Wool'), window: B('Obsidian Glass') });
-  if (info.variant === 'cloud') Object.assign(S, { roof: B('Gold Block') });
-  const cu = info.cx - o.c.bx0 + 0.5, cw = info.cz - o.c.bz0 + 0.5, R = info.R, top = info.top;
-  const seed = o.seed;
-  // --- The ground garden below, in the castle's shadow: a still lake and a statue gazing up. ---
-  {
-    const gu = Math.floor(cu), gw = Math.floor(cw);
-    T.each(gu - 16, gw - 16, gu + 16, gw + 16, (u, w) => {
-      const d = Math.hypot(u - gu, w - gw) + (hashf(u, w, seed) - 0.5) * 2;
-      if (d < 12) { T.fill(u, G - 2, w, u, G, w, 0); T.fill(u, G - 2, w, u, G - 1, w, B('Water Source')); T.set(u, G - 3, w, B('Sand')); if (hashf(w, u, seed) < 0.04) T.set(u, G - 1, w, B('Water Source')); }
-      else if (d < 14) { T.set(u, G - 1, w, B('mossy_brick_floor')); T.set(u, G, w, hashf(u, w, 3) < 0.2 ? B('Papyrus') : 0); }
-    });
-    monument(T, gu, G, gw, seed, 2, { kind: 'angel', stone: 'marble_01', pr: 1, ph: 2, scale: 1 });
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; const u = Math.floor(gu + Math.cos(a) * 18), w = Math.floor(gw + Math.sin(a) * 18); T.fill(u, G, w, u, G + rng.int(3, 7), w, B('mossy_stone_wall')); }
-    o.T.vol.marks.push(['floating', info.cx, G, info.cz, info.name, info.variant]);
-  }
-  // --- The rock: an inverted cone of mossy stone, moss streaming down its sides and underside. ---
-  const rock = mix([[B('rock_wall_08'), 4], [B('cliff_side'), 3], [B('mossy_rock'), 3], [B('Stone'), 2]], seed, 4);
-  const mossy = mix([[B('mossy_rock'), 5], [B('Mossy Cobblestone'), 3], [B('mossy_stone_wall'), 2]], seed + 1, 3);
-  const strand = mix([[B('Jungle Leaves'), 4], [B('Leaves'), 3], [B('Blueberry Bush'), 1], [B('Mossy Dirt'), 2]], seed + 2, 2);
-  const topM = info.variant === 'crystal' ? B('Snow') : info.variant === 'ember' ? B('volcanic_rock_tiles') : B('Grass');
-  const radius = (u, w) => R + fbm2(u / 9, w / 9, seed + 5, 2) * 3.5;
-  const rockIsland = (ru, rw, rR, rTop, depthK, strands, surf) => {
-    T.each(Math.floor(ru - rR - 4), Math.floor(rw - rR - 4), Math.ceil(ru + rR + 4), Math.ceil(rw + rR + 4), (u, w) => {
-      const d = Math.hypot(u + 0.5 - ru, w + 0.5 - rw), rr = rR === R ? radius(u, w) : rR + fbm2(u / 4, w / 4, seed + 9, 2) * 1.5;
-      if (d >= rr) return;
-      const k = 1 - d / rr;
-      const depth = Math.floor(Math.pow(k, 0.7) * rR * depthK + 3 + fbm2(u / 5, w / 5, seed + 3, 2) * 6);
-      const bot = Math.max(rTop - depth, 140);
-      for (let y = bot; y <= rTop - 2; y++) T.set(u, y, w, rTop - y < 6 || hashf(u, y, w) < 0.15 ? mossy : rock);
-      T.set(u, rTop - 1, w, surf);
-      // Moss and roots streaming down from the underside and the outer slopes.
-      if (strands && (d > rr * 0.35 || hashf(w, u, seed) < 0.1) && hashf(u, w, seed + 7) < 0.42) {
-        const len = Math.min(2 + (hash(u, w, seed) % (d > rr * 0.75 ? 14 : 8)), bot - 128);
-        if (len > 0) T.fill(u, bot - len, w, u, bot - 1, w, strand);
-      }
-    });
-  };
-  rockIsland(cu, cw, R, top, 0.6, true, topM);
-  // Satellite rocks drifting around the castle (with a tree, a crystal or a shrine on each).
-  for (let n = rng.int(4, 7), k = 0; k < n; k++) {
-    const a = rng.range(0, 6.28), dist = R + rng.range(6, 14), rr = rng.range(5, 10);
-    const su = cu + Math.cos(a) * dist, sw = cw + Math.sin(a) * dist, st = top + rng.int(-14, 16);
-    rockIsland(su, sw, rr, st, 1.3, true, topM);
-    const what = rng.int(0, 2);
-    if (what === 0) tree(T, Math.floor(su), st, Math.floor(sw), rng.pick(['oak', 'pine', 'aspen']), 0.8);
-    else if (what === 1) T.fill(Math.floor(su), st, Math.floor(sw), Math.floor(su), st + rng.int(2, 4), Math.floor(sw), info.variant === 'ember' ? B('Lava Source') : B('Mese Crystal Ore'));
-    else monument(T, Math.floor(su), st, Math.floor(sw), seed + k, rng.int(0, 3), { kind: 'owl', stone: 'Obsidian Block', pr: 0, ph: 1 });
-  }
-  // A waterfall (a lava fall for the Ember Fortress) pouring off the edge into the sky.
-  {
-    const a = rng.range(0, 6.28), fu = Math.floor(cu + Math.cos(a) * (R + 1.5)), fw = Math.floor(cw + Math.sin(a) * (R + 1.5));
-    const fall = info.variant === 'ember' ? B('Lava Source') : B('Water Source');
-    T.fill(fu, 130, fw, fu + 1, top - 1, fw + 1, fall); // ends well above anything you can build
-    T.fill(Math.floor(cu + Math.cos(a) * (R - 3)), top - 1, Math.floor(cw + Math.sin(a) * (R - 3)), fu, top - 1, fw, fall);
-    if (info.variant !== 'ember') T.fx.push(['spray', fu + 1, 130, fw + 1, 3, 1]);
-  }
-  // --- The castle ---
-  const hw = Math.floor(R * 0.575), x0 = Math.floor(cu) - hw, x1 = Math.floor(cu) + hw, z0 = Math.floor(cw - R * 0.62), z1 = z0 + Math.floor(R * 0.8);
-  const levels = info.variant === 'cloud' || info.variant === 'ruin' ? rng.int(2, 3) : rng.int(3, 4);
-  const b = building(T, { S, rng, theme: info.variant, seed: seed + 1, x0, z0, x1, z1, y0: top, levels, crypt: info.variant !== 'cloud', roof: info.variant === 'ruin' ? 'none' : 'terrace',
-    entrances: [{ side: 'S' }, { side: rng.pick(['E', 'W']) }], setback: info.variant !== 'jade', treasure: 6000 + levels * 900, tier: 5, crates: 5, openChance: 0.15, maxR: rng.int(14, 18) });
-  const ry = b.top + 1;
-  if (info.variant !== 'ruin') { parapet(T, x0, ry, z0, x1, z0, S); parapet(T, x0, ry, z1, x1, z1, S); parapet(T, x0, ry, z0, x0, z1, S); parapet(T, x1, ry, z0, x1, z1, S); }
-  const roofH = b.top - top;
-  // Corner towers with spires (needles for Dracula, pagodas for Jade, gold for Cloud...).
-  const steep = { dracula: 0.28, cloud: 0.5, crystal: 0.35, ember: 0.6, jade: 1.2, ruin: 0.7 }[info.variant];
-  const roofKind = info.variant === 'jade' ? 'pyramid' : info.variant === 'ember' ? 'battle' : 'cone';
-  const roofM = info.variant === 'crystal' ? B('Diamond Block') : info.variant === 'cloud' ? B('Gold Block') : S.roof;
-  [[x0 - 5, z0 + 6, 1], [x1 + 5, z0 + 6, 0], [x0 - 5, z1 + 5, 2], [x1 + 5, z1 + 5, 3], [Math.floor(cu), z0 - 6, 1]].forEach(([tu, tw, door]) => {
-    const h = Math.min(roofH + rng.int(8, 18), 228 - top);
-    tower(T, tu, tw, { S, rng, s: 7, R: 4.5, y0: top, h, round: info.variant !== 'jade', roof: roofKind, steep, roofM, door, flag: S.banner });
-    if (info.variant === 'jade') for (let k = 1; k <= 2; k++) { const yy = top + Math.floor(h * k / 3); for (let r = 6.5; r > 4; r -= 1) T.cyl(tu + 0.5, tw + 0.5, r, yy + Math.round(6.5 - r), yy + Math.round(6.5 - r), roofM, 1.2); }
-  });
-  // Spires rising from the roof (clear of the roof stair).
-  const spires = info.variant === 'dracula' ? rng.int(9, 15) : info.variant === 'ruin' ? 0 : rng.int(3, 7);
-  for (let k = 0; k < spires; k++) {
-    const su = rng.int(x0 + 4, x1 - 4), sw = rng.int(z0 + 4, z1 - 4), r = rng.range(1.5, 2.6), h = rng.int(6, 16);
-    if (!roofCorners(b, [[su, sw]], r + 3).length || !onTopRoof(b, su, sw, r + 1)) continue;
-    const yTop = Math.min(ry + h, 236);
-    T.cyl(su + 0.5, sw + 0.5, r, ry, yTop, S.wall);
-    T.set(su, yTop - 2, sw, B('Mese Lamp'));
-    let rr = r + 0.6, y = yTop + 1;
-    while (rr > 0.5 && y < 252) { T.cyl(su + 0.5, sw + 0.5, rr, y, y, roofM); rr -= steep; y++; }
-    if (y < 254) T.set(su, y, sw, info.variant === 'cloud' ? B('Gold Block') : S.trim);
-  }
-  // The great central spire (Dracula) or a golden dome (Cloud) or crystal shards (Crystal).
-  const ccu = Math.floor(cu), ccw = Math.floor((z0 + z1) / 2);
-  if (roofCorners(b, [[ccu, ccw]], 8).length && onTopRoof(b, ccu, ccw, 8)) {
-    if (info.variant === 'dracula') {
-      const yTop = Math.min(ry + rng.int(18, 26), 230);
-      T.cyl(ccu + 0.5, ccw + 0.5, 3.5, ry, yTop, S.wall);
-      for (let y = ry + 4; y < yTop; y += 5) for (const [du, dw] of [[0, -4], [0, 3], [-4, 0], [3, 0]]) T.set(ccu + du, y, ccw + dw, B('Mese Lamp'));
-      let rr = 4.4, y = yTop + 1; while (rr > 0.5 && y < 253) { T.cyl(ccu + 0.5, ccw + 0.5, rr, y, y, roofM); rr -= 0.22; y++; }
-    } else if (info.variant === 'cloud') {
-      T.cyl(ccu + 0.5, ccw + 0.5, 7, ry, ry + 3, S.wall);
-      T.sphere(ccu + 0.5, ry + 4, ccw + 0.5, 7.5, B('Gold Block'), false, ry + 4);
-      T.set(ccu, ry + 12, ccw, B('Mese Lamp'));
-    } else if (info.variant === 'crystal') {
-      for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28, du = Math.round(Math.cos(a) * 3), dw = Math.round(Math.sin(a) * 3), h = rng.int(6, 16); T.fill(ccu + du, ry, ccw + dw, ccu + du, ry + h, ccw + dw, rng.pick([B('Diamond Block'), B('Glass'), B('Mese Crystal Ore'), B('Ice')])); }
-    }
-  }
-  // Clouds drifting under the Cloud Palace.
-  if (info.variant === 'cloud') for (let k = 0; k < 10; k++) { const a = rng.range(0, 6.28), d = rng.range(R * 0.6, R + 10); T.sphere(cu + Math.cos(a) * d, top - rng.int(6, 22), cw + Math.sin(a) * d, rng.range(2.5, 5), B('Cloud'), true); }
-  // Crystal shards jutting out of the rock.
-  if (info.variant === 'crystal') for (let k = 0; k < 14; k++) { const a = rng.range(0, 6.28), d = rng.range(R * 0.5, R - 2), u = Math.floor(cu + Math.cos(a) * d), w = Math.floor(cw + Math.sin(a) * d); if (w > z1 + 2 && w < cw + R - 16) continue; T.fill(u, top, w, u, top + rng.int(2, 6), w, rng.pick([B('Diamond Block'), B('Ice'), B('Mese Crystal Ore')])); }
-  // --- The courtyard: paving, statues, lamps, and the portal hall at the south edge. ---
-  const pz0 = z1 + 6, pz1 = Math.floor(cw + R - 6);
-  T.each(x0 + 2, pz0, x1 - 2, pz1, (u, w) => { if (Math.hypot(u + 0.5 - cu, w + 0.5 - cw) < R - 3) { T.set(u, top - 1, w, S.path); T.fill(u, top, w, u, top + 3, w, 0); } });
-  T.fill(Math.floor(cu) - 1, top - 1, z1, Math.floor(cu) + 1, top - 1, pz1, S.trim);
-  const gargoyle = info.variant === 'cloud' ? 'angel' : info.variant === 'jade' ? 'lion' : 'owl';
-  for (let w = pz0 + 2; w < pz1 - 9; w += 6) for (const su of [Math.floor(cu) - 5, Math.floor(cu) + 5]) monument(T, su, top, w, seed + w + su, su < cu ? 3 : 1, { kind: gargoyle, stone: { cloud: 'marble_01', jade: 'Stone Block', crystal: 'Ice', ruin: 'mossy_rock', ember: 'volcanic_rock_tiles', dracula: 'dark_brick_wall' }[info.variant], base: 'Stone Bricks', pr: 0, ph: 1 });
-  for (const su of [x0 + 3, x1 - 3]) for (let w = pz0 + 1; w < pz1; w += 7) lampPost(T, su, top, w, 'Obsidian Bricks', 3);
-  // Two return portals: to the courtyard, and down to the labyrinth below this castle.
-  const pw = Math.floor(cw + R - 9);
-  // (No portals on the plaza: jump off, glide down, or fly.)
-  T.fill(Math.floor(cu) - 7, top - 1, pw - 4, Math.floor(cu) + 6, top - 1, pw + 1, B('marble_tiles'));
-  // A low wall around the rim so you don't wander off the edge (step over it to jump, if you have a glider).
-  T.each(Math.floor(cu - R - 4), Math.floor(cw - R - 4), Math.ceil(cu + R + 4), Math.ceil(cw + R + 4), (u, w) => {
-    const d = Math.hypot(u + 0.5 - cu, w + 0.5 - cw), rr = radius(u, w);
-    if (d > rr - 1.6 && d <= rr - 0.6 && T.get(u, top, w) === 0) T.set(u, top, w, S.slab);
-  });
-}
-import { regionPlan as _regionPlan } from './maze.js';
-function homeDest() {
-  const c = _regionPlan(0, 0, 1).main; // the courtyard is in the same place for every seed
-  return { x: (c.bx0 + c.bx1 + 1) / 2, y: G, z: (c.bz0 + c.bz1 + 1) / 2 + 13, yaw: 0 };
-}
-export { homeDest };

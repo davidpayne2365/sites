@@ -1,9 +1,9 @@
 // Builds the blocks for any box of the world: solid ground, the overgrown stone labyrinth, and every region's
 // castles, gardens and underground systems. Pure function of (seed, box): any worker gets identical results.
-import { Vol, GROUND, H, hash, hashf, fbm2, mix, RNG } from './util.js';
-import { regionPlan, isWall, clearingAt, RS, RC, P } from './maze.js';
-import { groundAt, siteOf, trailAt, TRAIL_HALF, WATER, SNOW, mountSites } from './terrain.js';
-import { B, plantFor, tree, bush, monument, chestId, lampPost, plantIds } from './decor.js';
+import { Vol, GROUND, H, hash, hashf, fbm2, mix } from './util.js';
+import { regionPlan, RS } from './maze.js';
+import { groundAt, siteOf, trailAt, WATER, SNOW, mountSites } from './terrain.js';
+import { B, plantFor, tree, bush } from './decor.js';
 import { buildFeature } from './features.js';
 import { buildCity } from './city.js';
 import { buildMountains } from './mountain.js';
@@ -48,12 +48,6 @@ function init() {
 }
 
 // Regions whose features may reach into a box (features never extend more than `reach` past their region).
-function regionsFor(x0, z0, x1, z1, reach = 72) {
-  const out = [];
-  for (let rz = Math.floor((z0 - reach) / RS); rz <= Math.floor((z1 + reach) / RS); rz++)
-    for (let rx = Math.floor((x0 - reach) / RS); rx <= Math.floor((x1 + reach) / RS); rx++) out.push([rx, rz]);
-  return out;
-}
 
 export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   const I = init();
@@ -113,7 +107,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   // 3. Castles, keeps, palaces, fortresses and tower clusters, each on its own plateau.
   for (const { s, rx, rz } of near) {
     if (!vol.overlaps(s.x0 - 72, s.z0 - 72, s.x1 + 72, s.z1 + 72)) continue;
-    const L = [vol.coins.length, vol.chests.length, vol.fx.length, vol.marks.length, vol.portals.length];
+    const L = [vol.coins.length, vol.chests.length, vol.fx.length, vol.marks.length];
     vol.dy = s.dy;
     buildFeature(vol, regionPlan(rx, rz, seed), s.c);
     vol.dy = 0;
@@ -122,72 +116,12 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     for (let i = L[1]; i < vol.chests.length; i++) vol.chests[i][1] += s.dy;
     for (let i = L[2]; i < vol.fx.length; i++) vol.fx[i][2] += s.dy;
     for (let i = L[3]; i < vol.marks.length; i++) vol.marks[i][2] += s.dy;
-    for (let i = L[4]; i < vol.portals.length; i++) { const p = vol.portals[i]; p[1] += s.dy; p[4] += s.dy; p[7] += s.dy; }
   }
   // Players' own changes.
   if (edits) for (const [x, y, z, id] of edits) vol.set(x, y, z, id);
   return vol;
 }
 
-function drawMaze(vol, plan, I) {
-  const th = I.themes[plan.theme % I.themes.length], hedge = plan.theme % I.themes.length === 6;
-  const seed = plan.seed ^ plan.theme;
-  const X0 = plan.X0, Z0 = plan.Z0;
-  vol.each(X0, Z0, X0 + RS - 1, Z0 + RS - 1, (x, z) => {
-    const lx = x - X0, lz = z - Z0;
-    if (isWall(plan, lx, lz)) {
-      // Moss creeps up from the ground in patches.
-      const mossH = 1 + Math.floor(fbm2(x / 9, z / 9, seed, 2) * 4.2);
-      for (let y = G; y < G + 4; y++) vol.set(x, y, z, hedge ? (y === G ? th.moss : th.base) : y - G < mossH ? th.moss : th.base);
-      // Overgrown tops: hedges and bushes spilling over the wall.
-      const o = fbm2(x / 7, z / 7, seed + 7, 2);
-      if (hedge || o > 0.55) { vol.set(x, G + 4, z, I.overgrowth); if (o > 0.7) vol.set(x, G + 5, z, I.overgrowth); }
-      return;
-    }
-    if (clearingAt(plan, lx, lz) >= 0) return; // features dress their own ground
-    // Corridor: plants, ferns along walls, leaves hanging over the edges.
-    const ox = lx % P, oz = lz % P, nearWall = ox === 2 || ox === 5 || oz === 2 || oz === 5;
-    const lush = 0.6 + fbm2(x / 20, z / 20, seed + 3, 2);
-    const p = plantFor(x, z, seed, lush, nearWall);
-    if (p) vol.set(x, G, z, p);
-    if (nearWall && fbm2(x / 7, z / 7, seed + 7, 2) > 0.62 && hashf(x, z, seed, 3) < 0.5) vol.set(x, G + 3, z, I.overgrowth);
-  });
-
-  // Lamps on some wall posts so the labyrinth glows at night.
-  for (let j = 1; j < RC; j++) for (let i = 1; i < RC; i++) {
-    if (hash(i, j, plan.seed, 0x1a3) % 23) continue;
-    const x = X0 + i * P, z = Z0 + j * P;
-    if (!isWall(plan, i * P, j * P)) continue;
-    vol.fill(x, G + 4, z, x + 1, G + 4, z + 1, B('Mossy Cobblestone'));
-    vol.set(x, G + 5, z, B('Mese Post Light'));
-  }
-
-  // Dead ends: overgrown trees, forgotten statues, and small hidden chests.
-  for (const [i, j, side] of plan.deadEnds) {
-    const r = hash(i, j, plan.seed, 0xdead) % 100;
-    const cx = X0 + i * P + 2, cz = Z0 + j * P + 2; // corner of the 4x4 cell interior
-    if (!vol.overlaps(cx - 6, cz - 6, cx + 9, cz + 9)) continue;
-    // The far wall of the dead end (opposite its opening).
-    const back = [[3, 1.5], [0, 1.5], [1.5, 3], [1.5, 0]][side]; // W open -> back is E, etc.
-    const bx = cx + Math.round(back[0]), bz = cz + Math.round(back[1]);
-    if (r < 22) tree(vol, cx + 1 + (r & 1), G, cz + 1 + ((r >> 1) & 1), ['oak', 'oak', 'aspen', 'jungle', 'acacia'][r % 5], 0.9);
-    else if (r < 30) monument(vol, cx + 1 + (side === 0 ? 1 : 0), G, cz + 1 + (side === 2 ? 1 : 0), plan.seed + i * 31 + j, [1, 3, 0, 2][side] ^ 2, { stone: 'mossy_rock', base: 'Mossy Cobblestone', pr: 0, ph: 1 });
-    else if (r < 41) {
-      // A small treasure tucked under a bush, facing the way in.
-      const facing = [3, 1, 2, 0][side] ^ 2; // front toward the opening
-      const fx = [cx + 3, cx, cx + 1, cx + 1][side], fz = [cz + 1, cz + 1, cz + 3, cz][side];
-      vol.chest(fx, G, fz, chestId(facingToward(side)), 15 + (hash(i, j, plan.seed) % 40), 1);
-      vol.fill(fx - 1, G + 1, fz - 1, fx + 1, G + 1, fz + 1, I.overgrowth);
-      vol.set(fx, G + 1, fz, 0);
-      vol.set(fx, G + 1, fz, B('Leaves'));
-      for (let k = 0; k < 3; k++) vol.coin(cx + 1 + k % 2, G, cz + 1 + (k >> 1), 1);
-    } else if (r < 47) {
-      vol.set(bx, G, bz, B('Torch'));
-      for (let k = 0; k < 4; k++) vol.coin(cx + (k & 1) * 3, G, cz + (k >> 1) * 3, 1);
-    } else if (r < 60) bush(vol, cx + 1.5, G, cz + 1.5, 2.2, ['Leaves', 'Blueberry Bush', 'Jungle Leaves'][r % 3]);
-  }
-}
 // Chest facing so its front looks out of a dead end whose opening is on `side` (W, E, N, S).
-function facingToward(side) { return [1, 3, 2, 0][side]; }
 
 export { G, H, regionPlan, RS };

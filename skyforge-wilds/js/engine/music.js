@@ -65,8 +65,8 @@ function playBuffer(url, vol, { rate = 1, loop = false, out } = {}) {
   return h;
 }
 const SFX = {
-  coin: ['coin', 0.55, 0.08], chest: ['chest', 0.8, 0], big: ['big', 0.9, 0], place: ['place', 0.6, 0.06], break: ['break', 0.75, 0.1],
-  buy: ['buy', 0.8, 0], portal: ['portal', 0.8, 0], click: ['click', 0.45, 0], tap: ['tap', 0.35, 0],
+  coin: ['coin', 0.55, 0.08], chest: ['chest', 0.8, 0], big: ['big', 0.9, 0], break: ['break', 0.75, 0.1],
+  buy: ['buy', 0.8, 0], click: ['click', 0.45, 0], tap: ['tap', 0.35, 0],
   gate: ['gate-open', 0.7, 0.06], gateClose: ['gate-close', 0.55, 0.06],
 };
 export function sfx(kind) {

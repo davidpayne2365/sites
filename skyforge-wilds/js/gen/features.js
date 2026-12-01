@@ -2,9 +2,8 @@
 // to the castle and underground builders.
 import { RNG, GROUND, hash, hashf, mix } from './util.js';
 import { P, SIDE } from './maze.js';
-import { B, plantFor, tree, bush, monument, fountain, lampPost, bench, well, brazier, chestId, flowerBed, statue, STATUE_KINDS, plantIds, portalGate } from './decor.js';
+import { B, plantFor, tree, bush, monument, fountain, lampPost, bench, well, brazier, chestId, flowerBed, plantIds, } from './decor.js';
 import { buildCastle } from './castle.js';
-import { buildEntrance, skyDest } from './under.js';
 
 const G = GROUND;
 
@@ -46,8 +45,7 @@ export function buildFeature(vol, plan, c) {
   const rng = new RNG(c.seed);
   switch (c.kind) {
     case 'spawn': return spawnCourtyard(vol, plan, c, rng);
-    case 'castle': case 'ruins': case 'skycastle': case 'floating': return buildCastle(vol, plan, c, rng);
-    case 'dungeonEntrance': case 'cavesEntrance': case 'tunnelsEntrance': return buildEntrance(vol, plan, c, rng);
+    case 'castle': case 'ruins': return buildCastle(vol, plan, c, rng);
     default: return (SMALL[c.kind] || SMALL.garden)(vol, plan, c, rng);
   }
 }
@@ -182,8 +180,6 @@ const SMALL = {
       vol.set(x, G + h + 1, z, wall); if ((k & 1) === 0) vol.set(x, G + h + 2, z, wall);
     }
     vol.chest(cx, G + h + 1, cz, chestId(rng.int(0, 3)), 40 + rng.int(0, 60), 2);
-    // A portal in the north battlement, up to the nearest floating castle.
-    { const dest = skyDest(cx, cz, plan.seed); if (dest) portalGate(vol, cx - 1, G + h + 1, cz - s, 'x', dest, 'Stone Bricks'); }
     vol.set(cx + 1, G + h + 1, cz + 1, B('Torch'));
     // Windows.
     for (let y = G + 4; y < G + h - 2; y += 5) for (const [x, z] of [[cx, cz - s], [cx, cz + s], [cx - s, cz], [cx + s, cz]]) vol.set(x, y, z, B('Iron Bars'));

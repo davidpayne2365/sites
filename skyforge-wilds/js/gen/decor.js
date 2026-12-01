@@ -230,20 +230,6 @@ export function chandelier(vol, x, top, z, len = 1) {
   for (let k = 1; k <= len; k++) vol.set(x, top - k, z, B('Iron Bars'));
   vol.set(x, top - len - 1, z, B('Mese Lamp'));
 }
-// A portal gate: a 2-wide, 3-tall opening of glowing Portal blocks in a stone frame, standing on (x, y, z).
 // axis 'x': the opening runs along x (you face it along z); 'z': along z. Leads to dest { x, y, z, yaw, label }.
-export function portalGate(vol, x, y, z, axis, dest, frame = 'Obsidian Bricks') {
-  const f = B(frame), pt = B('Portal'), ax = axis === 'x';
-  const at = (a, b) => (ax ? [x + a, z] : [x, z + a]);
-  for (let a = -1; a <= 2; a++) for (let b = -1; b <= 3; b++) {
-    const [px, pz] = at(a, b);
-    const inside = a >= 0 && a <= 1 && b >= 0 && b <= 2;
-    vol.set(px, y + b, pz, inside ? pt : f);
-  }
-  const [lx, lz] = at(-1, 0), [rx, rz] = at(2, 0);
-  vol.set(lx, y + 4, lz, B('Mese Lamp')); vol.set(rx, y + 4, rz, B('Mese Lamp'));
-  const [ax0, az0] = at(0, 0), [ax1, az1] = at(1, 0);
-  vol.portal(ax0, y, az0, ax1, y + 2, az1, dest);
-}
 export { mix, hashf, hash };
 export const chestId = facing => facingOf('Treasure Chest', facing);

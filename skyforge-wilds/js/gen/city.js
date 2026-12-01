@@ -2,7 +2,7 @@
 // four bridges to four gates in a towered outer wall, districts of houses on paved streets, a garden ring inside an
 // inner wall, and in the middle a white tower that can be seen from every peak. All generated here: each chunk
 // builds only the parts that reach into it.
-import { hash, hashf, mix } from './util.js';
+import { hash, mix } from './util.js';
 import { B, tree } from './decor.js';
 import { CITY_H, CITY_WALL, CITY_ISLE, CITY_ROAD_R, WATER } from './terrain.js';
 

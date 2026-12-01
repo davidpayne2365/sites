@@ -81,7 +81,7 @@ export class Vol {
   constructor(x0, z0, sx, sz) {
     this.x0 = x0; this.z0 = z0; this.sx = sx; this.sz = sz; this.x1 = x0 + sx - 1; this.z1 = z0 + sz - 1;
     this.ids = new Uint16Array(sx * sz * H);
-    this.coins = []; this.chests = []; this.fx = []; this.marks = []; this.portals = [];
+    this.coins = []; this.chests = []; this.fx = []; this.marks = [];
     this.dy = 0; // vertical shift for features built at GROUND but standing on a raised plateau
   }
   idx(x, y, z) { return (x - this.x0) + this.sx * ((z - this.z0) + this.sz * y); }
@@ -136,8 +136,6 @@ export class Vol {
   }
   // Entities (only kept by the worker when they fall inside the chunk being built).
   coin(x, y, z, value = 1) { this.coins.push([x + 0.5, y + 0.5, z + 0.5, value]); }
-  // A portal opening (inclusive box of Portal blocks) leading to `dest` = { x, y, z, yaw, label }.
-  portal(x0, y0, z0, x1, y1, z1, dest) { this.portals.push([Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), dest.x, dest.y, dest.z, dest.yaw || 0, dest.label || 'Portal']); }
   // `home`: where the chest offers to take you once opened (a castle's final chest: back outside its entrance).
   chest(x, y, z, id, coins, tier, home) { this.set(x, y, z, id); this.chests.push(home ? [x, y, z, coins, tier, home] : [x, y, z, coins, tier]); }
 }

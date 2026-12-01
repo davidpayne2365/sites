@@ -118,7 +118,7 @@ export class Quests {
     if (s.phase === 'final-go') return this.show(`The Mountain King waits in the Skyforge, ${g ? this.where({ x: g.inside[0], z: g.inside[2] }, p) : ''}.`, null);
     if (s.phase === 'final-got') { this.give('crown'); s.phase = 'done'; this.save(); this.hooks.sfx('buy'); return this.show('The Skyforge Hammer! The forge will burn again. Take the Crown of the Skyforge: every foe you strike will know it.\n\nThank you, friend. You have walked every road of this valley.', null); }
   }
-  give(r) { if (!r.startsWith('tome:')) this.inv.items.add(r); if (r === 'hammer') this.inv.hammer = this.hooks.hammerLife; this.inv.save(); if (this.hooks.reward) this.hooks.reward(r); }
+  give(r) { if (!r.startsWith('tome:')) this.inv.items.add(r); this.inv.save(); if (this.hooks.reward) this.hooks.reward(r); }
   // --- The dialogue box ---
   makeDialog() {
     const el = document.createElement('div');

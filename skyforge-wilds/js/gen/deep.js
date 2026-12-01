@@ -26,16 +26,14 @@ export function deepInfo(plan) {
   return null; // no deep caverns in the Wilds
   if (plan.deep !== undefined) return plan.deep;
   let d = null;
-  // Under floating castles and rock-pillar castles the ground is free all the way down (nothing digs there): a tall
-  // dome. Under castles and ruins a lower one, well clear of their crypts.
-  const ok = !plan.under && !(plan.rx === 0 && plan.rz === 0) && !plan.clearings.some(c => c.kind === 'spawn');
-  const free = ok && (plan.type === 'floating' || plan.type === 'skycastle') && !plan.clearings.some(c => ['castle', 'ruins'].includes(c.kind));
-  const below = ok && !free && plan.clearings.some(c => ['castle', 'ruins'].includes(c.kind));
-  if ((free && hash(plan.rx, plan.rz, plan.seed, 0xdee9) % 100 < 85) || (below && hash(plan.rx, plan.rz, plan.seed, 0xdeea) % 100 < 70)) {
-    const cx = plan.X0 + RS / 2, cz = plan.Z0 + RS / 2, dome = free ? 44 : 40;
-    const c = { bx0: cx - 36, bz0: cz - 42, bx1: cx + 35, bz1: cz + 20, kind: 'castle', gate: SIDE.S, seed: hash(plan.rx, plan.rz, plan.seed, 0xca57), openings: [], tall: free };
+  // Under castles and ruins: a dome well clear of their crypts.
+  const ok = !(plan.rx === 0 && plan.rz === 0) && !plan.clearings.some(c => c.kind === 'spawn');
+  const below = ok && plan.clearings.some(c => ['castle', 'ruins'].includes(c.kind));
+  if (below && hash(plan.rx, plan.rz, plan.seed, 0xdeea) % 100 < 70) {
+    const cx = plan.X0 + RS / 2, cz = plan.Z0 + RS / 2, dome = 40;
+    const c = { bx0: cx - 36, bz0: cz - 42, bx1: cx + 35, bz1: cz + 20, kind: 'castle', gate: SIDE.S, seed: hash(plan.rx, plan.rz, plan.seed, 0xca57), openings: [] };
     // (the balcony: high on the dome's south wall, well back, so the whole castle is in view)
-    d = { cx, cz, c, key: siteKey(c), dome, ceil: Math.min(free ? CEIL : 54, FLOOR + dome), balcony: { x: cx, y: free ? 36 : 35, z: cz + 64 } }; // (54: crypts above reach down to 58)
+    d = { cx, cz, c, key: siteKey(c), dome, ceil: Math.min(54, FLOOR + dome), balcony: { x: cx, y: 35, z: cz + 64 } }; // (54: crypts above reach down to 58)
   }
   plan.deep = d;
   return d;
@@ -106,7 +104,7 @@ export function entrancesOf(plan) {
   return []; // no stairways down in the Wilds
   if (plan.deepEnt) return plan.deepEnt;
   const out = [];
-  if (!plan.under && !deepInfo(plan)) for (const [i, j, side] of plan.deadEnds) {
+  if (!deepInfo(plan)) for (const [i, j, side] of plan.deadEnds) {
     if (out.length >= 2) break;
     if (hash(i, j, plan.seed, 0xdead) % 100 < 92) continue; // (the other dead ends keep their trees, statues and chests)
     const x = plan.X0 + i * P + 3.5, z = plan.Z0 + j * P + 3.5;
@@ -192,7 +190,7 @@ export function buildDeep(vol, plans, planAt) {
       if (!near(bx0 - 1, bz0 - 1, bx1 + 1, bz1 + 1)) continue;
       for (const [cx, cy, cz, r] of t) {
         if (!near(cx - r - 1, cz - r - 1, cx + r + 1, cz + r + 1)) continue;
-        const ry = Math.max(2, Math.min(r * 0.8, plan.under ? 4 : 9)), fl = Math.floor(cy) - 1; // (one flat floor height for every tunnel, so where they meet the floors line up)
+        const ry = Math.max(2, Math.min(r * 0.8, 9)), fl = Math.floor(cy) - 1; // (one flat floor height for every tunnel, so where they meet the floors line up)
         for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) {
           const q = ((x + 0.5 - cx) / r) ** 2 + ((z + 0.5 - cz) / r) ** 2; if (q > 1) continue;
           const top = Math.floor(cy + ry * Math.sqrt(1 - q));

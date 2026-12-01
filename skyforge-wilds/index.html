@@ -65,30 +65,7 @@
   #info { display: none; }
   body:not(.touch) .phud .bname { display: none; }
   .phud .hint.tappable { pointer-events: auto; cursor: pointer; padding: calc(10px * var(--s)) calc(20px * var(--s)); font-size: calc(16px * var(--s)); }
-  /* Block menu: a carousel along the bottom of the player's screen. --s scales it. */
-  .phud .palette { position: absolute; left: 0; right: 0; bottom: calc(64px * var(--s) + env(safe-area-inset-bottom, 0px)); pointer-events: auto;
-    display: flex; flex-direction: column; align-items: center; gap: calc(8px * var(--s)); padding: calc(10px * var(--s)) 8px;
-    background: none; } /* no backdrop: the 3D preview is drawn on the game canvas behind the centre cell */
-  .phud .palette[hidden] { display: none; }
   .phud.menu .cross, .phud.menu .hint { display: none; }
-  .phud .phead { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--s)); }
-  .phud .ptabs { display: flex; gap: calc(6px * var(--s)); }
-  .phud .ptabs button { font: inherit; font-weight: 800; font-size: calc(15px * var(--s)); padding: calc(6px * var(--s)) calc(18px * var(--s));
-    border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(12,16,24,0.7); color: #dfe6f0; cursor: pointer; }
-  .phud .ptabs button.on { background: var(--accent); color: #1a1300; border-color: var(--accent); }
-  .phud .pcat { font-size: calc(13px * var(--s)); font-weight: 700; letter-spacing: 0.04em; color: #dbe3ef; background: rgba(12,16,24,0.7); padding: calc(3px * var(--s)) calc(12px * var(--s)); border-radius: 999px; }
-  .phud .carousel { display: flex; align-items: center; justify-content: center; max-width: 100%; touch-action: none; }
-  .phud .ccell { flex: 0 0 auto; border-radius: calc(8px * var(--s)); overflow: hidden; cursor: pointer; background: rgba(12,16,24,0.6);
-    box-shadow: 0 4px 14px rgba(0,0,0,0.4); transition: width .12s, height .12s; }
-  .phud .ccell img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: auto; }
-  .phud .ccell.center { background: transparent; box-shadow: 0 0 0 3px var(--accent), 0 8px 28px rgba(0,0,0,0.55); border-radius: calc(12px * var(--s)); }
-  .phud .pinfo { text-align: center; background: rgba(12,16,24,0.78); padding: calc(6px * var(--s)) calc(16px * var(--s)); border-radius: calc(10px * var(--s)); max-width: calc(100% - 16px); }
-  .phud .ptitle { font-weight: 800; font-size: calc(18px * var(--s)); }
-  .phud .paction { color: var(--accent); font-weight: 800; font-size: calc(14px * var(--s)); margin-top: calc(2px * var(--s)); }
-  .phud .phelp { font-size: calc(12px * var(--s)); color: #b9c3d3; margin-top: calc(4px * var(--s)); }
-  .phud .pclose { position: absolute; right: calc(12px * var(--s)); top: calc(8px * var(--s)); font: inherit; font-weight: 800;
-    font-size: calc(16px * var(--s)); width: calc(36px * var(--s)); height: calc(36px * var(--s)); border-radius: 50%;
-    border: 1px solid rgba(255,255,255,0.3); background: rgba(12,16,24,0.7); color: #fff; cursor: pointer; }
 
   /* Treasure purse, map and debug panel */
   .phud .purse { position: absolute; left: calc(12px * var(--s)); top: calc(12px * var(--s)); display: flex; align-items: center; gap: calc(8px * var(--s));
@@ -126,13 +103,6 @@
   body.touch #map.corner { pointer-events: auto; }
   .slot b { position: absolute; right: 3px; bottom: 1px; font-size: calc(11px * var(--s)); font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
   .phud .purse u { text-decoration: none; font-size: calc(16px * var(--s)); }
-  /* The hammer, with a ring that shrinks as it wears out (green, then yellow, then red). */
-  .phud .purse .hammer { position: relative; display: flex; align-items: center; gap: calc(4px * var(--s)); }
-  .phud .purse .hammer[hidden] { display: none; }
-  body.nobuild #shop .stabs { display: none; }
-  .phud .purse .hammer i { font-style: normal; width: calc(30px * var(--s)); height: calc(30px * var(--s)); border-radius: 50%; display: grid; place-items: center; font-size: calc(15px * var(--s));
-    background: radial-gradient(circle, rgba(12,16,24,0.95) 58%, transparent 60%), conic-gradient(var(--c, #6fdc6f) var(--k, 360deg), rgba(255,255,255,0.15) 0); }
-  .phud .purse .hammer s { text-decoration: none; font-size: calc(12px * var(--s)); font-weight: 700; color: #cfd8e6; }
   /* The compass strip at the top: N / E / S / W, your marker and your friends. */
   .phud .cstrip { position: absolute; left: 50%; top: calc(8px * var(--s)); transform: translateX(-50%); width: min(calc(400px * var(--s)), 92%); height: calc(42px * var(--s));
     pointer-events: none; border-radius: 6px; background: linear-gradient(90deg, transparent, rgba(10,13,20,0.62) 14%, rgba(10,13,20,0.62) 86%, transparent); }
@@ -140,36 +110,9 @@
   .phud.gliding::before { content: ""; position: absolute; left: 10%; right: 10%; top: -40px; height: 90px; border-radius: 0 0 50% 50%;
     background: linear-gradient(rgba(255,255,255,0.75), rgba(230,236,245,0.55)); box-shadow: 0 6px 18px rgba(0,0,0,0.3); }
   #fade { position: fixed; inset: 0; background: radial-gradient(circle, #c9a2ff, #2a0b4a); opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 30; }
-  body.fading #fade { opacity: 0.9; transition: none; }
-  #shop { position: fixed; z-index: 25; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(960px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
-    display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: rgba(18,22,32,0.96); border: 2px solid rgba(255,210,74,0.5); box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
-  #shop[hidden] { display: none; }
-  #shop .semoji { width: 64px; height: 64px; flex: 0 0 auto; display: grid; place-items: center; font-size: 40px; border-radius: 8px; background: rgba(255,255,255,0.06); }
   #music { position: fixed; z-index: 26; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, calc(100vw - 20px)); max-height: calc(100vh - 20px);
     overflow-y: auto; padding: 16px 18px; border-radius: 16px; background: #0e121c; border: 1px solid rgba(255,210,74,0.35); box-shadow: 0 12px 40px rgba(0,0,0,0.6); box-sizing: border-box; }
-  #music[hidden], #binds[hidden], #letter[hidden] { display: none; }
-  /* The villain's letters: old parchment and ink. */
-  #letter { position: fixed; z-index: 27; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column; gap: 10px; }
-  #letter .lpaper { position: relative; overflow-y: auto; padding: 30px 34px 28px; border-radius: 4px; color: #2b1d10;
-    background: radial-gradient(ellipse at 30% 20%, #f3e4c2, #e2cc9c 60%, #c9ad74); box-shadow: inset 0 0 40px rgba(110,70,20,0.45), 0 20px 60px rgba(0,0,0,0.7);
-    font-family: 'Cormorant Garamond', Georgia, serif; font-size: 20px; line-height: 1.5; }
-  #letter .ltext { white-space: pre-wrap; font-style: italic; }
-  #letter .lcount { font-family: 'Cinzel', Georgia, serif; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: #7a5a2c; margin-bottom: 10px; }
-  #letter .lseal { position: absolute; right: 22px; top: 18px; width: 38px; height: 38px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #c0302f, #7a0c10 70%); box-shadow: 0 2px 4px rgba(0,0,0,0.4); }
-  /* "Are you sure?" before a portal moves you. */
-  #confirm { position: fixed; z-index: 28; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,6,10,0.45); }
-  #confirm[hidden] { display: none; }
-  #confirm .cbox { width: min(440px, calc(100vw - 32px)); padding: 22px 24px 20px; border-radius: 4px; text-align: center; background: rgba(14,16,22,0.96); border: 1px solid rgba(217,183,100,0.6); box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
-  #confirm .ctitle { font: 700 15px 'Cinzel', Georgia, serif; letter-spacing: 0.2em; color: #c89bff; margin-bottom: 10px; }
-  #confirm .ctext { font: 600 19px/1.4 'Cormorant Garamond', Georgia, serif; color: #e9dfc6; margin-bottom: 16px; }
-  #confirm .cnav { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-  #confirm .cnav button { font: 700 15px 'Cinzel', Georgia, serif; letter-spacing: 0.08em; padding: 10px 18px; border-radius: 3px; border: 1px solid rgba(217,183,100,0.6); background: rgba(12,14,18,0.85); color: #e8cf8a; cursor: pointer; }
-  #confirm .cnav .cyes { background: linear-gradient(#f1d27a, #c9a24a); color: #2a1d08; }
-  #letter .lnav { display: flex; gap: 10px; justify-content: center; }
-  #letter .lnav button { font: 700 15px 'Cinzel', Georgia, serif; letter-spacing: 0.1em; padding: 9px 18px; border-radius: 3px; border: 1px solid rgba(217,183,100,0.6); background: rgba(12,14,18,0.85); color: #e8cf8a; cursor: pointer; }
-  #letter .lnav button:disabled { opacity: 0.35; cursor: default; }
-  body.readeropen #touch, body.readeropen #map { display: none !important; }
-  @media (max-width: 560px) { #letter .lpaper { padding: 22px 20px; font-size: 18px; } }
+  #music[hidden], #binds[hidden] { display: none; }
   #binds { position: fixed; z-index: 26; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 20px)); max-height: calc(100vh - 20px);
     overflow-y: auto; padding: 16px 18px; border-radius: 16px; background: #0e121c; border: 1px solid rgba(255,210,74,0.35); box-shadow: 0 12px 40px rgba(0,0,0,0.6); box-sizing: border-box; }
   #binds .mhead { display: flex; align-items: center; gap: 14px; }
@@ -220,33 +163,9 @@
   }
   .musicrow button { font: inherit; font-weight: 800; font-size: 16px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--accent); background: rgba(255,210,74,0.15); color: var(--accent); cursor: pointer; }
   .musicrow span { color: #b9c3d3; font-size: 13px; }
-  #shop .shead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  #shop h2 { margin: 0; color: var(--accent); letter-spacing: 0.1em; font-size: 22px; }
-  #shop .stabs { display: flex; gap: 6px; }
-  #shop .stabs button { font: inherit; font-weight: 800; padding: 6px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.06); color: #dfe6f0; cursor: pointer; }
-  #shop .stabs button.on { background: var(--accent); color: #1a1300; }
-  #shop .scoins { margin-left: auto; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 20px; color: #ffe08a; }
-  #shop .coin, #shop .sbuy i { display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffcc33 45%, #b8860b 100%); vertical-align: middle; }
-  #shop .sbuy i { width: 14px; height: 14px; }
-  #shop .sclose { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.06); color: #fff; font: 800 18px system-ui; cursor: pointer; }
-  #shop .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 8px; overflow-y: auto; padding-right: 4px; }
-  #shop .sitem { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 2px solid transparent; }
-  #shop .sitem.sel { border-color: var(--accent); background: rgba(255,210,74,0.1); }
-  #shop .sitem.owned { opacity: 0.75; }
-  #shop .sitem img { width: 48px; height: 48px; border-radius: 8px; image-rendering: pixelated; object-fit: cover; flex: 0 0 auto; }
-  #shop .sbody { flex: 1; min-width: 0; }
-  #shop .sname { font-weight: 800; font-size: 15px; }
-  #shop .sdesc { font-size: 12px; color: #b9c3d3; }
-  #shop .sbuy { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-  #shop .sbuy button { font: inherit; font-weight: 800; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--accent); color: #1a1300; cursor: pointer; white-space: nowrap; }
-  #shop .sbuy button.poor { background: rgba(255,255,255,0.12); color: #9aa6b8; }
-  #shop .sown { color: #8fe39a; font-weight: 800; }
-  #shop .sbuy small { color: #8fa0b8; font-size: 11px; }
-  #shop .shelp { font-size: 12px; color: #8fa0b8; }
-  body.shopopen #touch, body.shopopen #map { display: none !important; }
   #bShop { left: 18px; top: calc(210px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; background: rgba(255,210,74,0.45); }
-  #bCarpet { right: 18px; bottom: calc(190px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 10px; display: none; }
-  body.touch.hascarpet #bCarpet { display: flex; }
+  #bRide { right: 18px; bottom: calc(190px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 10px; display: none; }
+  body.touch.hasride #bRide { display: flex; }
   #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); padding: 10px 18px; border-radius: 10px; background: rgba(12,16,24,0.8);
     font-weight: 700; font-size: clamp(14px, 1.4vw, 30px); opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 20;
     width: max-content; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box; text-align: center; line-height: 1.3; } /* long messages wrap on phones */
@@ -328,9 +247,7 @@
 
   /* Touch controls */
   #touch { display: none; }
-  body.touch #touch { display: block; }
-  body.touch.palopen #touch { display: none; }
-  body.palopen #map.corner { display: none !important; } /* keeps the picker's close button clear */
+  body.touch #touch { display: block; } /* keeps the picker's close button clear */
   #dpad { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(92px + env(safe-area-inset-bottom, 0px));
     width: 150px; height: 150px; border-radius: 50%; background: rgba(12,16,24,0.45); border: 2px solid rgba(255,255,255,0.3); }
   #dpad .arr { position: absolute; width: 0; height: 0; border: 16px solid transparent; opacity: 0.7; }
@@ -350,14 +267,12 @@
   #bBlock { right: 104px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
   #bBreak { right: 104px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
   #bMenu { left: 18px; top: calc(140px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
-  #bPal { left: 18px; top: calc(70px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
   /* Phones held sideways: the screen is short, so the D-pad drops to the bottom-left corner, BLOCKS / MENU / SHOP
      sit in a row under the coins, and the right-hand buttons keep below the (smaller) corner map. */
   @media (orientation: landscape) and (max-height: 520px) {
     #dpad { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 132px; height: 132px; }
     #dpad .au { left: 50px; top: 8px; } #dpad .ad { left: 50px; bottom: 8px; } #dpad .al { top: 50px; left: 8px; } #dpad .ar { top: 50px; right: 8px; }
-    #bPal, #bMenu, #bShop { top: calc(58px + env(safe-area-inset-top, 0px)); width: 52px; height: 52px; font-size: 9px; }
-    #bPal { left: calc(14px + env(safe-area-inset-left, 0px)); }
+    #bMenu { top: calc(58px + env(safe-area-inset-top, 0px)); width: 52px; height: 52px; font-size: 9px; }
     #bMenu { left: calc(74px + env(safe-area-inset-left, 0px)); }
     #bShop { left: calc(134px + env(safe-area-inset-left, 0px)); }
     #bJump { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 72px; }
@@ -365,7 +280,7 @@
     #bBreak { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bDodge { right: calc(168px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bBlock { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
-    #bCarpet { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    #bRide { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
   }
 
   /* ---- The start / pause menu: carved stone, gold leaf and old type, to match the castles ---- */
@@ -422,6 +337,11 @@
     body.touch .card .crest, body.touch .card .orn { display: none; }
     body.touch .card h1 .t1 { font-size: 24px; display: inline; } body.touch .card h1 .t2 { font-size: 12px; display: inline; margin-left: 10px; letter-spacing: 0.4em; }
   }
+  .phud .purse .badge{ position: relative; display: flex; align-items: center; gap: calc(4px * var(--s)); }
+  .phud .purse .badge[hidden]{ display: none; }
+  .phud .purse .badge i{ font-style: normal; width: calc(30px * var(--s)); height: calc(30px * var(--s)); border-radius: 50%; display: grid; place-items: center; font-size: calc(15px * var(--s));
+    background: radial-gradient(circle, rgba(12,16,24,0.95) 58%, transparent 60%), conic-gradient(var(--c, #6fdc6f) var(--k, 360deg), rgba(255,255,255,0.15) 0); }
+  .phud .purse .badge s{ text-decoration: none; font-size: calc(12px * var(--s)); font-weight: 700; color: #cfd8e6; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -436,21 +356,7 @@
 <div id="info">Loading…</div>
 <div id="toast"></div>
 <div id="fade"></div>
-<div id="shop" hidden>
-  <div class="shead"><h2>SHOP</h2><div class="stabs"><button type="button" data-tab="gear">Gear</button><button type="button" data-tab="blocks">Blocks</button></div>
-    <div class="scoins"><span class="coin"></span><b class="spurse">0</b></div><button type="button" class="sclose" aria-label="Close">✕</button></div>
-  <div class="sgrid"></div>
-  <div class="shelp">Spend the coins you find on gear that helps you explore. B / Esc closes · arrows browse · Enter buys · Controller: A buy, B close</div>
-</div>
 <button id="mapclose" type="button" aria-label="Close map">✕</button>
-<div id="letter" hidden>
-  <div class="lpaper"><div class="lseal"></div><div class="lcount"></div><div class="ltext"></div></div>
-  <div class="lnav"><button type="button" class="lprev" aria-label="Previous letter">◀</button><button type="button" class="lclose">Close</button><button type="button" class="lnext" aria-label="Next letter">▶</button></div>
-</div>
-<div id="confirm" hidden>
-  <div class="cbox"><div class="ctitle">✦ Portal ✦</div><div class="ctext"></div>
-  <div class="cnav"><button type="button" class="cyes">Go through</button><button type="button" class="cno">Stay here</button></div></div>
-</div>
 <div id="binds" hidden>
   <div class="mhead"><h2>CONTROLS</h2><span class="mnow">Choose an action, then press the key or button you want for it</span><button type="button" class="mclose" aria-label="Close">✕</button></div>
   <div class="mmodes"><button type="button" data-tab="keys">⌨ Keyboard</button><button type="button" data-tab="pad">🎮 Controller</button><button type="button" class="breset">Reset to defaults</button></div>
@@ -472,10 +378,8 @@
   <div class="tbtn" id="bBlock">🛡</div>
   <div class="tbtn" id="bDodge">🌀</div>
   <div class="tbtn" id="bBreak">⚔</div>
-  <div class="tbtn" style="display:none" id="bPal">BLOCKS</div>
   <div class="tbtn" id="bMenu">MENU</div>
-  <div class="tbtn" id="bShop" style="display:none">SHOP</div>
-  <div class="tbtn" id="bCarpet">RIDE</div>
+  <div class="tbtn" id="bRide">RIDE</div>
 </div>
 
 <div id="overlay">

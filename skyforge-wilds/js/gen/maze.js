@@ -81,11 +81,6 @@ function buildPlan(rx, rz, seed) {
   } else if (type === 'ruins') {
     const w = rng.int(13, 17), h = rng.int(13, 17);
     main = add(rng.int(3, RC - 3 - w), rng.int(3, RC - 3 - h), w, h, 'ruins');
-  } else if (type === 'floating') {
-    // A garden on the ground under a castle floating far overhead.
-    main = add(11, 11, 10, 10, 'floating');
-  } else if (type === 'skycastle') {
-    main = add(rng.int(7, 11), rng.int(7, 11), 14, 14, 'skycastle');
   } else {
     // 'wild': a smaller place (a watchtower, shrine, ruin, garden...) in open country.
     const kind = rng.weighted([['watchtower', 16], ['shrine', 12], ['ruin', 12], ['statues', 10], ['fountain', 8], ['well', 6], ['garden', 8], ['gazebo', 8], ['grove', 8]]);
@@ -93,20 +88,6 @@ function buildPlan(rx, rz, seed) {
     main = place(w, w, kind, 60);
   }
   plan.main = main;
-  // The region's underground system lives below its whole footprint; its stairs come up in the main clearing
-  // (castles keep their own crypts, so they get no other underground).
-  plan.under = null; // no underground in the Wilds
-
-  // Smaller features scattered through the maze.
-  const nSmall = 0; // (the maze's little features stood on flat ground; the Wilds have none)
-  for (let n = 0; n < nSmall; n++) {
-    const kind = rng.weighted([['statues', 14], ['fountain', 12], ['well', 7], ['watchtower', 10], ['shrine', 10], ['garden', 10],
-      ['ruin', 9], ['obelisk', 6], ['pond', 7], ['gazebo', 7], ['grove', 8]]);
-    const s = { statues: [3, 4], fountain: [3, 4], well: [2, 2], watchtower: [3, 3], shrine: [3, 4], garden: [3, 5], ruin: [3, 5],
-      obelisk: [2, 3], pond: [3, 5], gazebo: [3, 3], grove: [3, 5] }[kind];
-    place(rng.int(s[0], s[1]), rng.int(s[0], s[1]), kind, 30);
-  }
-
   // --- Maze: Kruskal over cells; clearings are single nodes so corridors join them only where needed ---
   const N = RC * RC, parent = new Int32Array(N + plan.clearings.length);
   for (let i = 0; i < parent.length; i++) parent[i] = i;

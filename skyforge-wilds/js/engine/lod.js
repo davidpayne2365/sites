@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { regionPlan, RS } from '../gen/maze.js';
 import { siteOf } from '../gen/terrain.js';
 
-const BIG = { castle: 40, ruins: 40, skycastle: 40, floating: 72,
+const BIG = { castle: 40, ruins: 40,
   watchtower: 16, shrine: 16, ruin: 16, statues: 16, fountain: 16, well: 16, garden: 16, gazebo: 16, grove: 16 };
 // Far copies are built once and kept: in memory for the session, and (the 4x and 8x ones, which are what you see from
 // the peaks) in the browser's IndexedDB, so the next visit loads them instead of rebuilding. Bump CACHE_VERSION

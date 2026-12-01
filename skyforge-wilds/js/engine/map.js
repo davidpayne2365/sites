@@ -12,11 +12,10 @@ import { siteOf, R_EDGE, mountSites } from '../gen/terrain.js';
 import { mountName } from '../gen/mountain.js';
 import { placeName } from '../gen/util.js';
 import { T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
-import { floatingInfo, castleIdentity, deepIdentity } from '../gen/castle.js';
+import { castleIdentity, deepIdentity } from '../gen/castle.js';
 import { deepInfo, entrancesOf } from '../gen/deep.js';
 const C = 32, RS = 192;
 const DB = 'skyforge-labyrinth', STORE = 'map';
-const UNDER = { dungeon: 'Dungeon', caves: 'Caves', tunnels: 'Mine' };
 
 // Saved map data from an older version of the world (other places, other ground) is ignored: bump this whenever the
 // world's layout changes.
@@ -113,9 +112,7 @@ export class ExploreMap {
     if (m) { for (let i = 0; i < C * C; i++) if (m.s[i] & 1) { m.t[i] = c.topId[i]; m.y[i] = c.topY[i]; } this.touchRegion(k); }
     for (const mk of c.marks) {
       let x, z, icon, label;
-      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = mk[5] === 'sky' || mk[5] === 'floating' ? '☁' : /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
-      else if (mk[0] === 'under') { x = mk[1]; z = mk[3]; icon = mk[4] === 'caves' ? '◒' : mk[4] === 'tunnels' ? '⛏' : '⚱'; label = `${UNDER[mk[4]] || 'Entrance'}${mk[5] ? ' of ' + mk[5] : ''}`; }
-      else if (mk[0] === 'floating') { x = mk[1]; z = mk[3]; icon = '☁'; label = `${mk[4]}`; }
+      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
       else continue;
       const key = `${Math.round(x)},${Math.round(z)}`, have = this.marks.get(key);
       // The real name replaces the rumour (keeping whether you've found it).
@@ -142,9 +139,7 @@ export class ExploreMap {
       if (!this.mountsAdded) { this.mountsAdded = true; for (const m of mountSites(this.seed)) add(m.x, m.z, '⌂', mountName(m)); }
       const site = siteOf(rx, rz, this.seed);
       for (const c of site ? [site.c] : []) { // only places that are really built
-        if (c.kind === 'floating') { const f = floatingInfo(plan); if (f) add(f.cx, f.cz, '☁', `${f.name}`); }
-        else if (c.kind === 'castle' || c.kind === 'ruins' || c.kind === 'skycastle') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, c.kind === 'skycastle' ? '☁' : '♜', id.name); }
-        else if (/Entrance$/.test(c.kind)) { const t = c.kind.replace('Entrance', ''); add(Math.floor((c.bx0 + c.bx1) / 2), Math.floor((c.bz0 + c.bz1) / 2), t === 'caves' ? '◒' : t === 'tunnels' ? '⛏' : '⚱', `${UNDER[t]} of ${placeName(c.seed)}`); }
+        if (c.kind === 'castle' || c.kind === 'ruins') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, '♜', id.name); }
       }
       // The deep: castles in glowing caverns far below, and the stairways down to them.
       const d = deepInfo(plan);

@@ -140,7 +140,7 @@ export class World {
     const old = this.cols.get(k); if (old) this.unload(k, old); // a rebuilt column replaces the old one
     const st = this.stats; st.gen += m.ms[0]; st.light += m.ms[1]; st.mesh += m.ms[2]; st.n++;
     const c = { cx: m.cx, cz: m.cz, sections: m.sections, meshes: new Array(NSEC).fill(null), topId: m.topId, topY: m.topY,
-      chests: m.chests, coins: m.coins, fx: m.fx, marks: m.marks, portals: m.portals || [] };
+      chests: m.chests, coins: m.coins, fx: m.fx, marks: m.marks };
     this.cols.set(k, c);
     for (let sy = 0; sy < NSEC; sy++) this.setMesh(c, sy, m.meshes[sy]);
     this.onColumn && this.onColumn(c);

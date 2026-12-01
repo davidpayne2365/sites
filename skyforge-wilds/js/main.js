@@ -3,9 +3,8 @@
 // Built so multiplayer (e.g. Firebase Realtime Database) can be plugged in later via `window.Game.net`.
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { POLYHAVEN } from './photo_textures.js';
 import { SKIES } from './skies.js';
-import { BLOCKS, BID, blockById, REMAP, texUrl, FRONT_FACE, T_SOLID, T_SHAPE, SHAPE } from './blocks.js';
+import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE } from './blocks.js';
 import { World } from './engine/chunks.js';
 import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
@@ -14,14 +13,12 @@ import { DaySky } from './engine/sky.js';
 import { FarStructures } from './engine/lod.js';
 import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
-import { OPENING, BOUGHT, STORY, ENDLESS } from './story.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
-import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
+import { Inventory, TORCH_TIME } from './engine/inventory.js';
 import { regionPlan, RS } from './gen/maze.js';
 import { GROUND, siteKey } from './gen/util.js';
-import { floatingInfo } from './gen/castle.js';
-import { siteOf, spawnPoint, CITY_H } from './gen/terrain.js';
+import { spawnPoint, CITY_H } from './gen/terrain.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { Quests } from './quests.js';
@@ -136,7 +133,7 @@ function gradientSky() {
 function loadCubeSky() {
   new THREE.CubeTextureLoader().setPath(SKY_CUBE).load(
     ['px.jpg', 'nx.jpg', 'py.jpg', 'ny.jpg', 'pz.jpg', 'nz.jpg'],
-    tex => { tex.colorSpace = THREE.SRGBColorSpace; scene.background = tex; skyDome.visible = false; hasSkyHorizon = false; skyStatus = 'skybox (fallback)'; },
+    tex => { tex.colorSpace = THREE.SRGBColorSpace; scene.background = tex; skyDome.visible = false; skyStatus = 'skybox (fallback)'; },
     undefined,
     () => { scene.background = gradientSky(); skyStatus = 'gradient (offline)'; });
 }
@@ -147,7 +144,7 @@ const SKY_LIGHT = {
   night: { hemi: [0x8a9ad0, 0x22222e, 0.78], sun: [0xb0c0ff, 0.5], fog: [0x0b0f1c, 70, 650] },
 };
 const skyById = new Map(SKIES.map(([id, name, kind, pure]) => [id, { id, name, kind, pure }]));
-let skyRequest = 0, currentSky = null, currentGround = null, skyKind = 'day';
+let skyRequest = 0, skyKind = 'day';
 // Poly Haven exposure-normalises its HDRIs (night skies come out as bright as day), so scale each sky so its
 // average brightness suits its time of day.
 const SKY_TARGET = { day: 0.31, sunset: 0.28, night: 0.03 };
@@ -165,7 +162,7 @@ function skyIntensity(tex, kind) {
 }
 function setSky(id, quiet) {
   if (id === 'dynamic' || !skyById.get(id)) {
-    ++skyRequest; currentSky = 'dynamic'; skyKind = 'dynamic'; skyStatus = 'day & night';
+    ++skyRequest; skyKind = 'dynamic'; skyStatus = 'day & night';
     daySky.mesh.visible = true; skyDome.visible = false; scene.background = null;
     if (!quiet) toast('Sky: day & night');
     return;
@@ -176,7 +173,7 @@ function setSky(id, quiet) {
   hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
   sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
   scene.fog.color.set(L.fog[0]); scene.fog.near = L.fog[1]; scene.fog.far = L.fog[2];
-  currentSky = sky.id; skyKind = sky.kind;
+  skyKind = sky.kind;
   const req = ++skyRequest;
   skyStatus = 'loading ' + sky.name;
   if (!quiet) toast(`Loading sky: ${sky.name}…`);
@@ -193,9 +190,8 @@ function setSky(id, quiet) {
       skyUniforms.map.value = tex; skyDome.visible = true; scene.background = null;
       // Haze a touch lighter and greyer than the sky right at the horizon.
       skyHorizon.copy(hz).multiplyScalar(bgIntensity).lerp(new THREE.Color(0.75, 0.78, 0.82).multiplyScalar(bgIntensity * 2.4), 0.25);
-      hasSkyHorizon = true;
       if (old && old !== tex) old.dispose();
-    } else { scene.background = tex; scene.backgroundIntensity = bgIntensity; skyDome.visible = false; hasSkyHorizon = false; }
+    } else { scene.background = tex; scene.backgroundIntensity = bgIntensity; skyDome.visible = false; }
     skyStatus = sky.name;
     if (!quiet) toast(`Sky: ${sky.name}`);
   }, undefined, () => { if (req === skyRequest && !skyDome.visible && !(scene.background && scene.background.isTexture)) loadCubeSky(); });
@@ -229,7 +225,6 @@ const farCam = new THREE.PerspectiveCamera(75, 1, 6, 16000);
 farCam.layers.set(FAR_LAYER);
 hemi.layers.enableAll(); sun.layers.enableAll(); // light both passes
 const skyHorizon = new THREE.Color(0xd3dde8);
-let hasSkyHorizon = false;
 // Average colour of the sky picture in a band just above the horizon (linear, before intensity).
 function horizonOf(tex) {
   const img = tex.image, data = img && img.data;
@@ -244,33 +239,7 @@ function horizonOf(tex) {
 // ---------------------------------------------------------------------------
 // Block textures for the palette preview and driven vehicles (the world itself draws from a texture array).
 // ---------------------------------------------------------------------------
-const texCache = new Map();
-const texLoader = new THREE.TextureLoader();
-function fileTex(path) {
-  if (!texCache.has(path)) {
-    const t = texLoader.load(texUrl(path));
-    const photo = path.startsWith('photo/'); // photos look best smooth; pixel-art packs stay crisp
-    t.magFilter = photo ? THREE.LinearFilter : THREE.NearestFilter;
-    t.minFilter = photo ? THREE.LinearMipmapLinearFilter : THREE.NearestMipmapLinearFilter;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    texCache.set(path, t);
-  }
-  return texCache.get(path);
-}
 // Materials (and their textures) are only created the first time a block is used.
-function blockMats(b) {
-  if (b.materials) return b.materials;
-  const f = b.faces;
-  const side = f.side || f.all, top = f.top || f.all, bottom = f.bottom || f.top || f.all;
-  const extra = b.render === 'cutout' ? { alphaTest: 0.5 } : b.render === 'trans' ? { transparent: true, opacity: 0.8, depthWrite: false } : {};
-  const make = path => b.bright ? new THREE.MeshBasicMaterial({ map: fileTex(path), ...extra })
-    : new THREE.MeshLambertMaterial({ map: fileTex(path), ...extra });
-  const ms = make(side), mt = top === side ? ms : make(top), mb = bottom === side ? ms : bottom === top ? mt : make(bottom);
-  b.materials = [ms, ms, mt, mb, ms, ms];
-  if (b.front) b.materials[FRONT_FACE[b.facing || 0]] = make(b.front);
-  return b.materials;
-}
 const VIS = BLOCKS.filter(b => !b.hidden);           // everything selectable
 // Palette: basics, photo-real blocks, Kenney pack, wool, Minetest blocks, plants, slabs.
 // Flat lists for the carousel, each with category markers (groups: [{ label, start }]).
@@ -293,22 +262,9 @@ for (const g of [undefined, 'plants', 'slabs', 'photo', 'kenney', 'wool', 'minet
 }
 
 // (The sky is always the living day-and-night sky; there is no sky picker.)
-const WHEEL_ID = BID['Steering Wheel'];
-const isWheel = id => id >= WHEEL_ID && id < WHEEL_ID + 4;
-const FORWARD = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // per facing: -z, +x, +z, -x
+ // per facing: -z, +x, +z, -x
 // The id to place for a selected block, turned to face the player.
-function facedId(id, facing) {
-  if (id === WHEEL_ID) return WHEEL_ID + facing;
-  const b = blockById(id);
-  return b.variants ? b.variants[facing] : id;
-}
 // Rotate a placed block's facing by `turn` quarter turns (used when a vehicle parks).
-function rotateId(id, turn) {
-  if (isWheel(id)) return WHEEL_ID + (((id - WHEEL_ID) - turn) % 4 + 4) % 4;
-  const b = blockById(id), base = b.variantOf ? (typeof b.variantOf === 'number' ? blockById(b.variantOf) : b.variantOf) : b;
-  if (!base.variants) return id;
-  return base.variants[(((b.facing || 0) - turn) % 4 + 4) % 4];
-}
 
 // ---------------------------------------------------------------------------
 // The world: streamed chunk columns drawn with the texture-array shader.
@@ -329,25 +285,16 @@ const lodMats = textures.makeMaterials(lodUniforms);
 const treasure = new Treasure(scene);
 const inv = new Inventory();
 // The Treasure Compass left the shop: its owners get their 4,000 coins back.
-if (inv.refund) { treasure.purse += inv.refund; treasure.save(); setTimeout(() => toast(`The Treasure Compass is gone: ${inv.refund.toLocaleString()} coins refunded`), 3000); inv.save(); }
-const portals = new Map(); // portal openings in loaded chunks: key -> { box, dest }
 const world = new World({
   scene, textures, materials: chunkMats, seed: CFG.seed,
-  onColumn: c => { treasure.addColumn(c); exploreMap.onColumn(c); for (const q of c.portals) portals.set(q.slice(0, 3).join(','), { box: q.slice(0, 6), dest: { x: q[6], y: q[7], z: q[8], yaw: q[9], label: q[10] } }); },
-  onUnload: c => { treasure.removeColumn(c); for (const q of c.portals) portals.delete(q.slice(0, 3).join(',')); },
+  onColumn: c => { treasure.addColumn(c); exploreMap.onColumn(c); },
+  onUnload: c => { treasure.removeColumn(c); },
 });
 // Conquered places: castles brought down (a flower meadow now) and dungeons, caves and mines sealed. The world is
 // built that way from then on (util.js DONE, sent to the workers with every job); kept here.
 const CONQ_KEY = `skyforge.conquered.${CFG.seed}`;
 const conquered = (() => { try { const v = JSON.parse(localStorage.getItem(CONQ_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } })();
 world.done = conquered.map(c => c.key);
-function conquer(entry, box) {
-  if (!conquered.some(c => c.key === entry.key)) conquered.push(entry);
-  world.done = conquered.map(c => c.key);
-  try { localStorage.setItem(CONQ_KEY, JSON.stringify(conquered)); } catch (e) { /* ignore */ }
-  world.regen(box[0], box[1], box[2], box[3]);
-  trails.plans.delete(entry.key); if (trails.site === entry.key) { trails.site = null; trails.shown = ''; treasure.setTrail([]); }
-}
 
 // Coin trails: every place with a final chest (a castle, sky or floating castle, a dungeon, caves or a mine) gets a
 // trail of coins from where you come in to the nearest unopened chest; once that one's open, a new trail runs from it
@@ -368,9 +315,8 @@ function siteAt(x, y, z) {
     return { key: d.key, box, area: clr, under: true, clr, floor: DEEP_FLOOR, deep: true };
   }
   for (const c of plan.clearings) {
-    if (!['castle', 'ruins', 'skycastle', 'floating'].includes(c.kind)) continue;
+    if (!['castle', 'ruins'].includes(c.kind)) continue;
     let box = [c.bx0 - 8, c.bz0 - 8, c.bx1 + 8, c.bz1 + 8], area = [c.bx0, c.bz0, c.bx1, c.bz1];
-    if (c.kind === 'floating') { const f = floatingInfo(plan); if (f) { const R = f.R + 8; box = [Math.min(box[0], f.cx - R), Math.min(box[1], f.cz - R), Math.max(box[2], f.cx + R), Math.max(box[3], f.cz + R)]; area = box; } }
     if (x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3]) return { key: siteKey(c), box, area, under: false, clr: [c.bx0, c.bz0, c.bx1, c.bz1] };
   }
   const c = plan.under ? (plan.under === 'tunnels' && plan.type === 'spawn' ? plan.underEntrance : plan.main) : null;
@@ -382,7 +328,7 @@ function siteAt(x, y, z) {
 }
 function updateTrails(dt) {
   trails.t -= dt; if (trails.t > 0) return; trails.t = 0.5;
-  const p = locals[0]; if (!p || !p.ready || p.vehicle) return;
+  const p = locals[0]; if (!p || !p.ready) return;
   const s = siteAt(p.pos.x, p.pos.y, p.pos.z);
   if (s && !world.done.includes(s.key)) {
     trails.site = s.key;
@@ -412,9 +358,6 @@ world.set = (x, y, z, id, source = 'local') => {
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
 exploreMap.isConquered = (x, z) => conquered.some(c => Math.hypot(c.x - x, c.z - z) < 45); // ticked on the map
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-const tmpM = new THREE.Matrix4();
-const keyOf = (x, y, z) => `${x},${y},${z}`;
 
 // No distance fog on the surface, ever (underground still closes in and turns dark).
 // One-time tidy-up: forget settings and saves from earlier versions that nothing reads any more (the old distance
@@ -519,13 +462,6 @@ world.onFarMap = m => {
   farMap.scale.set(ext, ext, 1); farMap.position.set(m.x0 + ext / 2, G, m.z0 + ext / 2);
   farMap.visible = true; farRing.visible = true;
 };
-function updateFarMap(p) {
-  return; // (the Wilds draw the far landscape with FarLand instead of the labyrinth wall map)
-  const ext = FAR.size * FAR.scale;
-  if (FAR.cx !== null && Math.hypot(p.pos.x - FAR.cx, p.pos.z - FAR.cz) < ext * 0.2) return;
-  FAR.cx = Math.round(p.pos.x / 64) * 64; FAR.cz = Math.round(p.pos.z / 64) * 64;
-  world.requestFarMap(FAR.cx - ext / 2, FAR.cz - ext / 2, FAR.size, FAR.scale, ++FAR.req);
-}
 // Plain ground beyond the labyrinth map, out to the horizon.
 const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), new THREE.ShaderMaterial({
   uniforms: farUniforms,
@@ -551,7 +487,7 @@ const farStructs = new FarStructures({ scene, world, textures, materials: lodMat
 // --- Creatures, combat and quests (engine/creatures.js, quests.js) ---
 let questRelock = false;
 const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
-  toast: m => toast(m), sfx: k => sfx(k), hammerLife: HAMMER_LIFE,
+  toast: m => toast(m), sfx: k => sfx(k),
   reward: r => { if (r.startsWith('tome:')) { const [, id, n] = r.split(':'); skills.s.lv[id] = Math.min(100, skills.lv(id) + (Number(n) || 5)); skills.save(); } },
   unlock: () => { gateT = 0; },
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
@@ -567,7 +503,7 @@ let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), bossTargets: () => quests.targets(),
-  busy: p => quests.dlg.open || (p.slot === 0 && reader.open),
+  busy: p => quests.dlg.open,
 } });
 const mkHud = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:20;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const hpBar = mkHud('left:50%;bottom:78px;transform:translateX(-50%);width:200px;height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden');
@@ -577,7 +513,7 @@ bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:
 const bossFill = bossBar.lastChild.firstChild;
 const blockFx = mkHud('inset:0;box-shadow:inset 0 0 70px rgba(90,160,255,.55);opacity:0;transition:opacity .08s');
 const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
-const rideBtn = document.getElementById('bCarpet');
+const rideBtn = document.getElementById('bRide');
 const hintEl = mkHud('left:12px;bottom:84px;color:#d6e6ff;font:600 12px system-ui;text-shadow:0 1px 2px #000'); hintEl.hidden = true;
 const talkPrompt = mkHud('left:50%;bottom:140px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;padding:8px 16px;border-radius:12px;background:rgba(20,16,12,.85);color:#ffcf4a;font:700 15px system-ui');
 talkPrompt.hidden = true;
@@ -587,7 +523,7 @@ const swingGeo = new THREE.RingGeometry(0.9, 1.25, 18, 1, Math.PI * 0.15, Math.P
 // The dodge roll: a quick burst the way you're moving (backwards if you're standing still), with half a second where
 // blows pass through you. A blow that misses you that way leaves a gap: your next hit is half as strong again.
 function dodge(p) {
-  if (!p || !(p.hp > 0) || p.vehicle || p.mount || p.flying || p.freeFly || p.swimming || !p.onGround || (p.dodgeCd || 0) > 0 || p.blocking) return false;
+  if (!p || !(p.hp > 0) || p.mount || p.swimming || !p.onGround || (p.dodgeCd || 0) > 0 || p.blocking) return false;
   let x = p.wishX || 0, z = p.wishZ || 0; const l = Math.hypot(x, z);
   if (l > 0.1) { x /= l; z /= l; } else { const f = new THREE.Vector3(); p.camera.getWorldDirection(f); const m = Math.hypot(f.x, f.z) || 1; x = -f.x / m; z = -f.z / m; }
   p.dodgeV = { x: x * 13, z: z * 13 }; p.dodgeT = 0.3; p.iframes = 0.45; p.dodgeCd = 0.9; p.sneakToggle = false;
@@ -695,7 +631,6 @@ function loadSaved() {
 }
 // Where you start: in the courtyard, in front of the fountain, looking north up the first path.
 function homeSpot() {
-  const c = regionPlan(0, 0, CFG.seed).main;
   const sp = spawnPoint(CFG.seed); // on a summit, looking down at the city
   return { pos: new THREE.Vector3(sp.x, sp.y, sp.z), yaw: sp.yaw };
 }
@@ -775,7 +710,7 @@ class LocalPlayer {
     this.onGround = false; this.selected = 1;
     this.bob = 0; this.fovBoost = 0;
     this.gamepadIndex = null; this.prev = []; this.placeCd = 0; this.breakCd = 0;
-    this.target = null; this.netT = 0; this.vehicle = null;
+    this.target = null; this.netT = 0;
     this.vp = { x: 0, y: 0, w: innerWidth, h: innerHeight };
 
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 4000);
@@ -787,7 +722,6 @@ class LocalPlayer {
 
     this.highlight = new THREE.LineSegments(hiliteGeo, new THREE.LineBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.8 }));
     this.highlight.layers.set(HILITE_LAYER + slot);
-    this.palOpen = false; this.palTab = 'hotbar'; this.cur = { blocks: 0, sky: 0 }; this.palNavT = 0;
     this.highlight.visible = false;
     scene.add(this.highlight);
 
@@ -802,60 +736,30 @@ class LocalPlayer {
   dispose() { scene.remove(this.highlight, this.avatar.group); this.hud.root.remove(); }
 }
 
-// Usable things say how to use them: looking at a steering wheel shows "Press A / E to drive";
+// Looking at a chest says how to open it;
 // on touch screens the message itself is the button ("Tap here to drive" / "Tap here to get out").
 function showUseHint(p) {
   if (p.zipAim) return; // aiming a zip anchor: that hint is showing
   const pad = p.gamepadIndex !== null, touch = isTouch && p.slot === 0 && !pad;
-  const chest = !p.vehicle && targetIsChest(p);
+  const chest = targetIsChest(p);
   const opened = chest && treasure.isOpened(p.target.x, p.target.y, p.target.z);
-  const use = !p.vehicle && !chest && targetIsUsable(p) ? p.target.id : 0;
-  const state = p.vehicle ? (touch ? 'exit' : '') : chest ? (opened ? 'empty' : 'chest') : use === BID.Portal ? 'portal' : use === BID['Portal Stone'] ? 'stone' : use === BID['Zip Anchor'] ? 'zip' : targetIsWheel(p) ? 'drive' : '';
-  const dest = state === 'portal' ? (portalAt(p.target.x, p.target.y, p.target.z) || { dest: {} }).dest.label || 'somewhere' : '';
-  const key = state + dest + (state === 'empty' && (treasure.chestAt(p.target.x, p.target.y, p.target.z) || {}).home ? 'home' : '') + (pad ? 'pad' : touch ? 'touch' : 'key');
+  const state = chest ? (opened ? 'empty' : 'chest') : '';
+  const key = state + (pad ? 'pad' : touch ? 'touch' : 'key');
   if (key === p.hud.hintKey) return;
   p.hud.hintKey = key;
-  const homeChest = state === 'empty' && (treasure.chestAt(p.target.x, p.target.y, p.target.z) || {}).home;
-  const text = !state ? '' : state === 'exit' ? 'Tap here to get out' : homeChest ? `${pad ? 'Press A' : touch ? 'Tap here' : 'Press E'} to go back to the castle entrance` : state === 'empty' ? 'Empty chest ✓'
-    : state === 'chest' ? (pad ? 'Press A to open the treasure chest' : touch ? 'Tap here to open' : 'Press E (or right click) to open the treasure chest')
-    : state === 'portal' ? `${pad ? 'Press A' : touch ? 'Tap here' : 'Press E'} to travel to ${dest}`
-    : state === 'stone' ? `${pad ? 'Press A' : touch ? 'Tap here' : 'Press E'} to step through your portal stone`
-    : state === 'zip' ? `${pad ? 'Press A' : touch ? 'Tap here' : 'Press E'} to ride the zip line`
-    : pad ? 'Press A to drive' : touch ? 'Tap here to drive' : 'Press E to drive';
+  const text = !state ? '' : state === 'empty' ? 'Empty chest ✓'
+    : (pad ? 'Press A to open the treasure chest' : touch ? 'Tap here to open' : 'Press E to open the treasure chest');
   if (text) p.hud.hint.textContent = text;
   p.hud.hint.style.opacity = state ? 1 : 0;
-  p.hud.hint.classList.toggle('tappable', !!state && touch && (state !== 'empty' || !!homeChest));
+  p.hud.hint.classList.toggle('tappable', !!state && touch && state !== 'empty');
 }
 function makeHud(p) {
   const root = document.createElement('div');
   root.className = 'phud';
   const col = '#' + PLAYER_COLORS[p.slot].toString(16).padStart(6, '0');
-  root.innerHTML = `<div class="tag" style="background:${col}">P${p.slot + 1}</div><div class="purse"><span class="coin"></span><b>0</b><em></em><u></u><span class="hammer" hidden title="Hammer: blocks left before it breaks"><i>🔨</i><s></s></span><span class="hammer torch" hidden title="Torch: time left, and torches you have"><i>🔥</i><s></s></span></div><canvas class="cstrip"></canvas><div class="cross"></div><div class="bname"></div><div class="hint"></div>`
-    + `<div class="palette" hidden><div class="phead"><div class="ptabs">`
-    + (PAL_TABS.length > 1 ? PAL_TABS.map(t => `<button type="button" data-tab="${t}">${TAB_LABEL[t]}</button>`).join('') : '')
-    + `</div><div class="pcat"></div></div>`
-    + `<div class="carousel">${'<div class="ccell"><img alt=""></div>'.repeat(11)}</div>`
-    + `<div class="pinfo"><div class="ptitle"></div><div class="paction"></div><div class="phelp"></div></div>`
-    + `<button class="pclose" type="button">✕</button></div><div class="hotbar"></div>`;
+  root.innerHTML = `<div class="tag" style="background:${col}">P${p.slot + 1}</div><div class="purse"><span class="coin"></span><b>0</b><em></em><u></u><span class="badge torch" hidden title="Torch: time left, and torches you have"><i>🔥</i><s></s></span></div><canvas class="cstrip"></canvas><div class="cross"></div><div class="bname"></div><div class="hint"></div>`
+    + `<div class="hotbar"></div>`;
   const bar = root.querySelector('.hotbar');
-  const pal = root.querySelector('.palette');
-  const carousel = root.querySelector('.carousel'), carCells = [...carousel.children];
-  carCells[5].classList.add('center');
-  carCells.forEach((cell, k) => cell.addEventListener('click', e => {
-    e.preventDefault(); e.stopPropagation();
-    if (k === 5) applyPalette(p); else movePalette(p, k - 5);
-  }));
-  // Swipe (touch) and wheel (mouse) scroll the carousel.
-  let swipeX = null;
-  carousel.addEventListener('touchstart', e => { swipeX = e.touches[0].clientX; e.stopPropagation(); }, { passive: true });
-  carousel.addEventListener('touchmove', e => {
-    if (swipeX === null) return;
-    const dx = e.touches[0].clientX - swipeX, step = 36;
-    if (Math.abs(dx) >= step) { movePalette(p, -Math.trunc(dx / step)); swipeX += Math.trunc(dx / step) * step; }
-    e.preventDefault(); e.stopPropagation();
-  }, { passive: false });
-  carousel.addEventListener('touchend', () => { swipeX = null; });
-  carousel.addEventListener('wheel', e => { e.preventDefault(); movePalette(p, (e.deltaY || e.deltaX) > 0 ? 1 : -1); }, { passive: false });
   for (let i = 0; i < HOTBAR_SIZE; i++) {
     const d = document.createElement('div'); d.className = 'slot';
     d.innerHTML = `<img alt=""><span>${i + 1}</span><b></b>`;
@@ -867,34 +771,28 @@ function makeHud(p) {
   }
   const tapBtn = (sel, fn) => { const el = root.querySelector(sel); el.addEventListener('click', e => { e.stopPropagation(); fn(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); };
   if (p.slot === 0) tapBtn('.hint', () => { if (p.hud.hint.classList.contains('tappable')) useAction(p); });
-  tapBtn('.pclose', () => closePalette(p));
-  const tabBtns = [...root.querySelectorAll('.ptabs button')];
-  tabBtns.forEach(btn => { const go = e => { e.preventDefault(); e.stopPropagation(); setPalTab(p, btn.dataset.tab); }; btn.addEventListener('click', go); btn.addEventListener('touchstart', go, { passive: false }); });
   hudsEl.appendChild(root);
-  return { cstrip: root.querySelector('.cstrip'), torch: root.querySelector('.purse .torch'), hammer: root.querySelector('.purse .hammer:not(.torch)'), gear: root.querySelector('.purse u'), purse: root.querySelector('.purse b'), purseInfo: root.querySelector('.purse em'), root, bar, pal, tabBtns, carousel, carCells, pcat: root.querySelector('.pcat'), paction: root.querySelector('.paction'), hintKey: '',  ptitle: root.querySelector('.ptitle'), phelp: root.querySelector('.phelp'), name: root.querySelector('.bname'), hint: root.querySelector('.hint'), nameTimer: 0 };
+  return { cstrip: root.querySelector('.cstrip'), torch: root.querySelector('.purse .torch'), gear: root.querySelector('.purse u'), purse: root.querySelector('.purse b'), purseInfo: root.querySelector('.purse em'), root, bar, hintKey: '', name: root.querySelector('.bname'), hint: root.querySelector('.hint'), nameTimer: 0 };
 }
 
 // Favourites hotbar: 9 slots per player, saved in the browser. LB / RB (or 1-9, mouse wheel) switch slots;
 // the palette puts a block into the current slot.
 const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
-// With building off, only gear goes on the hotbar: torches (held to light the way) and zip line / portal pieces.
-const BUILDER = BID['Building Blocks'];
-const GEAR_BLOCKS = new Set([BID.Torch, BID['Zip Anchor'], BID['Portal Stone'], BUILDER]);
-const onBar = id => id && (BUILDING || GEAR_BLOCKS.has(id));
-if (!BUILDING) document.body.classList.add('nobuild');
+// The hotbar only ever holds torches (held to light the way).
+const onBar = id => id === BID.Torch; // (the hotbar only ever holds torches)
 function loadHotbar(slot) {
   let ids = null;
   try { ids = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.' + slot)); } catch (e) { /* ignore */ }
-  if (!Array.isArray(ids) || ids.length !== HOTBAR_SIZE) ids = BUILDING ? [BID.Planks, BID['Mossy Cobblestone'], BID.Torch, 0, 0, 0, 0, 0, 0] : [BID['Old Letter'], BID.Torch, 0, 0, 0, 0, 0, 0, 0];
+  if (!Array.isArray(ids) || ids.length !== HOTBAR_SIZE) ids = [BID.Torch, 0, 0, 0, 0, 0, 0, 0, 0];
   ids = ids.map(id => (id && blockById(id) && !blockById(id).hidden && onBar(id) ? id : 0));
-  if (!BUILDING) { for (const g of GEAR_BLOCKS) if (inv.count(g) && !ids.includes(g)) { const k = ids.indexOf(0); if (k >= 0) ids[k] = g; } }
+  if (inv.count(BID.Torch) && !ids.includes(BID.Torch)) { const k = ids.indexOf(0); if (k >= 0) ids[k] = BID.Torch; }
   return ids;
 }
 function saveHotbar(p) { try { localStorage.setItem('skyforge.wilds.hotbar.v2.' + p.slot, JSON.stringify(p.favs)); } catch (e) { /* ignore */ } }
 function renderHotbar(p) {
   [...p.hud.bar.children].forEach((el, i) => {
-    const id = p.favs[i], n = id ? inv.count(id) : 0, b = n ? (id === BUILDER ? blockById(skinOf()) : blockById(id)) : null;
+    const id = p.favs[i], n = id ? inv.count(id) : 0, b = n ? blockById(id) : null;
     const img = el.querySelector('img'), cnt = el.querySelector('b');
     if (b) { if (img.getAttribute('src') !== b.icon) img.src = b.icon; img.style.visibility = 'visible'; img.alt = b.name; el.title = `${b.name} ×${n}`; cnt.textContent = n; }
     else { img.style.visibility = 'hidden'; el.title = 'Empty'; cnt.textContent = ''; }
@@ -919,7 +817,7 @@ function refreshHotbars() { for (const p of locals) { renderHotbar(p); p.selecte
 // New blocks go into an empty hotbar slot if they aren't on the bar already.
 function giveBlocks(list) {
   for (const [id, n] of list) {
-    if (!onBar(id)) continue; // building is off: no plain blocks
+    if (!onBar(id)) continue;
     inv.add(id, n);
     for (const p of locals) {
       if (p.favs.includes(id)) continue;
@@ -930,126 +828,6 @@ function giveBlocks(list) {
   refreshHotbars();
 }
 
-// ---------------------------------------------------------------------------
-// Block menu: a carousel along the bottom of the screen. Three tabs, switched with LB / RB (controller),
-// [ / ] (keyboard) or by tapping a tab:
-//   Hotbar - A puts the highlighted block into your selected hotbar slot
-//   Ground - A tiles the highlighted block across the ground
-//   Sky    - A switches to the highlighted sky
-// Left / right moves one item, LT / RT jumps 10, up / down jumps to the previous / next category.
-// The centre of the carousel is a spinning 3D preview of the highlighted block.
-// ---------------------------------------------------------------------------
-const PAL_TABS = ['hotbar'];
-const TAB_LABEL = { hotbar: 'Blocks', sky: 'Sky' };
-const listKey = p => (p.palTab === 'sky' ? 'sky' : 'blocks');
-// The Blocks tab lists only blocks you own.
-let OWNED = [];
-const BLOCK_GROUP = new Map(); BLOCK_LIST.forEach((b, i) => BLOCK_GROUP.set(b.id, groupOf(BLOCK_LIST, i).label));
-// Looks for your building blocks: every block the world is made of (photo blocks, slabs, plants and lights, the
-// basics), not the cartoon packs and not the special ones (chests, portals, the letter, torches, zip anchors...).
-const NOT_SKIN = new Set(['Old Letter', 'Torch', 'Zip Anchor', 'Portal Stone', 'Building Blocks', 'Steering Wheel', 'Portal', 'Water Source', 'Lava Source'].map(n => BID[n]));
-const SKIN_LIST = BLOCK_LIST.filter(b => b.group !== 'kenney' && b.group !== 'wool' && !NOT_SKIN.has(b.id) && !b.chest && !(b.variantOf && blockById(b.variantOf).chest) && b.shape !== 'liquid' && !isWheel(b.id));
-SKIN_LIST.groups = [];
-SKIN_LIST.forEach((b, i) => { const l = BLOCK_GROUP.get(b.id); if (!SKIN_LIST.groups.length || SKIN_LIST.groups[SKIN_LIST.groups.length - 1].label !== l) SKIN_LIST.groups.push({ start: i, label: l }); });
-const skinOf = () => (inv.skin && blockById(REMAP.get(inv.skin) || inv.skin) ? (REMAP.get(inv.skin) || inv.skin) : (BID['photo:old_stone_wall'] || SKIN_LIST[0].id));
-function ownedList() {
-  const out = BLOCK_LIST.filter(b => inv.count(b.id) > 0);
-  out.groups = [];
-  out.forEach((b, i) => { const l = BLOCK_GROUP.get(b.id); if (!out.groups.length || out.groups[out.groups.length - 1].label !== l) out.groups.push({ start: i, label: l }); });
-  return out;
-}
-const listOf = p => (p.palTab === 'sky' ? SKY_LIST : OWNED);
-const curItem = p => listOf(p)[p.cur[listKey(p)]];
-function groupOf(list, i) { let g = list.groups[0]; for (const x of list.groups) if (x.start <= i) g = x; return g; }
-function actionKey(p) { return p.gamepadIndex !== null ? 'A' : isTouch ? 'Tap the middle' : 'Click the middle / Enter'; }
-const CAR_SCALE = [1, 0.62, 0.5, 0.42, 0.36, 0.32]; // size of each cell by distance from the centre
-
-function updatePalTitle(p) {
-  const list = listOf(p), i = p.cur[listKey(p)], item = list[i]; if (!item) return;
-  const name = item.sky ? item.name : BUILDING ? `${blockById(item.id).name}  ×${inv.count(item.id)}` : `${blockById(item.id).name}${item.id === skinOf() ? '  ✓' : ''}`;
-  const what = !BUILDING ? `build with this look (${inv.count(BUILDER)} blocks)` : p.palTab === 'hotbar' ? `put it in slot ${p.favIdx + 1}` : p.palTab === 'ground' ? 'make it the ground' : 'use this sky';
-  const now = p.palTab === 'ground' && currentGround === item.id ? '  ✓ current ground'
-    : p.palTab === 'sky' && currentSky === item.skyId ? '  ✓ current sky' : '';
-  const g = groupOf(list, i), gEnd = (list.groups[list.groups.indexOf(g) + 1] || { start: list.length }).start;
-  p.hud.pcat.textContent = `${g.label}  ·  ${i - g.start + 1} / ${gEnd - g.start}`;
-  p.hud.ptitle.textContent = name + now;
-  p.hud.paction.textContent = `${actionKey(p)}: ${what}`;
-}
-// Fill the carousel cells around the current item.
-function renderCarousel(p) {
-  const list = listOf(p), i = p.cur[listKey(p)], half = (p.hud.carCells.length - 1) / 2;
-  p.hud.carCells.forEach((cell, k) => {
-    const off = k - half, item = list[(i + off + list.length * 10) % list.length];
-    const img = cell.firstChild;
-    const show = off !== 0 || item.sky; // the centre shows the 3D cube instead, except for skies
-    if (show && img.getAttribute('src') !== item.icon) img.src = item.icon;
-    img.style.visibility = show ? 'visible' : 'hidden';
-    cell.title = item.sky ? item.name : blockById(item.id).name;
-  });
-  p.hud.carousel.classList.toggle('sky', p.palTab === 'sky');
-  updatePalTitle(p);
-}
-function setPalTab(p, tab) {
-  p.palTab = tab;
-  p.hud.tabBtns.forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  layoutCarousel(p);
-  renderCarousel(p);
-}
-function cycleTab(p, d) { setPalTab(p, PAL_TABS[(PAL_TABS.indexOf(p.palTab) + d + PAL_TABS.length) % PAL_TABS.length]); }
-
-function openPalette(p) {
-  // Building is one stack of blocks: the carousel picks the look they're placed with.
-  OWNED = BUILDING ? ownedList() : SKIN_LIST;
-  if (!OWNED.length) { toast('No blocks yet'); return; }
-  p.palTab = 'hotbar';
-  p.cur.blocks = Math.max(0, Math.min(p.cur.blocks, OWNED.length - 1));
-  const bi = OWNED.findIndex(b => b.id === (BUILDING ? p.selected : skinOf())); if (bi >= 0) p.cur.blocks = bi;
-  p.palOpen = true; p.palNavT = 0;
-  p.hud.pal.hidden = false;
-  p.hud.root.classList.add('menu');
-  if (p.slot === 0) document.body.classList.add('palopen'); // hides the touch buttons so they don't cover the menu
-  p.hud.phelp.textContent = p.gamepadIndex !== null ? '← →: browse · ↑ ↓: category · LT / RT: jump 10 · B: close'
-    : isTouch ? 'Swipe to browse · tap a side block to move to it · tap the middle to use it'
-    : '← →: browse · ↑ ↓: category · mouse wheel scrolls · Q: close';
-  if (p.slot === 0 && document.pointerLockElement) { paletteUnlock = true; document.exitPointerLock(); }
-  setPalTab(p, p.palTab || 'hotbar');
-}
-function closePalette(p) {
-  p.palOpen = false;
-  p.hud.pal.hidden = true;
-  p.hud.root.classList.remove('menu');
-  p.pvRect = null;
-  if (p.slot === 0) document.body.classList.remove('palopen');
-  selectSlot(p, p.favIdx);
-  if (p.slot === 0 && paletteUnlock) { paletteUnlock = false; relocking = true; requestLock(); }
-}
-// A / Enter / tapping the middle: do what the current tab says.
-function applyPalette(p) {
-  const item = curItem(p); if (!item) return;
-  if (!BUILDING) {
-    // The new look for every building block; the stack goes on the hotbar (if it isn't) and gets selected.
-    inv.skin = item.id; inv.save();
-    let k = p.favs.indexOf(BUILDER);
-    if (k < 0) { k = p.favs.findIndex(f => !f || !inv.count(f)); if (k < 0) k = p.favIdx; p.favs[k] = BUILDER; saveHotbar(p); }
-    p.favIdx = k; refreshHotbars(); closePalette(p); sfx('click');
-    return;
-  }
-  if (p.palTab === 'hotbar') { p.favs[p.favIdx] = item.id; saveHotbar(p); closePalette(p); return; }
-  setSky(item.skyId, true);
-  rumble(p, 0.2, 0.3, 60);
-  updatePalTitle(p);
-}
-// Move by `d` items, or by whole categories when `byGroup` is set.
-function movePalette(p, d, byGroup) {
-  const list = listOf(p), key = listKey(p);
-  let i = p.cur[key];
-  if (byGroup) {
-    const gi = list.groups.indexOf(groupOf(list, i));
-    i = list.groups[(gi + d + list.groups.length) % list.groups.length].start;
-  } else i = (i + d + list.length * 10) % list.length;
-  p.cur[key] = i;
-  renderCarousel(p);
-}
 let paletteUnlock = false, relocking = false;
 
 // Map: M / D-pad down cycles corner map -> full-screen map -> off. The full map frees the mouse for dragging.
@@ -1065,7 +843,7 @@ function syncMapLock(wasFull) {
   if (exploreMap.isFull && !wasFull) {
     if (p0) { p0.vel.x = p0.vel.z = 0; }
     if (document.pointerLockElement) { paletteUnlock = true; document.exitPointerLock(); }
-  } else if (!exploreMap.isFull && wasFull && paletteUnlock && !(p0 && p0.palOpen)) { paletteUnlock = false; relocking = true; requestLock(); }
+  } else if (!exploreMap.isFull && wasFull && paletteUnlock ) { paletteUnlock = false; relocking = true; requestLock(); }
 }
 document.getElementById('mapclose').addEventListener('click', e => { e.stopPropagation(); closeMap(1); });
 exploreMap.onOpenRequest = () => { if (!exploreMap.isFull && running) openFullMap(locals[0]); };
@@ -1165,60 +943,6 @@ function panMap(dt) {
   if (dx || dz) { exploreMap.pan(dx * 500 * dt / exploreMap.view.scale, dz * 500 * dt / exploreMap.view.scale); exploreMap.lastPad = false; }
 }
 
-// Size the carousel to the screen; the 3D preview is drawn into the centre cell each frame.
-function layoutCarousel(p) {
-  const { root, carousel, carCells } = p.hud;
-  const vr = root.getBoundingClientRect();
-  const sc = parseFloat(getComputedStyle(root).getPropertyValue('--s')) || 1;
-  const sky = p.palTab === 'sky';
-  const center = Math.round(Math.min(200 * sc, vr.height * 0.32, vr.width * (isTouch ? 0.34 : 0.22)));
-  const half = (carCells.length - 1) / 2, gap = Math.max(4, Math.round(6 * sc));
-  let total = 0;
-  carCells.forEach((cell, k) => {
-    const dist = Math.abs(k - half), sz = Math.round(center * CAR_SCALE[Math.min(dist, CAR_SCALE.length - 1)]);
-    const w = sky ? sz * 2 : sz;
-    Object.assign(cell.style, { width: `${w}px`, height: `${sz}px`, opacity: String(dist === 0 ? 1 : Math.max(0.35, 1 - dist * 0.16)) });
-    total += w + gap;
-    cell.dataset.w = w;
-  });
-  // Hide the outer cells that don't fit the width.
-  let used = total;
-  for (let d = half; d > 0 && used > vr.width - 24; d--) {
-    for (const k of [half - d, half + d]) { const c = carCells[k]; if (c.style.display !== 'none') { used -= Number(c.dataset.w) + gap; c.style.display = 'none'; } }
-  }
-  for (let d = 0; d <= half; d++) {
-    const fits = carCells.slice(half - d, half + d + 1).reduce((a, c) => a + Number(c.dataset.w) + gap, 0) <= vr.width - 24;
-    if (fits) { carCells[half - d].style.display = ''; carCells[half + d].style.display = ''; }
-  }
-  carousel.style.gap = `${gap}px`;
-  requestAnimationFrame(() => { // measure once laid out
-    const r = carCells[half].getBoundingClientRect();
-    p.pvRect = sky ? null : { x: r.left + 3, y: r.top + 3, size: Math.min(r.width, r.height) - 6 };
-  });
-}
-const pvScene = new THREE.Scene();
-pvScene.background = new THREE.Color(0x1a2130);
-pvScene.add(new THREE.HemisphereLight(0xf2f6ff, 0x3a3a44, 1.3));
-{ const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(0.6, 1, 0.8); pvScene.add(d); }
-const pvCam = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-pvCam.position.set(0, 0.9, 3.3); pvCam.lookAt(0, 0, 0);
-const pvMesh = new THREE.Mesh(boxGeo, []);
-pvScene.add(pvMesh);
-function renderPreviews(now) {
-  for (const p of locals) {
-    const item = p.palOpen && p.pvRect && curItem(p);
-    if (!item || item.sky) continue;
-    const { x, y, size } = p.pvRect;
-    const px = Math.round(x), py = Math.round(innerHeight - y - size), ps = Math.round(size);
-    pvMesh.material = blockMats(blockById(item.id));
-    pvMesh.rotation.set(0, now * 0.0008, 0);
-    renderer.setViewport(px, py, ps, ps);
-    renderer.setScissor(px, py, ps, ps);
-    renderer.render(pvScene, pvCam);
-  }
-}
-
-
 function freeSlot() { for (let s = 0; s < CFG.maxLocalPlayers; s++) if (!locals.some(p => p.slot === s)) return s; return -1; }
 function addLocal() {
   const slot = freeSlot(); if (slot < 0) return null;
@@ -1274,7 +998,7 @@ function resetResolution() {
   renderer.setSize(innerWidth, innerHeight, false);
 }
 resetResolution();
-addEventListener('resize', () => { resetResolution(); layoutViewports(); for (const p of locals) if (p.palOpen) layoutCarousel(p); });
+addEventListener('resize', () => { resetResolution(); layoutViewports(); });
 
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
@@ -1286,25 +1010,22 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, quests, skills, signposts, sealed, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, story: () => story, deliverLetter: () => deliverLetter(), roar: () => playRoar(), openReader: i => openReader(i), setSky: id => setSky(id), get inv() { return inv; }, portals, travel: (d) => travel(locals[0], d), openShop: () => openShop(), place: () => placeBlock(locals[0]), break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), carpet: () => toggleCarpet(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, quests, skills, signposts, sealed, trails: () => trails, conquered: () => conquered, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
 }
-function savePos() { const p = locals[0]; if (p && !p.vehicle && p.ready) try { localStorage.setItem('skyforge.wilds.pos.v1', JSON.stringify({ seed: CFG.seed, x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw })); } catch (e) { /* ignore */ } }
+function savePos() { const p = locals[0]; if (p && p.ready) try { localStorage.setItem('skyforge.wilds.pos.v1', JSON.stringify({ seed: CFG.seed, x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw })); } catch (e) { /* ignore */ } }
 setInterval(savePos, 3000);
-// Double-tap jump: fly fast (no mount needed); double-tap again to stop flying and fall. Counted as the key,
-// button or touch goes down (not per frame), so it works even when the frame rate is low.
-function jumpTap() { /* (flying was removed: jump, and hold jump while falling to glide) */ }
 function goHome(p) {
-  if (!p || p.vehicle) return;
+  if (!p) return;
   const h = homeSpot();
   p.pos.copy(h.pos).add(new THREE.Vector3(p.slot * 1.5, 0, 0)); p.yaw = h.yaw; p.pitch = -0.3; p.vel.set(0, 0, 0);
   toast('Back on the summit');
 }
 // After a defeat: back in the White City plaza, by Thrain.
 function goCity(p) {
-  if (!p || p.vehicle) return;
+  if (!p) return;
   p.pos.set(Math.cos(1.65) * 20 + p.slot * 1.5, CITY_H + 0.5, Math.sin(1.65) * 20); p.yaw = Math.PI; p.pitch = -0.1; p.vel.set(0, 0, 0);
   toast('Back in the White City');
 }
@@ -1426,10 +1147,6 @@ function tryStep(p, axis, d) {
   return false;
 }
 const isWater = id => id > 0 && T_SHAPE[id] === SHAPE.liquid;
-function blockOverlapsAnyPlayer(x, y, z) {
-  const r = CFG.radius;
-  return locals.some(({ pos: p, vehicle }) => !vehicle && x < p.x + r && x + 1 > p.x - r && z < p.z + r && z + 1 > p.z - r && y < p.y + CFG.height && y + 1 > p.y);
-}
 
 // ---------------------------------------------------------------------------
 // Block targeting (voxel DDA raycast; water is looked through)
@@ -1458,120 +1175,11 @@ function raycast(cam, reach = CFG.reach) {
 }
 let noticeT = 0;
 function notice(msg) { const now = performance.now(); if (now - noticeT < 900) return; noticeT = now; toast(msg); }
-const baseId = id => { const b = blockById(id); if (isWheel(id)) return WHEEL_ID; return b.variantOf ? b.variantOf : id; };
-function placeBlock(p) {
-  const t = p.target; if (!t && !p.zipAim) return;
-  if (t && targetIsChest(p)) { openChest(p); return; }
-  if (t && useTarget(p)) return;
-  const sel = p.selected;
-  if (!BUILDING && sel !== BID['Zip Anchor'] && sel !== BID['Portal Stone'] && sel !== BUILDER) return;
-  if (!sel || inv.count(sel) <= 0) { notice('No blocks in this slot'); return; }
-  // The second zip anchor: placed where the preview is, up to 96 blocks from the first (no walking over there).
-  let at = t;
-  if (sel === BID['Zip Anchor'] && p.zipAim && !t) { // beyond arm's reach: the long-reach aim
-    if (!p.zipAim.ok) { notice('Too far: a zip line reaches up to 96 blocks from the first anchor'); return; }
-    at = p.zipAim.t;
-  }
-  const x = at.x + at.n[0], y = at.y + at.n[1], z = at.z + at.n[2];
-  if (y >= BUILD_MAX) { notice(`Too high to build (limit ${BUILD_MAX}): the floating castles can only be reached by portal or by flying`); return; }
-  const cur = world.get(x, y, z);
-  const look = sel === BUILDER ? skinOf() : sel;
-  if (y < 0 || (cur && !isWater(cur) && T_SHAPE[cur] !== SHAPE.cross) || (T_SOLID[look] && blockOverlapsAnyPlayer(x, y, z))) return;
-  const id = facedId(sel === BUILDER ? skinOf() : sel, facingVariant(p.yaw));
-  if (!world.set(x, y, z, id)) return;
-  inv.take(sel);
-  inv.placed.add(`${x},${y},${z}`);
-  if (sel === BID['Zip Anchor']) linkPair(inv.zips, [x, y, z], 96, 'Zip anchor placed: put the other one within 96 blocks', 'Zip line ready! Look at an anchor and press E / A to ride');
-  if (sel === BID['Portal Stone']) linkPair(inv.portalPairs, [x, y, z], Infinity, 'Portal stone placed: put the other one anywhere', 'Portal stones linked! Press E / A on one to step to the other');
-  inv.save(); refreshHotbars(); rebuildRopes();
-  rumble(p, 0.15, 0.35, 45);
-  sfx('place');
-}
-// Aiming the second zip anchor: with one anchor waiting for its partner and an anchor in hand, look anywhere up to
-// ~100 blocks away; a ghost anchor and the rope show where it will go (gold: in reach; red: too far).
-const ZIP_REACH = 96;
-function openZip() { for (let i = inv.zips.length - 1; i >= 0; i--) if (inv.zips[i].a && !inv.zips[i].b) return inv.zips[i]; return null; }
-function updateZipAim(p, cam) {
-  const q = p.selected === BID['Zip Anchor'] && inv.count(BID['Zip Anchor']) > 0 && !p.vehicle ? openZip() : null;
-  let aim = null;
-  if (q) {
-    const t = raycast(cam, ZIP_REACH + 12);
-    if (t && t.y >= 0) {
-      const x = t.x + t.n[0], y = t.y + t.n[1], z = t.z + t.n[2], d = Math.hypot(x - q.a[0], y - q.a[1], z - q.a[2]);
-      const free = world.get(x, y, z), clear = !free || isWater(free) || T_SHAPE[free] === SHAPE.cross;
-      aim = { t, x, y, z, ok: d <= ZIP_REACH && d >= 2 && clear && y < BUILD_MAX, d };
-    }
-  }
-  if (!aim && p.zipAim) p.hud.hintKey = ''; // let the usual hints back
-  p.zipAim = aim;
-  if (!p.zipGhost) {
-    const ghost = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 1.02), new THREE.MeshBasicMaterial({ color: 0xffcf3a, transparent: true, opacity: 0.4, depthWrite: false }));
-    const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineDashedMaterial({ color: 0xffcf3a, dashSize: 0.6, gapSize: 0.4, transparent: true, opacity: 0.9 }));
-    ghost.frustumCulled = false; rope.frustumCulled = false; ghost.renderOrder = 3; rope.renderOrder = 3;
-    scene.add(ghost, rope); p.zipGhost = { ghost, rope };
-  }
-  const { ghost, rope } = p.zipGhost;
-  ghost.visible = rope.visible = !!aim;
-  if (!aim) return;
-  const col = aim.ok ? 0xffcf3a : 0xff5a4a;
-  ghost.material.color.setHex(col); rope.material.color.setHex(col);
-  ghost.position.set(aim.x + 0.5, aim.y + 0.5, aim.z + 0.5);
-  rope.geometry.setFromPoints([new THREE.Vector3(q.a[0] + 0.5, q.a[1] + 1.2, q.a[2] + 0.5), new THREE.Vector3(aim.x + 0.5, aim.y + 1.2, aim.z + 0.5)]);
-  rope.computeLineDistances();
-  const msg = aim.ok ? `${p.gamepadIndex !== null ? 'LT' : isTouch ? 'PLACE' : 'Right click'}: put the other anchor here · ${Math.round(aim.d)} blocks` : `Too far: ${Math.round(aim.d)} of ${ZIP_REACH} blocks`;
-  if (p.hud.hint.textContent !== msg) p.hud.hint.textContent = msg;
-  p.hud.hint.style.opacity = 1; p.hud.hint.classList.remove('tappable'); p.hud.hintKey = 'zipaim';
-}
-function linkPair(list, pos, maxD, first, done) {
-  const open = list.find(q => !q.b && Math.hypot(q.a[0] - pos[0], q.a[1] - pos[1], q.a[2] - pos[2]) <= maxD);
-  if (open) { open.b = pos; toast(done); } else { list.push({ a: pos, b: null }); toast(first); }
-}
-function unlinkPair(list, pos) {
-  const k = pos.join(',');
-  for (let i = list.length - 1; i >= 0; i--) {
-    const q = list[i];
-    if (q.a && q.a.join(',') === k) { q.a = q.b; q.b = null; }
-    else if (q.b && q.b.join(',') === k) q.b = null;
-    if (!q.a) list.splice(i, 1);
-  }
-}
-const partnerOf = (list, t) => { const k = `${t.x},${t.y},${t.z}`; for (const q of list) { if (q.a && q.b && q.a.join(',') === k) return q.b; if (q.a && q.b && q.b.join(',') === k) return q.a; } return null; };
+// Click: a sword blow when a foe is near. (There's no building or digging; the only block a click meets is the sealed door.)
 function breakBlock(p) {
-  if (attack(p)) return; // a foe nearby: the click is a sword blow
-  if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) { notice('The great door is sealed. Bring Thrain every relic first.'); return; }
-  const t = p.target; if (!t || t.y < 1) return;
-  const key = `${t.x},${t.y},${t.z}`;
-  if (t.id === BID.Portal) { notice('Portals can\u2019t be broken'); return; }
-  if (inv.placed.has(key)) {
-    // Your own blocks can always be picked back up.
-    if (!world.set(t.x, t.y, t.z, 0)) return;
-    // (a building block goes back into the one stack, whatever its look)
-    const back = baseId(t.id);
-    inv.placed.delete(key); inv.add(!BUILDING && !GEAR_BLOCKS.has(back) ? BUILDER : back);
-    if (t.id === BID['Zip Anchor']) unlinkPair(inv.zips, [t.x, t.y, t.z]);
-    if (t.id === BID['Portal Stone']) unlinkPair(inv.portalPairs, [t.x, t.y, t.z]);
-    inv.save(); refreshHotbars(); rebuildRopes();
-    rumble(p, 0.4, 0.2, 70);
-    return;
-  }
-  if (CHEST_IDS.has(t.id) && treasure.chestAt(t.x, t.y, t.z) && !treasure.isOpened(t.x, t.y, t.z)) { notice('Open the chest first (E / A)'); return; }
-  // One tool breaks everything: the hammer (walls, stone, wood, plants, leaves...).
-  if (!inv.has('hammer')) return; // (only an old saved hammer breaks blocks now)
-  // The ground itself can't be dug from the surface (no holes by accident): only once you're down in a dungeon,
-  // cave, mine or crypt (a few blocks below the ground, so not just standing in a pond).
-  if (t.y < GROUND && p.pos.y > GROUND - 2.5) return; // the ground can't be dug from the surface (quietly)
-  if (world.set(t.x, t.y, t.z, 0)) { rumble(p, 0.4, 0.2, 70); sfx('break'); wearHammer(); }
+  if (attack(p)) return;
+  if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) notice('The great door is sealed. Bring Thrain every relic first.');
 }
-// Each block broken wears the hammer a little; when it's used up it breaks and you need a new one.
-function updateHammerBadge(p) {
-  const el = p.hud.hammer, on = inv.has('hammer');
-  el.hidden = !on; if (!on) return;
-  const k = Math.max(0, Math.min(1, (inv.hammer || HAMMER_LIFE) / HAMMER_LIFE));
-  el.style.setProperty('--k', (k * 360).toFixed(1) + 'deg');
-  el.style.setProperty('--c', k > 0.5 ? '#6fdc6f' : k > 0.2 ? '#ffd24a' : '#ff6a5a');
-  el.lastChild.textContent = inv.hammer || HAMMER_LIFE;
-}
-function updateHammerBadges() { for (const p of locals) updateHammerBadge(p); }
 // Torches: hold one (select it on the hotbar) and it lights up around you. Each burns for TORCH_TIME seconds,
 // then the next one lights, until you run out. The badge by your coins shows the time left and how many you have.
 let torchSaveT = 0;
@@ -1593,7 +1201,6 @@ function updateTorch(dt, time) {
     // The Everlasting Lantern: underground it glows around you like a torch that never burns out.
     u.set(p.pos.x, p.pos.y + 1.5, p.pos.z, 0.82 + 0.02 * Math.sin(time * 2.1));
   } else u.w = 0;
-  document.body.classList.toggle('canplace', !!p && (p.selected === BID['Zip Anchor'] || p.selected === BID['Portal Stone']));
   for (const q of locals) {
     const el = q.hud.torch, show = n > 0;
     el.hidden = !show; if (!show) continue;
@@ -1604,13 +1211,6 @@ function updateTorch(dt, time) {
     el.lastChild.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} ×${n}`;
   }
 }
-function wearHammer() {
-  if (!(inv.hammer > 0)) inv.hammer = HAMMER_LIFE;
-  inv.hammer--;
-  if (inv.hammer <= 0) { inv.items.delete('hammer'); inv.hammer = 0; sfx('break'); toast('Your hammer broke!'); }
-  else if (inv.hammer === 50 || inv.hammer === 10) toast(`Your hammer is wearing out: ${inv.hammer} blocks left`);
-  inv.save(); updateHammerBadges();
-}
 // Treasure chests: look at one and press E / A / right click.
 const CHEST_IDS = new Set(BLOCKS.filter(b => b.chest || (b.variantOf && blockById(b.variantOf).chest)).map(b => b.id));
 const targetIsChest = p => p.target && CHEST_IDS.has(p.target.id) && p.target.dist < 6;
@@ -1618,145 +1218,28 @@ function openChest(p) {
   const { x, y, z } = p.target;
   const t = treasure.chestAt(x, y, z);
   if (treasure.isOpened(x, y, z)) {
-    if (t && t.home) { askPortal(p, t.home, true); return; } // the castle's final chest: the way home, again
     toast('This chest is empty: you already took its treasure'); return;
   }
   let got = treasure.open(x, y, z);
   if (got < 0 || !t) { toast('An empty chest'); return; }
   { const bonus = Math.round(got * skills.f('treasure')); if (bonus > 0) { treasure.purse += bonus; treasure.save(); got += bonus; } skills.add('treasure', 6); }
-  // With building off, a floating castle's supply crate holds a purse of coins instead of blocks.
-  if (!BUILDING && t.tier === 6) { const bonus = 800 + ((x * 73856093 ^ z * 19349663 ^ y * 83492791) >>> 0) % 1201; treasure.purse += bonus; treasure.save(); got += bonus; }
   rumble(p, 0.8, 0.8, 300);
-  // Prizes: coins (and, with building on, blocks). Big hoards also hold a few torches.
-  const blocks = BUILDING ? chestBlocks(x, y, z, t.tier) : t.tier >= 4 ? [[BID.Torch, t.tier === 5 ? 4 : t.tier === 6 ? 3 : 2]] : [];
-  // Building blocks for your one stack (whatever look you choose).
-  if (!BUILDING) blocks.unshift([BUILDER, [0, 8, 16, 32, 50, 64, 40][Math.min(6, t.tier || 1)]]);
+  // Prizes: coins. Big hoards also hold a few torches.
+  const blocks = t.tier >= 4 ? [[BID.Torch, t.tier === 5 ? 4 : t.tier === 6 ? 3 : 2]] : [];
   giveBlocks(blocks);
   const what = t.tier === 6 ? 'Supply crate' : t.tier >= 5 ? 'THE CASTLE HOARD' : t.tier >= 4 ? 'LEGENDARY TREASURE' : t.tier >= 3 ? 'A great treasure' : t.tier >= 2 ? 'Treasure' : 'A small treasure';
   const bl = blocks.slice(0, 3).map(([id, n]) => `${n} ${blockById(id).name}${n > 1 && id === BID.Torch ? 'es' : ''}`).join(', ') + (blocks.length > 3 ? ` +${blocks.length - 3} more` : '');
   toast(`${what}! ${got ? `+${got.toLocaleString()} coins` : ''}${got && bl ? ' · ' : ''}${bl}`);
   exploreMap.markers.push({ x: x + 0.5, z: z + 0.5, icon: '✦' });
-  // The end of a castle, dungeon, cave or mine: a new letter from the villain.
-  if (t.tier >= 3 && t.tier !== 6) setTimeout(() => deliverLetter(), 900);
-  // A castle's final chest also offers the way home, once its letter has been read and closed.
-  if (t.home) homeOffer = { p, dest: t.home };
 }
-let homeOffer = null;
-function offerHome() { const o = homeOffer; homeOffer = null; if (o && locals.includes(o.p)) askPortal(o.p, o.dest, true); }
-// Portals (built into the world), portal stones and zip line anchors: look at one and press E / A.
-const USABLE = new Set([BID.Portal, BID['Portal Stone'], BID['Zip Anchor']]);
-const targetIsUsable = p => p.target && USABLE.has(p.target.id) && p.target.dist < 6;
-function portalAt(x, y, z) {
-  for (const q of portals.values()) { const [x0, y0, z0, x1, y1, z1] = q.box; if (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1) return q; }
-  return null;
-}
-function useTarget(p) {
-  if (!targetIsUsable(p)) return false;
-  const t = p.target;
-  if (t.id === BID.Portal) { const q = portalAt(t.x, t.y, t.z); if (q) askPortal(p, q.dest); return true; }
-  if (t.id === BID['Portal Stone']) { const o = partnerOf(inv.portalPairs, t); if (o) travel(p, { x: o[0] + 0.5, y: o[1] + 1, z: o[2] + 0.5, yaw: p.yaw, label: 'your other portal stone' }); else toast('Place the second portal stone to link them'); return true; }
-  if (t.id === BID['Zip Anchor']) { const o = partnerOf(inv.zips, t); if (o) { p.zip = { a: new THREE.Vector3(t.x + 0.5, t.y + 1.2, t.z + 0.5), b: new THREE.Vector3(o[0] + 0.5, o[1] + 1.2, o[2] + 0.5), t: 0 }; p.flying = false; } else toast('Place the second zip anchor within 96 blocks'); return true; }
-  return false;
-}
-// Portals ask first (A is also jump, so it's easy to press one by accident): A / E / Enter goes, B / Esc stays.
-const confirmUI = { el: document.getElementById('confirm'), open: false, p: null, dest: null, unlock: false };
-function askPortal(p, dest, home) {
-  const pad = p.gamepadIndex !== null, touch = isTouch && !pad;
-  confirmUI.open = true; confirmUI.p = p; confirmUI.dest = dest; confirmUI.home = !!home;
-  // A castle's final chest brings the castle down; a dungeon's, cave's or mine's takes you back up and seals it.
-  const castle = home && dest.kind !== 'under';
-  const el = confirmUI.el, go = castle ? 'Bring it down' : home ? 'Take me back' : 'Go through', stay = castle ? 'Not yet' : 'Stay here';
-  el.querySelector('.ctitle').textContent = castle ? '✦ The castle is yours ✦' : home ? '✦ The way home ✦' : '✦ Portal ✦';
-  el.querySelector('.ctext').textContent = castle ? 'You found its treasure. Bring the castle down? It vanishes and a flower meadow grows where it stood, coins from any chests you skipped go into your purse, and you\u2019re set down on the grass.'
-    : home ? `You found the treasure. Go back up to ${dest.label || 'the entrance'}? The way down is sealed behind you.`
-    : `This portal takes you to ${dest.label || 'somewhere far away'}. Go through?`;
-  el.querySelector('.cyes').textContent = pad ? `Ⓐ ${go}` : touch ? go : `${go} (E)`;
-  el.querySelector('.cno').textContent = pad ? `Ⓑ ${stay}` : touch ? stay : `${stay} (Esc)`;
-  el.hidden = false; p.vel.set(0, 0, 0);
-  if (document.pointerLockElement) { confirmUI.unlock = true; paletteUnlock = true; document.exitPointerLock(); }
-  sfx('click');
-}
-function closeConfirm(go) {
-  const { p, dest, home } = confirmUI;
-  confirmUI.open = false; confirmUI.el.hidden = true; confirmUI.p = null; confirmUI.dest = null;
-  if (confirmUI.unlock) { confirmUI.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
-  if (!go || !p || !dest) { sfx('tap'); return; }
-  if (home && dest.kind !== 'under') { bringDown(p, dest); return; }
-  travel(p, dest);
-  if (home && dest.site) { // back up from a dungeon, cave or mine: brick it up behind you
-    conquer({ key: dest.site, kind: 'under', x: dest.x, z: dest.z - 12 }, [dest.x - 40, dest.z - 52, dest.x + 40, dest.z + 24]);
-    setTimeout(() => toast('The way down is sealed behind you ✓'), 900);
-  }
-}
-
-// --- Bringing a castle down -------------------------------------------------------------------------------------
-// A conquered castle is simply gone: the world is rebuilt as a flower meadow and you're set down on its grass.
-let landing = null; // { x, y, z, until }: hold the player there until the rebuilt ground arrives
-// (an earlier version left a stone platform behind: clear one that was saved)
-try { const pl = JSON.parse(localStorage.getItem('skyforge.platform') || 'null'); if (pl) setTimeout(() => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let dy = 0; dy <= 1; dy++) if (world.get(pl.x + dx, pl.y + dy, pl.z + dz) > 0) world.set(pl.x + dx, pl.y + dy, pl.z + dz, 0); localStorage.removeItem('skyforge.platform'); }, 4000); } catch (e) { /* ignore */ }
-function bringDown(p, home) {
-  const s = siteAt(p.pos.x, p.pos.y, p.pos.z) || { key: home.site, box: [p.pos.x - 90, p.pos.z - 90, p.pos.x + 90, p.pos.z + 90] };
-  const key = home.site || s.key, deep = !!s.deep, floor = deep ? s.floor : GROUND;
-  const box = deep ? [s.clr[0] - 3, s.clr[1] - 3, s.clr[2] + 3, s.clr[3] + 3] : s.box;
-  // Coins from the chests you skipped go into your purse.
-  const plan = trails.plans.get(key);
-  let bonus = 0;
-  if (plan && plan.segs) for (const sg of plan.segs) if (!treasure.opened.has(sg.to)) { bonus += sg.value || 0; treasure.opened.add(sg.to); }
-  if (bonus) { treasure.purse += bonus; treasure.save(); }
-  if (!deep) world.hideAbove(box[0], box[1], box[2], box[3], GROUND); // (a cavern's floor and walls share those chunks: they stay until rebuilt)
-  conquer({ key, kind: 'castle', x: (box[0] + box[2]) / 2, z: (box[1] + box[3]) / 2, b: s.clr, ...(deep ? { y: floor } : {}) }, [box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8]);
-  farStructs.forget(key);
-  // Down on the meadow, where the castle stood.
-  const c = s.clr || [p.pos.x, p.pos.z, p.pos.x, p.pos.z];
-  const x = Math.floor((c[0] + c[2]) / 2) + 0.5, z = Math.floor((c[1] + c[3]) / 2) + 0.5, y = s.clr ? floor : p.pos.y;
-  document.body.classList.add('fading');
-  setTimeout(() => document.body.classList.remove('fading'), 900);
-  for (const q of locals) { if (q !== p && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 40) continue; q.pos.set(x + (q === p ? 0 : 1.5), y + 0.05, z); q.vel.set(0, 0, 0); q.zip = null; q.pitch = 0; }
-  landing = { x: x, y: y + 0.05, z, until: performance.now() + 8000 };
-  sfx('big');
-  toast(bonus ? `The castle is gone, a meadow now ✿ +${bonus.toLocaleString()} coins from the chests you skipped` : 'The castle is gone, a meadow now ✿');
-}
-// Until the rebuilt ground is in (the old castle's blocks are still there for a moment), keep everyone in place.
-function updateLanding() {
-  if (!landing) return;
-  const L = landing, fx = Math.floor(L.x), fy = Math.floor(L.y), fz = Math.floor(L.z);
-  const blocked = [fy, fy + 1].some(y => { const id = world.get(fx, y, fz); return id === undefined || id < 0 || (id > 0 && T_SOLID[id]); });
-  const ground = world.get(fx, fy - 1, fz);
-  if ((!blocked && ground > 0) || performance.now() > L.until) { landing = null; return; }
-  for (const q of locals) if (Math.hypot(q.pos.x - L.x, q.pos.z - L.z) < 3) { q.pos.y = L.y; q.vel.set(0, 0, 0); }
-}
-{
-  const el = confirmUI.el;
-  for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation());
-  el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) closeConfirm(b.classList.contains('cyes')); else closeConfirm(false); });
-}
-function travel(p, d) {
-  sfx('portal');
-  document.body.classList.add('fading');
-  setTimeout(() => document.body.classList.remove('fading'), 650);
-  p.pos.set(d.x, d.y, d.z); p.vel.set(0, 0, 0); p.yaw = d.yaw || 0; p.pitch = 0; p.zip = null;
-  toast(`✦ ${d.label ? 'To ' + d.label : 'Whoosh!'}`);
-  treasure.sound('chest');
-  rumble(p, 0.6, 0.6, 250);
-}
-// Zip line ropes.
-const ropes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8b6a3c }));
-ropes.frustumCulled = false; scene.add(ropes);
-function rebuildRopes() {
-  const pts = [];
-  for (const q of inv.zips) if (q.a && q.b) pts.push(q.a[0] + 0.5, q.a[1] + 1.2, q.a[2] + 0.5, q.b[0] + 0.5, q.b[1] + 1.2, q.b[2] + 0.5);
-  ropes.geometry.dispose(); ropes.geometry = new THREE.BufferGeometry(); ropes.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-}
-rebuildRopes();
-// Mounts: a horse, a flying cloud and the magic carpet. F / X (RIDE on phones) steps through the ones you own
-// (horse, cloud, carpet, off). Each has a seat behind the rider: in split screen, the second player presses the
+// Mounts: the horse. F / X (RIDE on phones) gets on and off. It has a seat behind the rider: in split screen, the second player presses the
 // same button next to a mounted friend to hop on the back (and again, or jump, to hop off).
-const MOUNTS = ['horse', 'cloud', 'carpet'];
-const MOUNT_NAME = { horse: 'Horse', cloud: 'Flying Cloud', carpet: 'Magic Carpet' };
-const MOUNT_HELP = { horse: 'gallop and leap 2 blocks', cloud: 'jump to rise (up to 12 blocks over the ground), C / B to sink', carpet: 'jump to rise, C / B to sink' };
+const MOUNTS = ['horse'];
+const MOUNT_NAME = { horse: 'Horse' };
+const MOUNT_HELP = { horse: 'gallop and leap 2 blocks' };
 function setMount(p, m) {
   if (p.passenger && !m) { leaveSeat(p.passenger); }
-  p.mount = m; p.flying = m === 'cloud' || m === 'carpet';
+  p.mount = m;
   if (m) p.zip = null;
 }
 function toggleMount(p) {
@@ -1770,10 +1253,6 @@ function toggleMount(p) {
   setMount(p, next);
   toast(next ? `${MOUNT_NAME[next]}: ${MOUNT_HELP[next]} · F / X: ${i + 2 < owned.length ? MOUNT_NAME[owned[i + 2]] : 'get off'}` : 'You get off');
 }
-function toggleCarpet(p) { // (kept for tests and old saves)
-  return; // (no flying in the Wilds)
-  setMount(p, p.mount === 'carpet' ? null : 'carpet');
-}
 function takeSeat(p, q) { p.ride = q; q.passenger = p; p.camera.layers.disable(AVATAR_LAYER + q.slot); /* the rider in front doesn't block the view */ setMount(p, null); p.vel.set(0, 0, 0); toast(`P${p.slot + 1} hops on the back of the ${MOUNT_NAME[q.mount].toLowerCase()}`); }
 function leaveSeat(p) {
   const q = p.ride; if (!q) return;
@@ -1783,7 +1262,7 @@ function leaveSeat(p) {
   p.vel.set(0, 0, 0);
 }
 // How high the eyes sit on each mount.
-const MOUNT_EYE = { horse: 0.85, cloud: 0.35, carpet: 0.1 };
+const MOUNT_EYE = { horse: 0.85 };
 const mountOf = p => (p.ride ? p.ride.mount : p.mount);
 // Meshes.
 function mountMesh(p, kind) {
@@ -1806,15 +1285,6 @@ function mountMesh(p, kind) {
       const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.22), new THREE.MeshLambertMaterial({ color: dark })); hoof.position.y = -0.72; leg.add(hoof);
       g.add(leg); return leg;
     });
-  } else if (kind === 'cloud') {
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8899aa, emissiveIntensity: 0.25 });
-    for (const [x, y, z, r] of [[0, 0, 0, 0.75], [0.7, 0.05, 0.3, 0.55], [-0.7, 0.02, 0.25, 0.58], [0.3, 0.1, -0.75, 0.55], [-0.35, 0.08, 0.9, 0.6], [0.45, -0.05, 1.0, 0.45], [-0.6, -0.08, -0.6, 0.5]]) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r * 1.35, 12, 8), mat); m.position.set(x * 1.25, y - 0.3, z * 1.1); m.scale.y = 0.6; g.add(m);
-    }
-  } else {
-    const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 2.8), new THREE.MeshLambertMaterial({ color: 0xa3122a }));
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.05, 2.92), new THREE.MeshLambertMaterial({ color: 0xe8b52a }));
-    trim.position.y = -0.02; g.add(trim, cloth);
   }
   scene.add(g); p.meshes[kind] = g; return g;
 }
@@ -1827,83 +1297,15 @@ function updateMounts(dt) {
       if (!on) continue;
       // The mount sits under the rider, a little forward so the friend's seat is on it too.
       const fx = -Math.sin(p.yaw) * 0.35, fz = -Math.cos(p.yaw) * 0.35;
-      g.position.set(p.pos.x + fx, p.pos.y + (kind === 'horse' ? -0.15 : kind === 'cloud' ? 0.1 : -0.05), p.pos.z + fz);
+      g.position.set(p.pos.x + fx, p.pos.y + -0.15, p.pos.z + fz);
       g.rotation.y = p.yaw;
       if (kind === 'horse') {
         const sp = Math.hypot(p.vel.x, p.vel.z); p.gait = (p.gait || 0) + dt * sp * 1.1;
         g.userData.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(p.gait + (i === 0 || i === 3 ? 0 : Math.PI)) * Math.min(0.7, sp * 0.08); });
         g.position.y += Math.abs(Math.sin(p.gait)) * Math.min(0.12, sp * 0.01);
-      } else if (kind === 'cloud') g.position.y += Math.sin(performance.now() / 600) * 0.05;
+      }
     }
   }
-}
-
-// ---------------------------------------------------------------------------
-// The story: the villain's letters. You start with one in your hotbar; each final chest holds another (answering
-// what you've bought, or carrying the tale on). Select the letter on the hotbar to read them all again.
-// ---------------------------------------------------------------------------
-const LETTER = BID['Old Letter'];
-const story = (() => { try { return JSON.parse(localStorage.getItem('skyforge.story') || 'null'); } catch (e) { return null; } })()
-  || { got: ['opening'], next: 0, answered: [], queue: [], endless: [], fresh: true };
-const saveStory = () => { try { localStorage.setItem('skyforge.story', JSON.stringify(story)); } catch (e) { /* ignore */ } };
-if (story.fresh) {
-  // Gear bought before the story began gets its answer too.
-  for (const id of Object.keys(BOUGHT)) if (inv.has(id) && !story.queue.includes(id)) story.queue.push(id);
-  delete story.fresh; saveStory();
-}
-// The letter sits on the hotbar only while there's one you haven't read; reading it removes it.
-if (inv.count(LETTER)) { inv.blocks.delete(LETTER); inv.save(); } // (no more letter in the inventory: it's gone for good)
-function storyBought(id) { if (BOUGHT[id] && !story.answered.includes(id) && !story.queue.includes(id)) { story.queue.push(id); saveStory(); } }
-const letterText = k => (k === 'opening' ? OPENING.text : k.startsWith('b:') ? BOUGHT[k.slice(2)] : k.startsWith('s:') ? STORY[+k.slice(2)] : ENDLESS[+k.slice(2)]);
-function deliverLetter() {
-  return; // (letters are retired: nothing is added to the inventory or shown)
-  // eslint-disable-next-line no-unreachable
-  let k;
-  const due = story.queue.find(id => !story.answered.includes(id));
-  if (due) { k = 'b:' + due; story.answered.push(due); story.queue = story.queue.filter(id => id !== due); }
-  else if (story.next < STORY.length) k = 's:' + story.next++;
-  else {
-    if (story.endless.length >= ENDLESS.length) story.endless = [];
-    const left = ENDLESS.map((_, i) => i).filter(i => !story.endless.includes(i));
-    const i = left[Math.floor(Math.random() * left.length)];
-    story.endless.push(i); k = 'e:' + i;
-  }
-  story.got.push(k); saveStory();
-  if (!inv.count(LETTER)) { inv.blocks.set(LETTER, 1); inv.save(); refreshHotbars(); }
-  toast('There was a letter in the chest');
-  openReader(story.got.length - 1);
-}
-const reader = { el: document.getElementById('letter'), open: false, i: 0, unlock: false };
-function renderReader() {
-  const n = story.got.length, k = story.got[reader.i];
-  reader.el.querySelector('.ltext').textContent = letterText(k);
-  reader.el.querySelector('.lcount').textContent = n > 1 ? `Letter ${reader.i + 1} of ${n}` : 'A letter';
-  reader.el.querySelector('.lprev').disabled = reader.i <= 0;
-  reader.el.querySelector('.lnext').disabled = reader.i >= n - 1;
-}
-function openReader(i) {
-  reader.i = i ?? story.got.length - 1;
-  reader.open = true; reader.el.hidden = false; document.body.classList.add('readeropen');
-  if (locals[0]) locals[0].vel.set(0, 0, 0);
-  if (document.pointerLockElement) { reader.unlock = true; paletteUnlock = true; document.exitPointerLock(); }
-  renderReader(); sfx('click');
-}
-function closeReader() {
-  reader.open = false; reader.el.hidden = true; document.body.classList.remove('readeropen');
-  // Read: the letter leaves the hotbar (a new one comes with the next letter you find).
-  story.read = story.got.length; saveStory();
-  if (inv.count(LETTER)) { inv.blocks.delete(LETTER); inv.save(); for (const q of locals) q.favs = q.favs.map(id => (id === LETTER ? 0 : id)); refreshHotbars(); }
-  if (reader.unlock) { reader.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
-  if (homeOffer) setTimeout(offerHome, 250); // the castle's final chest: now offer the way home
-}
-function readerStep(d) { reader.i = Math.max(0, Math.min(story.got.length - 1, reader.i + d)); renderReader(); }
-{
-  const el = reader.el;
-  for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation());
-  el.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.classList.contains('lclose')) closeReader(); else if (b.classList.contains('lprev')) readerStep(-1); else if (b.classList.contains('lnext')) readerStep(1);
-  });
 }
 
 // The creature's roar: once a night, somewhere out in the labyrinth, if you're down in the maze to hear it.
@@ -1932,63 +1334,10 @@ function updateRoar(dt) {
   if (roar.done) return;
   if (!roar.at) roar.at = 20 + Math.random() * 70; // some time into the night
   roar.at -= dt;
-  const inMaze = (p.skyU ?? 1) > 0.6 && p.pos.y < 90 && !p.flying;
+  const inMaze = (p.skyU ?? 1) > 0.6 && p.pos.y < 90;
   if (roar.at <= 0 && inMaze) { roar.done = true; playRoar(); }
 }
 
-// ---------------------------------------------------------------------------
-// The shop (B / Y / SHOP): spend coins on gear and building blocks.
-// ---------------------------------------------------------------------------
-const shop = { open: false, tab: 'gear', sel: 0, el: document.getElementById('shop'), unlock: false };
-function shopItems() { return shop.tab === 'gear' || !BUILDING ? GEAR : BLOCK_PACKS; }
-function renderShop() {
-  const items = shopItems();
-  shop.sel = Math.max(0, Math.min(shop.sel, items.length - 1));
-  shop.el.querySelector('.spurse').textContent = treasure.purse.toLocaleString();
-  shop.el.querySelectorAll('.stabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === shop.tab));
-  const grid = shop.el.querySelector('.sgrid');
-  grid.innerHTML = items.map((it, i) => {
-    const owned = it.item && inv.has(it.id), afford = treasure.purse >= it.price;
-    const have = it.blocks ? it.blocks.map(([n]) => inv.count(BID[n])).reduce((a, b) => a + b, 0) : 0;
-    return `<div class="sitem${i === shop.sel ? ' sel' : ''}${owned ? ' owned' : ''}" data-i="${i}">
-      ${it.emoji ? `<span class="semoji">${it.emoji}</span>` : `<img src="textures/${it.icon}" alt="">`}<div class="sbody"><div class="sname">${it.name}</div><div class="sdesc">${it.desc || it.blocks.map(([n, c]) => `${c} ${n}`).join(', ')}</div></div>
-      <div class="sbuy">${owned ? '<span class="sown">Owned ✓</span>' : `<button type="button" class="${afford ? '' : 'poor'}">${it.price.toLocaleString()} <i></i></button>`}${have ? `<small>you have ${have}</small>` : ''}</div></div>`;
-  }).join('');
-  grid.querySelectorAll('.sitem').forEach(el => {
-    const i = Number(el.dataset.i);
-    el.addEventListener('mouseenter', () => { shop.sel = i; grid.querySelectorAll('.sitem').forEach(x => x.classList.toggle('sel', x === el)); });
-    const btn = el.querySelector('button');
-    if (btn) btn.addEventListener('click', e => { e.stopPropagation(); shop.sel = i; buy(); });
-  });
-  const cur = grid.children[shop.sel]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
-}
-function buy() {
-  const it = shopItems()[shop.sel]; if (!it) return;
-  if (it.item && inv.has(it.id)) { toast(`You already have the ${it.name}`); return; }
-  if (treasure.purse < it.price) { toast(`Not enough coins: ${it.name} costs ${it.price.toLocaleString()}, you have ${treasure.purse.toLocaleString()}`); return; }
-  treasure.purse -= it.price; treasure.save();
-  if (it.item) inv.items.add(it.id);
-  if (it.id === 'hammer') inv.hammer = HAMMER_LIFE;
-  storyBought(it.id);
-  if (it.blocks) giveBlocks(it.blocks.map(([n, c]) => [BID[n], c]));
-  inv.save();
-  sfx('buy');
-  toast(`Bought: ${it.name}!${MOUNTS.includes(it.id) ? ' Press F / X (RIDE on phones) to ride; a second player presses it nearby to hop on the back.' : it.id === 'glider' ? ' Hold jump while falling to glide.' : ''}`);
-  renderShop();
-  for (const p of locals) p.hud.gear.textContent = gearIcons();
-}
-function openShop() {
-  return; // (the shop is closed for now: gear comes from quests)
-  if (shop.open) { closeShop(); return; }
-  shop.open = true; shop.el.hidden = false; document.body.classList.add('shopopen');
-  if (locals[0]) locals[0].vel.set(0, 0, 0);
-  if (document.pointerLockElement) { shop.unlock = true; paletteUnlock = true; document.exitPointerLock(); }
-  renderShop();
-}
-function closeShop() {
-  shop.open = false; shop.el.hidden = true; document.body.classList.remove('shopopen');
-  if (shop.unlock) { shop.unlock = false; paletteUnlock = false; relocking = true; requestLock(); }
-}
 // ---------------------------------------------------------------------------
 // Music: pick an album (or Auto, which fits where you are), set the volumes.
 // ---------------------------------------------------------------------------
@@ -2121,220 +1470,13 @@ function updateMusic(dt) {
   musicT -= dt;
   if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
 }
-function shopKey(e) {
-  const n = shopItems().length, cols = innerWidth > 900 ? 2 : 1;
-  if (e.code === 'Escape' || e.code === 'KeyB' || e.code === 'Tab') closeShop();
-  else if (e.code === 'ArrowDown' || e.code === 'KeyS') { shop.sel = Math.min(n - 1, shop.sel + cols); renderShop(); }
-  else if (e.code === 'ArrowUp' || e.code === 'KeyW') { shop.sel = Math.max(0, shop.sel - cols); renderShop(); }
-  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { shop.sel = Math.min(n - 1, shop.sel + 1); renderShop(); }
-  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { shop.sel = Math.max(0, shop.sel - 1); renderShop(); }
-  else if (e.code === 'Enter' || e.code === 'Space') buy();
-  else if (e.code === 'BracketLeft' || e.code === 'BracketRight' || e.code === 'KeyQ' || e.code === 'KeyE') { shop.tab = shop.tab === 'gear' ? 'blocks' : 'gear'; shop.sel = 0; renderShop(); }
-}
-shop.el.querySelector('.sclose').addEventListener('click', e => { e.stopPropagation(); closeShop(); });
-shop.el.querySelectorAll('.stabs button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); shop.tab = b.dataset.tab; shop.sel = 0; renderShop(); }));
-for (const ev of ['mousedown', 'click', 'touchstart', 'touchend', 'wheel']) shop.el.addEventListener(ev, e => e.stopPropagation(), { passive: true });
-const GEAR_ICON = { lantern: '🏮', boots: '👢', glider: '🪂', horse: '🐎', cloud: '☁️', carpet: '🧞' };
+const GEAR_ICON = { lantern: '🏮', boots: '👢', glider: '🪂', horse: '🐎' };
 const gearIcons = () => [...inv.items].map(i => GEAR_ICON[i] || '').join(' ');
 
-// ---------------------------------------------------------------------------
-// Vehicles. Look at a Steering Wheel block and press A (or E) to drive everything connected to it.
-// While driving, the blocks leave the world and move as one group; getting out (B / E) parks them
-// back onto the block grid, snapped to the nearest quarter turn.
-// ---------------------------------------------------------------------------
-function facingVariant(yaw) {
-  const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
-  if (Math.abs(dx) > Math.abs(dz)) return dx > 0 ? 1 : 3;
-  return dz < 0 ? 0 : 2;
-}
-const N6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-function connectedBlocks(x, y, z) {
-  const seen = new Set([keyOf(x, y, z)]), out = [], stack = [[x, y, z]];
-  while (stack.length) {
-    const [cx, cy, cz] = stack.pop();
-    out.push([cx, cy, cz, world.get(cx, cy, cz)]);
-    if (out.length > CFG.maxVehicleBlocks) return null;
-    for (const [dx, dy, dz] of N6) {
-      const nx = cx + dx, ny = cy + dy, nz = cz + dz, k = keyOf(nx, ny, nz);
-      if (ny < 0 || seen.has(k)) continue;
-      seen.add(k);
-      if (world.get(nx, ny, nz) > 0) stack.push([nx, ny, nz]);
-    }
-  }
-  return out;
-}
-// Rotate (x, z) by yaw the same way THREE rotates around +y.
-const rotX = (x, z, c, s) => x * c + z * s;
-const rotZ = (x, z, c, s) => -x * s + z * c;
-
-function enterVehicle(p, t) {
-  const cells = connectedBlocks(t.x, t.y, t.z);
-  if (!cells) { toast(`Too big to drive (max ${CFG.maxVehicleBlocks} blocks). Is it touching a building?`); return; }
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const [x, y, z] of cells) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
-  const pos = new THREE.Vector3((minX + maxX + 1) / 2, minY, (minZ + maxZ + 1) / 2);
-  const dir = world.get(t.x, t.y, t.z) - WHEEL_ID;
-  const rel = cells.map(([x, y, z, id]) => ({ x: x + 0.5 - pos.x, y: y - minY, z: z + 0.5 - pos.z, id }));
-  for (const [x, y, z] of cells) world.set(x, y, z, 0);
-
-  // Build the moving model: one instanced mesh per block type.
-  const group = new THREE.Group();
-  const byId = new Map();
-  for (const c of rel) { if (!byId.has(c.id)) byId.set(c.id, []); byId.get(c.id).push(c); }
-  for (const [id, list] of byId) {
-    const m = new THREE.InstancedMesh(boxGeo, blockMats(blockById(id)), list.length);
-    list.forEach((c, i) => { tmpM.makeTranslation(c.x, c.y + 0.5, c.z); m.setMatrixAt(i, tmpM); });
-    group.add(m);
-  }
-  group.position.copy(pos);
-  scene.add(group);
-
-  const [fx, fz] = FORWARD[dir];
-  const wheel = { x: t.x + 0.5 - pos.x, y: t.y - minY, z: t.z + 0.5 - pos.z };
-  let radius = 0; for (const c of rel) radius = Math.max(radius, Math.hypot(c.x, c.z));
-  p.vehicle = {
-    rel, group, pos, dir, yaw: 0, speed: 0, fallT: 0, radius,
-    seat: { x: wheel.x - fx, y: wheel.y, z: wheel.z - fz },
-    camYaw: 0, camPitch: 0.32, camPos: null,
-  };
-  p.vel.set(0, 0, 0);
-  p.highlight.visible = false;
-  p.camera.layers.enable(AVATAR_LAYER + p.slot); // see yourself in the driver's seat
-  toast(p.gamepadIndex !== null ? 'Driving: RT gas, LT brake / reverse, B to get out'
-    : isTouch ? 'Driving: D-pad to drive and steer, JUMP to brake' : 'Driving: W / S, A / D to steer, Space brake, E to get out');
-  rumble(p, 0.5, 0.5, 150);
-}
-
-function vehicleBlocked(v, px, py, pz, yaw) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  for (const r of v.rel) {
-    const x = Math.floor(px + rotX(r.x, r.z, c, s)), z = Math.floor(pz + rotZ(r.x, r.z, c, s));
-    if (world.isSolid(x, Math.round(py) + r.y, z)) return true;
-  }
-  // Don't drive through other players standing around.
-  for (const q of locals) {
-    if (q.vehicle) continue;
-    const lx = q.pos.x - px, lz = q.pos.z - pz;
-    const ux = rotX(lx, lz, c, -s), uz = rotZ(lx, lz, c, -s); // into the vehicle's frame
-    for (const r of v.rel) if (Math.abs(ux - r.x) < 0.8 && Math.abs(uz - r.z) < 0.8 && q.pos.y < py + r.y + 1 && q.pos.y + CFG.height > py + r.y) return true;
-  }
-  return false;
-}
-function vehicleSupported(v, px, py, pz, yaw) {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  for (const r of v.rel) {
-    if (r.y !== 0) continue;
-    if (world.isSolid(Math.floor(px + rotX(r.x, r.z, c, s)), Math.round(py) - 1, Math.floor(pz + rotZ(r.x, r.z, c, s)))) return true;
-  }
-  return false;
-}
-
-function driveVehicle(p, dt, throttle, steer, brake, lookX, lookY) {
-  const v = p.vehicle;
-  // Speed: throttle toward a target speed; pushing against the motion brakes hard.
-  const target = throttle >= 0 ? throttle * CFG.carMaxSpeed : throttle * CFG.carReverseSpeed;
-  let a;
-  if (brake) a = -Math.sign(v.speed) * CFG.carBrake;
-  else if (Math.abs(throttle) > 0.05) a = Math.sign(target - v.speed) * ((v.speed * target < 0 || Math.abs(target) < Math.abs(v.speed)) ? CFG.carBrake : CFG.carAccel);
-  else a = -Math.sign(v.speed) * CFG.carDrag;
-  const before = v.speed;
-  v.speed += a * dt;
-  if ((brake || Math.abs(throttle) <= 0.05) && Math.sign(v.speed) !== Math.sign(before)) v.speed = 0;
-  if (Math.abs(throttle) > 0.05 && !brake && Math.sign(target - before) !== Math.sign(target - v.speed)) v.speed = target;
-
-  // Steering grows with speed, then eases off at high speed.
-  const grip = Math.min(1, Math.abs(v.speed) / 6) / (1 + Math.abs(v.speed) / 60);
-  const newYaw = v.yaw - steer * CFG.carTurn * grip * Math.sign(v.speed || 1) * dt;
-  const [f0x, f0z] = FORWARD[v.dir];
-  const c = Math.cos(newYaw), s = Math.sin(newYaw);
-  const fx = rotX(f0x, f0z, c, s), fz = rotZ(f0x, f0z, c, s);
-  const nx = v.pos.x + fx * v.speed * dt, nz = v.pos.z + fz * v.speed * dt;
-  if (!vehicleBlocked(v, nx, v.pos.y, nz, newYaw)) { v.pos.x = nx; v.pos.z = nz; v.yaw = newYaw; }
-  else if (!vehicleBlocked(v, v.pos.x, v.pos.y, v.pos.z, newYaw)) { v.yaw = newYaw; v.speed *= -0.25; rumble(p, 0.8, 0.6, 180); }
-  else { v.speed *= -0.25; rumble(p, 0.8, 0.6, 180); }
-
-  // Gravity, one block at a time (vehicles don't climb).
-  if (!vehicleSupported(v, v.pos.x, v.pos.y, v.pos.z, v.yaw)) {
-    v.fallT += dt;
-    if (v.fallT > 0.05) { v.fallT = 0; if (!vehicleBlocked(v, v.pos.x, v.pos.y - 1, v.pos.z, v.yaw)) v.pos.y -= 1; }
-  } else v.fallT = 0;
-
-  v.group.position.copy(v.pos);
-  v.group.rotation.y = v.yaw;
-
-  // The driver sits behind the wheel.
-  const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
-  p.pos.set(v.pos.x + rotX(v.seat.x, v.seat.z, cy, sy), v.pos.y + v.seat.y, v.pos.z + rotZ(v.seat.x, v.seat.z, cy, sy));
-  const heading = Math.atan2(-fx, -fz);
-  p.yaw = heading; p.pitch = 0;
-
-  // Chase camera; the right stick / mouse orbits it and it swings back behind when released.
-  if (Math.abs(lookX) > 0.01) v.camYaw -= lookX * 2.6 * dt; else v.camYaw *= Math.exp(-dt * 1.5);
-  v.camPitch = Math.max(0.05, Math.min(1.2, v.camPitch + lookY * 1.6 * dt));
-  const camYaw = heading + v.camYaw;
-  const dist = v.radius * 1.5 + 6;
-  const want = new THREE.Vector3(
-    v.pos.x + Math.sin(camYaw) * dist * Math.cos(v.camPitch),
-    v.pos.y + 1.5 + dist * Math.sin(v.camPitch),
-    v.pos.z + Math.cos(camYaw) * dist * Math.cos(v.camPitch));
-  want.y = Math.max(0.6, want.y);
-  if (!v.camPos) v.camPos = want.clone(); else v.camPos.lerp(want, 1 - Math.exp(-dt * 10));
-  p.camera.position.copy(v.camPos);
-  p.camera.lookAt(v.pos.x, v.pos.y + 1.6, v.pos.z);
-  p.fovBoost = Math.min(1, Math.abs(v.speed) / CFG.carMaxSpeed);
-
-  p.avatar.group.position.copy(p.pos);
-  p.avatar.group.rotation.y = heading;
-  p.avatar.head.rotation.x = 0;
-}
-
-// Park: snap to the grid at the nearest quarter turn, find free space nearby, write the blocks back.
-function exitVehicle(p, force) {
-  const v = p.vehicle;
-  const q = Math.round(v.yaw / (Math.PI / 2));
-  const c = Math.round(Math.cos(q * Math.PI / 2)), s = Math.round(Math.sin(q * Math.PI / 2));
-  const rot = v.rel.map(r => ({ x: rotX(r.x, r.z, c, s), y: r.y, z: rotZ(r.x, r.z, c, s), id: r.id }));
-  const y0 = Math.round(v.pos.y);
-  const bx = Math.round(v.pos.x + rot[0].x - 0.5), bz = Math.round(v.pos.z + rot[0].z - 0.5);
-  const ox0 = bx - (rot[0].x - 0.5), oz0 = bz - (rot[0].z - 0.5); // grid-aligned origin
-  let cells = null;
-  const tries = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
-  for (const [ox, oz] of tries) {
-    const cand = rot.map(r => [Math.round(ox0 + ox + r.x - 0.5), y0 + r.y, Math.round(oz0 + oz + r.z - 0.5), r.id]);
-    if (cand.every(([x, y, z]) => !world.isSolid(x, y, z) && !blockOverlapsAnyPlayer(x, y, z))) { cells = cand; break; }
-  }
-  if (!cells) {
-    if (!force) { toast('No room to park here. Move away from walls and try again.'); return false; }
-    cells = rot.map(r => [Math.round(ox0 + r.x - 0.5), y0 + r.y, Math.round(oz0 + r.z - 0.5), r.id]);
-  }
-  for (const [x, y, z, id] of cells) if (!world.get(x, y, z)) world.set(x, y, z, rotateId(id, q));
-
-  scene.remove(v.group);
-  v.group.children.forEach(m => m.dispose());
-  p.vehicle = null;
-  p.camera.layers.disable(AVATAR_LAYER + p.slot);
-
-  // Step out beside the vehicle.
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, maxY = 0;
-  for (const [x, y, z] of cells) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); maxY = Math.max(maxY, y); }
-  const midX = (minX + maxX + 1) / 2, midZ = (minZ + maxZ + 1) / 2;
-  const spots = [[minX - 1, midZ], [maxX + 2, midZ], [midX, minZ - 1], [midX, maxZ + 2], [minX - 2, midZ], [maxX + 3, midZ]];
-  const spot = spots.find(([x, z]) => !collidesAt(x, y0, z));
-  if (spot) p.pos.set(spot[0], y0, spot[1]); else p.pos.set(midX, maxY + 1, midZ);
-  p.vel.set(0, 0, 0);
-  p.pitch = 0;
-  rumble(p, 0.3, 0.2, 80);
-  return true;
-}
-const targetIsWheel = p => p.target && p.target.y >= 0 && isWheel(world.get(p.target.x, p.target.y, p.target.z));
 function useAction(p) {
-  if (p.vehicle) exitVehicle(p, false);
-  else if (targetIsChest(p)) openChest(p);
-  else if (useTarget(p)) { /* portal, portal stone or zip line */ }
-  else if (targetIsWheel(p)) enterVehicle(p, p.target);
+  if (targetIsChest(p)) openChest(p);
 }
-// Never lose a car that's being driven when the page closes.
-addEventListener('pagehide', () => { for (const p of locals) if (p.vehicle) exitVehicle(p, true); clearTimeout(saveTimer); saveNow(); });
+addEventListener('pagehide', () => { clearTimeout(saveTimer); saveNow(); });
 
 // ---------------------------------------------------------------------------
 // Gamepads (Xbox layout / standard mapping)
@@ -2456,7 +1598,6 @@ document.addEventListener('pointerlockchange', () => { lockPending = 0; if (docu
 document.addEventListener('pointerlockerror', () => { lockPending = 0; if (relocking) { relocking = false; return; } if (++lockFails >= 3 && !lockEver) pointerLockFailed = true; }); // e.g. sandboxed iframe: use drag-to-look
 
 function look(p, dx, dy, sens) {
-  if (p.vehicle) { p.vehicle.camYaw -= dx * sens; p.vehicle.camPitch = Math.max(0.05, Math.min(1.2, p.vehicle.camPitch + dy * sens)); return; }
   p.yaw -= dx * sens;
   p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - dy * sens));
 }
@@ -2465,14 +1606,9 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
   keys.add(e.code);
   if (!running || !locals[0]) return;
-  const p0 = locals[0];
-  if (e.code === 'Space' && !e.repeat) jumpTap(p0, e.timeStamp);
-  if (shop.open) { shopKey(e); return; }
-  if (confirmUI.open && confirmUI.p === locals[0]) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') closeConfirm(true); else if (['Escape', 'KeyQ', 'Backspace', 'Tab'].includes(e.code)) closeConfirm(false); return; }
   if (skills.isOpen) { if (['Escape', 'KeyK', 'KeyE', 'Enter'].includes(e.code)) skills.close(); return; }
   if (e.code === 'KeyK' && !e.repeat) { skills.open(); return; }
   if (quests.dlg.open) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') quests.primary(); else if (e.code === 'Escape') quests.close(); return; }
-  if (reader.open) { if (['Escape', 'KeyE', 'Enter', 'Tab'].includes(e.code)) closeReader(); else if (e.code === 'ArrowLeft' || e.code === 'KeyA') readerStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') readerStep(1); return; }
   if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
   if (e.code === 'KeyN') { openMusic(); return; }
   if (exploreMap.isFull) {
@@ -2485,21 +1621,6 @@ addEventListener('keydown', e => {
     else if (e.code === 'Enter' || e.code === 'KeyE' || e.code === 'NumpadEnter') exploreMap.placeAtCrosshair();
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') exploreMap.zoom(1.4);
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') exploreMap.zoom(1 / 1.4);
-    return;
-  }
-  if (e.code === 'KeyQ') { if (p0.palOpen) closePalette(p0); else if (!p0.vehicle) openPalette(p0); return; }
-  if (p0.palOpen) {
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') movePalette(p0, -1);
-    if (e.code === 'ArrowRight' || e.code === 'KeyD') movePalette(p0, 1);
-    if (e.code === 'ArrowUp' || e.code === 'KeyW') movePalette(p0, -1, true);
-    if (e.code === 'ArrowDown' || e.code === 'KeyS') movePalette(p0, 1, true);
-    if (e.code === 'PageUp') movePalette(p0, -10);
-    if (e.code === 'PageDown') movePalette(p0, 10);
-    if (e.code === 'Enter' || e.code === 'Space') applyPalette(p0);
-    if (e.code === 'BracketLeft') cycleTab(p0, -1);
-    if (e.code === 'BracketRight') cycleTab(p0, 1);
-    if (e.code === 'Escape') closePalette(p0);
-    if (/^Digit[1-9]$/.test(e.code)) { p0.favIdx = Number(e.code.slice(5)) - 1; renderHotbar(p0); updatePalTitle(p0); }
     return;
   }
   if (e.code === 'Escape') { pause(); return; } // (the menu)
@@ -2521,8 +1642,6 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
   if (!running || isTouch) return;
   const p = locals[0];
-  if (p.vehicle) return;
-  if (p.palOpen) return; // clicks go to the menu
   if (document.pointerLockElement === canvas) { if (e.button === 0) breakBlock(p); if (e.button === 2) p.blockMouse = true; return; }
   if (!pointerLockFailed) { requestLock(); return; }
   // Fallback (no pointer lock): drag to look, click to act
@@ -2585,57 +1704,22 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
-bindBtn('bJump', () => { touchJump = true; jumpTap(locals[0]); }, () => { touchJump = false; });
+bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
 let touchSneak = false, touchBlock = false;
 bindBtn('bDodge', () => dodge(locals[0]));
 bindBtn('bBlock', () => { touchBlock = true; }, () => { touchBlock = false; });
 bindBtn('bSneak', () => { touchSneak = !touchSneak; toast(touchSneak ? 'Sneaking' : 'Not sneaking'); });
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
-bindBtn('bShop', () => openShop());
-bindBtn('bCarpet', () => toggleMount(locals[0]));
-setInterval(() => document.body.classList.toggle('hascarpet', MOUNTS.some(m => inv.has(m))), 1000);
-bindBtn('bPal', () => { const p = locals[0]; if (p.palOpen) closePalette(p); else if (!p.vehicle) openPalette(p); });
+bindBtn('bRide', () => toggleMount(locals[0]));
+setInterval(() => document.body.classList.toggle('hasride', MOUNTS.some(m => inv.has(m))), 1000);
 
 // ---------------------------------------------------------------------------
 // Per-player update
 // ---------------------------------------------------------------------------
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), wish = new THREE.Vector3();
 
-// Driving controls: RT gas, LT brake / reverse, left stick steer, right stick orbit camera, B get out.
-// Keyboard: W / S, A / D, Space brake, mouse orbits, E get out.
-function updateDriver(p, dt) {
-  let throttle = 0, steer = 0, brake = false, lookX = 0, lookY = 0;
-  if (p.slot === 0) {
-    if (keys.has('KeyW') || keys.has('ArrowUp')) throttle += 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) throttle -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) steer += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) steer -= 1;
-    brake = keys.has('Space') || touchJump;
-    throttle -= touchMove.y; steer += touchMove.x;
-  }
-  const pad = readPad(p);
-  if (pad) {
-    const { gp, now, pressed } = pad, ax = gp.axes;
-    const trig = i => { const b = gp.buttons[padIndex(i)]; return b ? b.value || (b.pressed ? 1 : 0) : 0; };
-    throttle += trig(PAD.RT) - trig(PAD.LT);
-    steer += stick(ax[0] || 0, 0, 0.12)[0];
-    const [rx, ry] = stick(ax[2] || 0, ax[3] || 0, 0.15);
-    lookX = rx; lookY = ry;
-    brake = brake || now[PAD.X];
-    if (pressed(PAD.B) || pressed(PAD.Y)) { exitVehicle(p, false); return; }
-    if (pressed(PAD.VIEW)) toggleSplit();
-    if (pressed(PAD.MENU)) pause();
-  }
-  driveVehicle(p, dt, Math.max(-1, Math.min(1, throttle)), Math.max(-1, Math.min(1, steer)), brake, lookX, lookY);
-  p.target = null;
-  showUseHint(p);
-  p.netT += dt;
-  if (p.netT > 0.1) { p.netT = 0; net.onLocalPlayer({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: 0 }, p.slot); }
-}
-
 function updatePlayer(p, dt) {
-  if (p.vehicle) { updateDriver(p, dt); return; }
   let mx = 0, mz = 0, jump = false, down = false;
   if (p.slot === 0) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) mz += 1;
@@ -2650,32 +1734,13 @@ function updatePlayer(p, dt) {
 
   p.placeCd -= dt; p.breakCd -= dt;
   const pad = readPad(p);
-  if (confirmUI.open && confirmUI.p === p) {
-    mx = 0; mz = 0; jump = false;
-    if (pad) { const { pressed } = pad; if (pressed(PAD.A)) closeConfirm(true); else if (pressed(PAD.B)) closeConfirm(false); }
-  } else if (p.slot === 0 && skills.isOpen) {
+  if (p.slot === 0 && skills.isOpen) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); }
   } else if (quests.dlg.open) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.A)) quests.primary(); else if (pressed(PAD.B)) quests.close(); }
-  } else if (p.slot === 0 && reader.open) {
-    mx = 0; mz = 0; jump = false;
-    if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A)) closeReader(); if (pressed(PAD.LB)) readerStep(-1); if (pressed(PAD.RB)) readerStep(1); }
-  } else if (p.slot === 0 && shop.open) {
-    mx = 0; mz = 0; jump = false;
-    if (pad) {
-      const { gp, pressed } = pad, ax = gp.axes, n = shopItems().length;
-      const [, ly] = stick(ax[0] || 0, ax[1] || 0, 0.5);
-      p.palNavT = (p.palNavT || 0) - dt;
-      let d = 0; // the D-pad does nothing: the stick browses
-      if (ly && p.palNavT <= 0) { d = Math.sign(ly); p.palNavT = 0.22; }
-      if (d) { shop.sel = Math.max(0, Math.min(n - 1, shop.sel + d)); renderShop(); }
-      if (pressed(PAD.LB) || pressed(PAD.RB)) { shop.tab = shop.tab === 'gear' ? 'blocks' : 'gear'; shop.sel = 0; renderShop(); }
-      if (pressed(PAD.A)) buy();
-      if (pressed(PAD.B) || pressed(PAD.Y)) closeShop();
-    }
-  } else if (p.slot === 0 && exploreMap.isFull && !p.palOpen) {
+  } else if (p.slot === 0 && exploreMap.isFull) {
     // Full-screen map open: the player stands still; the controller moves and zooms the map.
     mx = 0; mz = 0; jump = false;
     if (pad) {
@@ -2695,34 +1760,6 @@ function updatePlayer(p, dt) {
       if (pressed(PAD.B)) { exploreMap.lastPad = true; closeMap(1); }
       if (pressed(PAD.MENU)) pause();
     }
-  } else if (p.palOpen) {
-    // Browsing the palette: the player stands still; stick / D-pad / LB RB move the cursor.
-    mx = 0; mz = 0; jump = false;
-    if (pad) {
-      const { gp, pressed } = pad, ax = gp.axes;
-      const [lx, ly] = stick(ax[0] || 0, ax[1] || 0, 0.4);
-      if (pressed(PAD.LB)) cycleTab(p, -1);
-      if (pressed(PAD.RB)) cycleTab(p, 1);
-      // Left / right: one item (holding repeats, gently speeding up). Up / down: category. LT / RT: 10 items.
-      let d = 0;
-      const dg = 0;
-      p.palNavT -= dt;
-      if (!d && Math.abs(lx) > Math.abs(ly) && lx) {
-        if (p.palNavT <= 0) {
-          d = Math.sign(lx);
-          p.palHeld = p.palNavT < -0.5 ? 0 : (p.palHeld || 0) + 1;
-          p.palNavT = p.palHeld === 0 ? 0.32 : p.palHeld < 6 ? 0.16 : 0.1;
-        }
-      } else if (Math.abs(ly) > Math.abs(lx) && ly) {
-        if (p.palNavT <= 0) { movePalette(p, Math.sign(ly), true); p.palNavT = 0.4; }
-      } else if (!lx && !ly) { p.palNavT = -1; p.palHeld = 0; }
-      if (pressed(PAD.RT)) d += 10;
-      if (pressed(PAD.LT)) d -= 10;
-      if (d) movePalette(p, d);
-      if (dg) movePalette(p, dg, true);
-      if (pressed(PAD.A)) applyPalette(p);
-      else if (pressed(PAD.B) || pressed(PAD.Y)) closePalette(p);
-    }
   } else if (pad) {
     const { gp, now, pressed } = pad, ax = gp.axes;
     const [lx, ly] = stick(ax[0] || 0, ax[1] || 0, 0.15);
@@ -2733,18 +1770,14 @@ function updatePlayer(p, dt) {
       p.yaw -= rx * curve * CFG.padYawSpeed * dt;
       p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - ry * curve * CFG.padPitchSpeed * dt));
     }
-    // A on a steering wheel gets in; otherwise A jumps.
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
-    if (pressed(PAD.A) && targetIsWheel(p)) { enterVehicle(p, p.target); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
-    if (pressed(PAD.A) && targetIsUsable(p)) { useTarget(p); return; }
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
     if (pressed(PAD.LS)) { p.sneakToggle = !p.sneakToggle; toast(p.sneakToggle ? 'Sneaking' : 'Not sneaking'); }
-    if (pressed(PAD.A)) jumpTap(p);
-    // B: the full map, zoomed in on you (on the magic carpet or swimming, hold B to go down instead).
-    if (p.flying || p.freeFly || p.swimming) down = down || now[PAD.B];
+    // B: the full map, zoomed in on you (swimming: hold B to sink instead).
+    if (p.swimming) down = down || now[PAD.B];
     else if (pressed(PAD.B) && p.slot === 0) { if (foesNear(p)) dodge(p); else { openFullMap(p); return; } }
     if (pressed(PAD.LB)) cycleBlock(p, -1);
     if (pressed(PAD.RB)) cycleBlock(p, 1);
@@ -2755,7 +1788,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.MENU)) pause();
   }
   // ← → turn (when no menu or map is open).
-  if (p.slot === 0 && !p.palOpen && !shop.open && !reader.open && !confirmUI.open && !exploreMap.isFull) {
+  if (p.slot === 0 && !exploreMap.isFull) {
     const turn = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0);
     if (turn) p.yaw += turn * CFG.keyYawSpeed * dt;
   }
@@ -2792,29 +1825,19 @@ function updatePlayer(p, dt) {
     if (z.t >= 1) { p.pos.copy(z.b); p.pos.y -= 0.2; p.zip = null; }
   } else {
     p.ready = true;
-    const fly = p.freeFly || (p.flying && (p.mount === 'carpet' || p.mount === 'cloud') && inv.has(p.mount));
     const horse = p.mount === 'horse' && inv.has('horse');
-    p.gliding = !fly && !swim && jump && !p.onGround && v.y < -1; // anyone can glide
+    p.gliding = !swim && jump && !p.onGround && v.y < -1; // anyone can glide
     if (p.gliding) { wish.copy(fwd).multiplyScalar(9 * (1 + 0.3 * skills.f('acrobatics')) * (inv.has('cloak') ? 1.4 : 1)).addScaledVector(right, mx * 4); }
-    const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : fly ? 6 : p.gliding ? 1.5 : 5));
-    let sp = swim && !p.freeFly ? (horse ? 1 : 0.65) : fly ? (p.freeFly ? 5 : p.mount === 'cloud' ? 1.7 : 2.4) : horse ? 2.3 : 1;
+    const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : p.gliding ? 1.5 : 5));
+    let sp = swim ? (horse ? 1 : 0.65) : horse ? 2.3 : 1;
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
-    p.sneaking = !swim && !fly && !horse && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
+    p.sneaking = !swim && !horse && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (horse) sp *= 1 + 0.3 * skills.f('riding');
-    else if (!fly) sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
+    else sp *= (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
     p.wishX = wish.x; p.wishZ = wish.z;
     if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
-    if (fly) {
-      let up = (jump ? 1 : 0) - (down ? 1 : 0);
-      if (p.mount === 'cloud' && !p.freeFly) {
-        // The cloud stays low: at most 12 blocks over the ground below it.
-        let gy = Math.floor(p.pos.y); for (let k = 0; k < 48 && gy > 0 && !world.isSolid(Math.floor(p.pos.x), gy - 1, Math.floor(p.pos.z)); k++) gy--;
-        if (p.pos.y > gy + 12 && up > 0) up = 0;
-        if (p.pos.y > gy + 12.5) up = -0.6;
-      }
-      v.y += (up * (p.freeFly ? 16 : 9) - v.y) * (1 - Math.exp(-dt * 6));
-    } else if (swim) {
+    if (swim) {
       // Water: sink slowly, hold jump to swim up; at the edge, jump climbs out.
       v.y = Math.max(-3, v.y - CFG.gravity * 0.22 * dt);
       if (jump) v.y = Math.min(4.2, v.y + 28 * dt);
@@ -2849,7 +1872,7 @@ function updatePlayer(p, dt) {
       if (dh < 20 && Math.abs(dyy) < 20) { // (not a teleport)
         if (horse) skills.add('riding', dh * 0.06);
         else if (swim) { if (dh > 0.01) skills.add('swimming', dt * 0.8); }
-        else if (!fly && p.onGround) { skills.add('athletics', dh * 0.08); if (dyy > 0) skills.add('mountaineering', dyy * 0.6); }
+        else if (p.onGround) { skills.add('athletics', dh * 0.08); if (dyy > 0) skills.add('mountaineering', dyy * 0.6); }
         if (p.gliding) skills.add('acrobatics', dt * 0.6);
         if (!p.onGround && !swim) p.fallTop = Math.max(p.fallTop ?? p.pos.y, p.pos.y);
         else { if (p.fallTop !== undefined && p.fallTop - p.pos.y > 3) skills.add('acrobatics', (p.fallTop - p.pos.y) * 0.3); p.fallTop = undefined; }
@@ -2881,7 +1904,6 @@ function updatePlayer(p, dt) {
     if (t.y < 0) { hl.scale.set(1, 0.02, 1); hl.position.set(t.x + 0.5, 0.01, t.z + 0.5); }
     else { hl.scale.set(1, 1, 1); hl.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); }
   } else hl.visible = false;
-  updateZipAim(p, cam);
 
   p.netT += dt;
   if (p.netT > 0.1) { p.netT = 0; net.onLocalPlayer({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch }, p.slot); }
@@ -3046,14 +2068,12 @@ function frame(now) {
     if (running) updateCombat(dt);
     checkArrival();
     updateTrails(dt);
-    updateLanding();
     if (locals[0]) updateDeep(locals[0], dt);
   } else {
     // Menu: controllers move around it (see updatePadNav); keep the game's edge state fresh for when it resumes.
     if (bindsUI.open) pollPadBind();
     for (const gp of padsNow) if (gp) padPrev.set(gp.index, padButtons(gp));
     for (const p of locals) {
-      if (p.vehicle) continue;
       p.yaw += dt * 0.05;
       p.camera.position.set(p.pos.x, p.pos.y + CFG.eyeHeight, p.pos.z);
       p.camera.rotation.set(p.pitch, p.yaw, 0);
@@ -3071,7 +2091,7 @@ function frame(now) {
   textures.flush(now);
   const time = now / 1000;
   chunkUniforms.time.value = time;
-  const got = treasure.update(dt, time, running ? locals.filter(p => !p.vehicle).map(p => p.pos) : []);
+  const got = treasure.update(dt, time, running ? locals.map(p => p.pos) : []);
   if (got) toast(`+${got} coin${got > 1 ? 's' : ''}`);
   for (const p of locals) if (p.ready) exploreMap.reveal(p.pos.x, p.pos.y, p.pos.z);
   if (locals[0]) exploreMap.scout(locals[0].pos.x, locals[0].pos.z);
@@ -3081,10 +2101,8 @@ function frame(now) {
     for (const p of locals) {
       p.hud.purse.textContent = treasure.purse.toLocaleString(); p.hud.purseInfo.textContent = `${treasure.opened.size} chest${treasure.opened.size === 1 ? '' : 's'}`;
       const gi = gearIcons(); if (p.hud.gear.textContent !== gi) p.hud.gear.textContent = gi;
-      updateHammerBadge(p);
       p.hud.root.classList.toggle('gliding', !!p.gliding);
     }
-    if (shop.open) shop.el.querySelector('.spurse').textContent = treasure.purse.toLocaleString();
   }
 
   // Light and haze: from the living sky (sun, moon, time of day), or from the chosen photo sky.
@@ -3168,8 +2186,7 @@ function frame(now) {
     renderer.render(scene, p.camera);
     renderer.autoClear = true; scene.background = bg;
   }
-  renderPreviews(now);
-  if (exploreMap.isFull) panMap(dt);
+    if (exploreMap.isFull) panMap(dt);
   updateMusic(dt);
   updateMounts(dt);
   updateRoar(dt);
@@ -3199,7 +2216,7 @@ function frame(now) {
       if (ni !== i) setView(VIEW_STEPS[ni]);
     }
     const lines = [`${fps} fps   ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}`];
-    for (const p of locals) lines.push(`P${p.slot + 1} ${p.vehicle ? `DRIVE ${Math.abs(p.vehicle.speed).toFixed(0)} b/s` : 'WALK'} ${p.gamepadIndex !== null ? '🎮' : '⌨'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
+    for (const p of locals) lines.push(`P${p.slot + 1} WALK ${p.gamepadIndex !== null ? '🎮' : '⌨'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
     const st = world.stats, n = Math.max(1, st.n);
     lines.push(`chunks ${world.cols.size} (+${world.pending.size})  gen ${(st.gen / n).toFixed(0)} light ${(st.light / n).toFixed(0)} mesh ${(st.mesh / n).toFixed(0)} ms   sky ${skyStatus}`);
     lines.push(`coins ${treasure.purse}  chests opened ${treasure.opened.size}  view ${CFG.viewBlocks}  far castles ${farStructs.count}  time ${(daySky.tod * 24).toFixed(1)}h`);
@@ -3209,8 +2226,6 @@ function frame(now) {
 }
 
 loadSaved();
-// The machete was retired (the hammer breaks everything now): give back what it cost.
-if (inv.items.has('machete')) { inv.items.delete('machete'); inv.save(); treasure.purse += 300; treasure.save(); setTimeout(() => toast('The machete is gone: the hammer breaks everything now. Your 300 coins are back'), 5000); }
 setSky('dynamic', true); // photo skies are no longer offered
 addLocal();
 addEventListener('gamepadconnected', () => { if (!running) goText.textContent = '▶ Play · A'; });

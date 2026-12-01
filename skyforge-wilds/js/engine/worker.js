@@ -4,7 +4,6 @@ import { generate } from '../gen/world.js';
 import { computeLight, meshSection, splitBelow } from './mesher.js';
 import { H, GROUND, fbm2, setDone, DONE, siteKey } from '../gen/util.js';
 import { T_SHAPE, SHAPE, BID, T_SOLID } from '../blocks.js';
-const PORTAL = BID['Portal'];
 import { regionPlan, isWall, clearingAt, RS } from '../gen/maze.js';
 
 const C = 32, M = 16, SX = C + 2 * M;
@@ -16,7 +15,7 @@ const DEEP_CUT = GROUND - 8; // (y 56: below it is the deep, drawn apart: skippe
 const THEME_RGB = [[104, 114, 94], [128, 126, 120], [116, 86, 72], [172, 152, 114], [116, 110, 102], [108, 108, 100], [58, 98, 42], [128, 120, 106], [112, 112, 108]];
 function farMap({ x0, z0, size, scale, seed, id }) {
   const rgba = new Uint8Array(size * size * 4);
-  const kindColor = { castle: [150, 146, 134], ruins: [124, 128, 108], skycastle: [138, 132, 120], floating: [96, 140, 74], spawn: [176, 168, 146] };
+  const kindColor = { castle: [150, 146, 134], ruins: [124, 128, 108], spawn: [176, 168, 146] };
   let plan = null, prx = 1e9, prz = 1e9;
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const x = x0 + i * scale, z = z0 + j * scale;
@@ -59,7 +58,7 @@ function lod({ x0, z0, sx, sz, k, box, seed, id }) {
       const wx = x0 + x, wz = z0 + z;
       if (y < G + 12 && (wx < box[0] || wx > box[2] || wz < box[1] || wz > box[3])) continue;
       const b = vol.ids[x + sx * (z + sz * y)];
-      if (!b || T_SHAPE[b] === SHAPE.cross || b === PORTAL) continue;
+      if (!b || T_SHAPE[b] === SHAPE.cross) continue;
       cnt++; if (!top) top = b;
     }
     if (cnt >= need) ids[(i + 1) + LX * ((j + 1) + LZ * l)] = top;
@@ -259,7 +258,7 @@ self.onmessage = e => {
   self.postMessage({
     type: 'col', id, cx, cz, sections, meshes, topId, topY,
     chests: vol.chests.filter(inside),
-    portals: vol.portals.filter(p => p[3] >= cx * C && p[0] < cx * C + C && p[5] >= cz * C && p[2] < cz * C + C), coins: vol.coins.filter(inside), fx: vol.fx.filter(insideF),
+    coins: vol.coins.filter(inside), fx: vol.fx.filter(insideF),
     marks: vol.marks.filter(m => m[1] >= cx * C && m[1] < cx * C + C && m[3] >= cz * C && m[3] < cz * C + C),
     ms: [t1 - t0, t2 - t1, t3 - t2],
   }, transfer);

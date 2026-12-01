@@ -265,13 +265,6 @@ for (const n of [...SLABS, ...SLAB_PHOTO.map(k => phName.get(k))]) {
   BLOCKS.push({ name: `${n} Slab`, group: 'slabs', faces: b.faces, shape: 'slab', render: b.render, slabOf: n });
 }
 
-// Portals, the player's portal stones and zip line anchors.
-addBlocks('special', [
-  ['Portal', K('wool_violet'), null, null, { render: 'trans', solid: false, emit: 11, bright: true, anim: 1, unbreakable: true }],
-  ['Portal Stone', K('obsidian_brick'), M('mese_block'), null, { emit: 10, bright: true }],
-  ['Zip Anchor', M('bronze_block'), M('meselamp'), null, { emit: 9 }],
-]);
-
 // Photo foliage (ambientCG moss photos with leafy gaps cut in) and photo fabric dyed in each colour: the world
 // uses these instead of the cartoon Kenney leaves and wool.
 const A = n => 'acg/' + n + '.jpg';
@@ -289,11 +282,6 @@ addBlocks('photo2', [
   ['Copper Metal', P('metal_plate'), null, null, { tint: '#cf7a46' }],
   ['Amber Lamp', P('metal_plate_02'), null, null, { tint: '#ffd68a', emit: 14, bright: true }],
 ]);
-// The villain's letters (a hotbar item, never placed in the world).
-addBlocks('story', [['Old Letter', 'story/letter.png', null, null, { shape: 'cross', solid: false }]]);
-// Building blocks: one stack on the hotbar that places whichever look you've chosen (any block in the world). Never
-// placed itself; its icon on the hotbar shows the chosen look.
-addBlocks('story', [['Building Blocks', P('old_stone_wall'), null, null, {}]]);
 // The deep caves: glowing crystals, mushrooms and caps in blue, purple, green, teal and white (copies of ice, mushrooms
 // and moss, tinted and lit).
 {
