@@ -10,6 +10,7 @@
 // · died {n, kind, elite, t, x, y, z, boss} · and from the relay: room {ids}, join {id}, leave {id}.
 import * as THREE from 'three';
 import { KINDS } from './creatures.js';
+import { buildDino, SPECIES } from './dinos.js';
 
 const WORDS = ['WOLF', 'RAPTOR', 'STONE', 'RIVER', 'EMBER', 'FROST', 'GULL', 'OAK', 'STORM', 'FANG', 'TIDE', 'PEAK'];
 const NAME_KEY = 'skyforge.wilds.netname';
@@ -53,13 +54,14 @@ export function createOnline(ctx) {
   // Back to a game of your own: no copies of someone else's foes, no one else's avatar.
   function cleanup() {
     for (const id of [...O.peers.keys()]) dropPeer(id);
+    if (ctx.sky) ctx.sky.follow(false);
     if (creatures.puppet) { creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); }
     creatures.onShot = null;
   }
   function dropPeer(id) {
     const p = O.peers.get(id); if (!p) return;
-    O.peers.delete(id); O.proxies.delete(id); remotePlayers.remove(id);
-    if (id === O.hostId && O.role === 'guest') { O.hostId = null; creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); toast('The host left: your world runs its own foes again'); setStatus(`In ${O.room}: the host left`); }
+    O.peers.delete(id); O.proxies.delete(id); remotePlayers.remove(id); showDinos(id, []);
+    if (id === O.hostId && O.role === 'guest') { O.hostId = null; if (ctx.sky) ctx.sky.follow(false); creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); toast('The host left: your world runs its own foes again'); setStatus(`In ${O.room}: the host left`); }
     else toast(`${p.name} left`);
     O.onChange();
   }
@@ -95,6 +97,8 @@ export function createOnline(ctx) {
       if (!px) { px = { remote: m.id, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hp: 1, ready: true }; O.proxies.set(m.id, px); }
       px.pos.set(m.x, m.y, m.z); px.hp = m.hp ?? 1; px.sneaking = !!m.sn; px.busy = !!m.bz;
       if (m.f && O.isGuest() && m.id === O.hostId) creatures.applySnap(m.f);
+      if (m.sky && O.isGuest() && m.id === O.hostId && ctx.sky) ctx.sky.set(m.sky); // (the host's time of day and weather)
+      if (m.pd) showDinos(m.id, m.pd);
       if (O.teleport && m.id === O.hostId && locals[0]) { O.teleport = false; locals[0].pos.set(m.x + 1.5, m.y + 0.5, m.z + 1.5); locals[0].vel.set(0, 0, 0); toast(`You join ${peer.name}`); }
       return;
     }
@@ -119,6 +123,16 @@ export function createOnline(ctx) {
       if (p && Math.hypot(p.pos.x - m.x, p.pos.z - m.z) < 60) ctx.died(c || { kind: m.kind, K: KINDS[m.kind], elite: m.elite || null, t: m.t2 || 0, pos: new THREE.Vector3(m.x, m.y, m.z), camp: null }, m.boss);
     }
   }
+  // The others' parked dinosaurs, standing where they left them (just to see: yours are the ones you can ride).
+  const theirDinos = new Map();
+  function showDinos(id, list) {
+    const key = JSON.stringify(list), had = theirDinos.get(id);
+    if (had && had.key === key) return;
+    if (had) for (const m of had.meshes) ctx.scene.remove(m);
+    const meshes = [];
+    for (const [sp, x, y, z, yaw] of list) if (SPECIES[sp]) { const m = buildDino(SPECIES[sp]); m.position.set(x, y, z); m.rotation.y = yaw; ctx.scene.add(m); meshes.push(m); }
+    if (list.length || had) theirDinos.set(id, { key, meshes });
+  }
   // Hosting: when one of your foes falls, everyone hears.
   O.foeDied = c => { if (O.isHost()) send({ t: 'died', n: c.nid, kind: c.kind, elite: c.elite || 0, t2: c.t, x: c.pos.x, y: c.pos.y, z: c.pos.z, boss: c.boss ? c.boss.key : null }); };
   // Hosting: one of your foes hit someone in another game (their own game works out blocks and dodges).
@@ -131,6 +145,10 @@ export function createOnline(ctx) {
     if (!O.active()) return;
     const m = { t: 'p', id: me, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(2), pitch: +s.pitch.toFixed(2), d: p.dino ? p.dino.sp : -1, hp: Math.ceil(p.hp || 0), sn: p.sneaking ? 1 : 0, bz: ctx.busy(p) ? 1 : 0 };
     if (O.isHost() && O.proxies.size) m.f = creatures.snap([...O.proxies.values()].map(q => q.pos));
+    if ((O.slow = (O.slow || 0) + 1) % 20 === 0) { // every two seconds: the sky (hosting) and your parked dinosaurs
+      if (O.isHost() && ctx.sky) m.sky = ctx.sky.get();
+      m.pd = ctx.parked().map(d => [d.sp, +d.x.toFixed(1), +d.y.toFixed(1), +d.z.toFixed(1), +d.yaw.toFixed(2)]);
+    }
     send(m);
   };
   O.block = (x, y, z, id) => send({ t: 'b', x, y, z, id });

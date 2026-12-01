@@ -754,7 +754,12 @@ const locals = [];
 // Online play with friends far away (host or join with a room code: the pause menu's 🌐 Online).
 const online = createOnline({ creatures, remotePlayers, world, locals, toast: m => toast(m), cfg: CFG,
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), busy: p => quests.dlg.open || !!p.dead,
-  died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); } });
+  died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); }, scene,
+  parked: () => dinos.list.filter(d => !d.rider && d.hp > 0),
+  // Joined: the host's time of day and weather (yours stop changing on their own until you leave).
+  sky: { get: () => ({ tod: +daySky.tod.toFixed(4), w: weather.state }),
+    set: s => { if (daySky.mode === 'cycle' && typeof s.tod === 'number' && Math.abs(s.tod - daySky.tod) > 0.003) daySky.tod = s.tod; if (s.w && s.w !== weather.state) weather.set(s.w); weather.next = 1e9; },
+    follow: on => { if (!on) weather.next = 60 + Math.random() * 120; } } });
 
 class LocalPlayer {
   constructor(slot, pos, yaw) {
