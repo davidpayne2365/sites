@@ -668,6 +668,19 @@ function building(T, o) {
       placeChest(ctx, coins, o.tier ?? 3, home);
       if (o.crates) placeCrates(ctx, o.crates);
     } else if (deadEnds.includes(ctx.node) && ctx.rng.chance(0.55)) placeChest(ctx, 40 + ctx.rng.int(0, 120), 2);
+    else if (chain && ctx.dist > 0 && ctx.rng.chance(0.07)) placeChest(ctx, 60 + ctx.rng.int(0, 80), 2); // (a chest here and there along the way)
+    // Guards: already standing in some of the rooms along the way, and over the treasure (more in a main building),
+    // on a clear spot near the middle.
+    const guarded = ctx.node === deepest || (ctx.dist > 0 && hash(o.seed, L, r.id, 0x9a4d) % 100 < 9);
+    if (guarded) {
+      const n = ctx.node === deepest ? ((o.tier ?? 3) >= 3 ? 2 : 1) : 1, mx = Math.floor((r.x0 + r.x1) / 2), mz = Math.floor((r.z0 + r.z1) / 2);
+      let spot = null;
+      for (let rad = 0; rad < 5 && !spot; rad++) for (let dz = -rad; dz <= rad && !spot; dz++) for (let dx = -rad; dx <= rad && !spot; dx++) {
+        const x = mx + dx, z = mz + dz;
+        if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && ctx.free(x, z) && T.get(x, ctx.y, z) === 0 && T.get(x, ctx.y + 1, z) === 0) spot = [x, z];
+      }
+      if (spot) { const [gx, gz] = T.pt(spot[0] + 0.5, spot[1] + 0.5); T.vol.marks.push(['guard', gx, ctx.y, gz, n]); }
+    }
     // A few coins scattered on the floor as breadcrumbs.
     if (ctx.rng.chance(0.4)) for (let k = ctx.rng.int(1, 4); k > 0; k--) {
       const x = ctx.rng.int(r.x0 + 1, r.x1 - 1), z = ctx.rng.int(r.z0 + 1, r.z1 - 1);

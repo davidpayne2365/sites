@@ -134,6 +134,7 @@ export class Creatures {
   // hooks: { hurtPlayer(p, dmg, from), bossDown(key), bossTargets() -> [{ key, x, z, item, name }], busy(p) }
   constructor({ scene, world, seed, hooks }) {
     Object.assign(this, { scene, world, seed, hooks });
+    this.guards = new Map(); // guard spots inside castles and halls, from the chunks loaded around you
     this.list = []; this.camps = new Map(); this.cleared = new Map(); this.arrows = []; this.t = 0;
     this.arrowGeo = new THREE.BoxGeometry(0.06, 0.06, 0.8); this.arrowMat = lam(0x8a6a40);
     this.nums = []; this.numTex = new Map(); this.barTex = [];
@@ -228,19 +229,31 @@ export class Creatures {
     this.camps.set(camp.key, camp); this.packT = 100 + Math.random() * 80;
     if (this.hooks.notice2) this.hooks.notice2(rex ? 'The ground shakes... a wild Tyrannosaurus is hunting you!' : kind === 'raptor' ? 'Wild raptors are hunting you!' : 'Wargs are hunting you!');
   }
+  // Guards come with the castle's chunks (so they're standing in their rooms long before you walk in).
+  addGuards(c) {
+    for (const mk of c.marks) if (mk[0] === 'guard') {
+      const [, x, y, z, n] = mk, key = `g:${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
+      const d = Math.hypot(x, z), tier = Math.max(0, Math.min(3, Math.floor((d - 400) / 230))), t = Math.max(0, Math.min(1, (d - 400) / 1200));
+      const hall = mountSites(this.seed).some(m => Math.hypot(m.x - x, m.z - z) < 110);
+      const base = hall ? ['golem', 'orc', 'archer', 'golem'] : THEMES.castle[tier], h = Math.abs(Math.round(x * 7 + z * 13 + y));
+      this.guards.set(key, { key, x, y, z, t, col: c.cx + ',' + c.cz, team: Array.from({ length: n }, (_, i) => base[(h + i) % base.length]), guard: true, theme: hall ? 'hall' : 'castle' });
+    }
+  }
+  removeGuards(c) { const col = c.cx + ',' + c.cz; for (const [k, g] of this.guards) if (g.col === col) this.guards.delete(k); }
   manage(players) {
     const want = new Map();
     for (const p of players) for (const k of this.campsNear(p.pos.x, p.pos.z)) if (Math.hypot(k.x - p.pos.x, k.z - p.pos.z) < 70) want.set(k.key, k);
+    for (const g of this.guards.values()) if (players.some(p => Math.hypot(g.x - p.pos.x, g.z - p.pos.z) < 150)) want.set(g.key, g);
     for (const [key, k] of want) {
       if (this.camps.has(key)) continue;
-      const t = this.cleared.get(key); if (t && performance.now() - t < 6 * 60000) continue; // cleared: back in 6 minutes
-      const camp = { key, members: [], theme: k.boss ? k.boss.kind : k.theme, name: k.name, x: k.x, z: k.z, y: k.y };
-      k.team.forEach((kind, i) => { const a = i * 2.4, r = i ? 4 + i : 0; camp.members.push(this.spawn(kind, k.x + Math.cos(a) * r, k.z + Math.sin(a) * r, camp, i === 0 ? k.boss : null, k.y, k.t || 0)); });
+      const t = this.cleared.get(key); if (t && performance.now() - t < (k.guard ? 20 : 6) * 60000) continue; // cleared: back in 6 minutes (castle guards: 20)
+      const camp = { key, members: [], theme: k.boss ? k.boss.kind : k.theme, name: k.name, x: k.x, z: k.z, y: k.y, guard: !!k.guard };
+      k.team.forEach((kind, i) => { const a = i * 2.4, r = i ? (k.guard ? 1.4 : 4 + i) : 0; camp.members.push(this.spawn(kind, k.x + Math.cos(a) * r, k.z + Math.sin(a) * r, camp, i === 0 ? k.boss : null, k.y, k.t || 0)); });
       this.camps.set(key, camp);
     }
     this.stalk(players);
     for (const [key, camp] of this.camps) {
-      const near = players.some(p => camp.members.some(c => Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) < 110));
+      const near = players.some(p => camp.members.some(c => Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) < (camp.guard ? 170 : 110)));
       if (near) continue;
       for (const c of camp.members) { this.removeBody(c); c.dead = 9; }
       this.camps.delete(key);
@@ -278,10 +291,11 @@ export class Creatures {
     for (const p of players) {
       if (this.hooks.busy(p) || p.hp <= 0) continue;
       const d = c.pos.distanceTo(p.pos), n = this.hooks.notice ? this.hooks.notice(p) : 1;
-      if (d < K.aggro * n && d < td) { td = d; tgt = p; } else if (p.sneaking && d < K.aggro * 1.3 && this.hooks.sneakXp) this.hooks.sneakXp(p, dt);
+      const sees = !c.camp?.guard || (Math.abs(p.pos.y - c.pos.y) < 3 && d < 11 * n) || c.woke; // (a guard wakes when you're in its room, or close on its floor)
+      if (sees && d < K.aggro * n && d < td) { td = d; tgt = p; } else if (p.sneaking && d < K.aggro * 1.3 && this.hooks.sneakXp) this.hooks.sneakXp(p, dt);
     }
     if (!c.camp?.pack && Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > 45) tgt = null;
-    c.tgt = tgt;
+    c.tgt = tgt; if (tgt && c.camp && c.camp.guard) c.woke = true; // (once awake, it keeps after you)
     let mx = 0, mz = 0, sp = K.speed * (enraged ? 1.2 : 1) * (c.elite === 'Swift' ? 1.5 : 1);
     if (c.stun > 0) { c.stun -= dt; c.wind = 0; tgt = null; c.root.rotation.x = -0.3; } else c.root.rotation.x = 0; // staggered: reeling back
     if (c.stun > 0) { /* (no thinking while staggered) */ } else if (c.leap) {
@@ -319,7 +333,8 @@ export class Creatures {
       c.wanderT -= dt;
       if (c.wanderT <= 0) { c.wanderT = 2 + Math.random() * 4; c.wander = Math.random() < 0.5 ? null : [c.home.x + (Math.random() - 0.5) * 10, c.home.z + (Math.random() - 0.5) * 10]; }
       c.wind = 0; if (c.hp < c.maxHp) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.1 * dt);
-      const w = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > 14 ? [c.home.x, c.home.z] : c.wander;
+      const guard = c.camp && c.camp.guard;
+      const w = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > (guard ? 1.5 : 14) ? [c.home.x, c.home.z] : guard ? null : c.wander; // (guards stand at their post)
       if (w) { const dx = w[0] - c.pos.x, dz = w[1] - c.pos.z, d = Math.hypot(dx, dz); if (d > 0.6) { mx = dx / d; mz = dz / d; sp *= 0.4; c.yaw = Math.atan2(-dx, -dz); } }
     }
     // Walk: blocked by walls, steps up single blocks, jumps when stuck, falls.
