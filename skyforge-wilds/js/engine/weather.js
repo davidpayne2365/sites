@@ -1,9 +1,11 @@
 // Weather: clear skies, soft spring rain, and thunderstorms (racing dark clouds, heavy slanting rain, lightning
 // bolts and thunder that rolls in after the flash, later the farther away it struck). It changes every few minutes
 // and blends in slowly. The sky (sky.js) reads storm / rain / flash / wind from here; the sounds are made on the fly
-// (no recordings) and follow the "Weather & ambience" switch.
+// (no recordings) and follow the "Weather & ambience" switch. High in the mountains the rain falls as snow, and a
+// storm up there is a blizzard: thick sideways snow, a white-out and a howling wind.
 import * as THREE from 'three';
 import { audio, soundOn } from './music.js';
+import { SNOW } from '../gen/terrain.js';
 
 const STATES = {
   clear: { cover: 0.5, storm: 0, rain: 0, wind: 1 },
@@ -36,6 +38,29 @@ function rainMesh() {
   const mesh = new THREE.LineSegments(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; g.setDrawRange(0, 0);
   return mesh;
 }
+// Snowflakes: soft round points drifting down (and sideways with the wind).
+const NS = 6000;
+function snowMesh() {
+  const seed = new Float32Array(NS * 3); for (let i = 0; i < NS * 3; i++) seed[i] = Math.random();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 3));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector2() }, fall: { value: 3 }, alpha: { value: 0.85 } },
+    vertexShader: `uniform float time, fall; uniform vec3 center; uniform vec2 wind; attribute vec3 seed;
+      void main() {
+        const float S = 40.0, HT = 30.0;
+        float t = time * (0.8 + 0.4 * seed.z);
+        float y = HT * 0.5 - mod(seed.y * HT + t * fall, HT);
+        vec2 drift = wind * t + vec2(sin(t * 1.3 + seed.x * 40.0), cos(t * 1.1 + seed.z * 40.0)) * 0.6;
+        vec2 xz = (fract((seed.xz * S + drift - center.xz) / S) - 0.5) * S + center.xz;
+        vec4 mv = viewMatrix * vec4(xz.x, center.y + y, xz.y, 1.0);
+        gl_PointSize = clamp(90.0 / -mv.z, 1.5, 9.0); gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: 'uniform float alpha; void main() { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; gl_FragColor = vec4(0.96, 0.97, 1.0, alpha); }',
+    transparent: true, depthWrite: false,
+  });
+  const mesh = new THREE.Points(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; g.setDrawRange(0, 0);
+  return mesh;
+}
 // A jagged lightning bolt from the clouds to the ground (a few thin glowing boxes).
 function bolt(x, z, y0, y1) {
   const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xeef2ff, transparent: true, opacity: 1, depthWrite: false, fog: false });
@@ -56,6 +81,7 @@ export class Weather {
     this.state = 'clear'; this.next = 150 + Math.random() * 150;
     this.v = { ...STATES.clear }; this.flash = 0; this.strikeT = 6; this.flashes = []; this.bolts = []; this.thunders = [];
     this.rain = rainMesh(); scene.add(this.rain);
+    this.snowFx = snowMesh(); scene.add(this.snowFx); this.snow = 0;
   }
   set(name) { if (STATES[name]) { this.state = name; this.next = 240 + Math.random() * 240; } }
   // indoor: 0 out under the sky .. 1 inside (no rain, muffled sound); cam: where to rain around; ground: height below.
@@ -68,8 +94,10 @@ export class Weather {
     }
     const goal = STATES[this.state], k = 1 - Math.exp(-dt / 20);
     for (const key of ['cover', 'storm', 'rain', 'wind']) this.v[key] += (goal[key] - this.v[key]) * k;
-    // Lightning, in a storm: a bolt somewhere around you, a flicker or two, and thunder after it.
-    if (this.v.storm > 0.7 && (this.strikeT -= dt) <= 0) {
+    // Up high, it snows instead (a blizzard in a storm).
+    this.snow += ((cam.y > SNOW - 70 ? Math.min(1, (cam.y - (SNOW - 70)) / 55) : 0) - this.snow) * (1 - Math.exp(-dt / 3));
+    // Lightning, in a storm (not in snow): a bolt somewhere around you, a flicker or two, and thunder after it.
+    if (this.v.storm > 0.7 && this.snow < 0.5 && (this.strikeT -= dt) <= 0) {
       this.strikeT = 4 + Math.random() * 11;
       const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 700, x = cam.x + Math.cos(a) * d, z = cam.z + Math.sin(a) * d;
       const b = bolt(x, z, ground + 260, ground); b.layers.set(this.layer); b.children.forEach(m => m.layers.set(this.layer)); this.scene.add(b); this.bolts.push({ b, t: 0.25 });
@@ -82,13 +110,16 @@ export class Weather {
     this.bolts = this.bolts.filter(o => { o.t -= dt; if (o.t <= 0) { this.scene.remove(o.b); o.b.children.forEach(m => m.geometry.dispose()); return false; } return true; });
     this.thunders = this.thunders.filter(t => { t.at -= dt; if (t.at <= 0) { this.thunder(t.near, indoor); return false; } return true; });
     // Tell the sky.
-    const W = this.sky.w; W.storm = this.v.storm; W.rain = this.v.rain; W.wind = this.v.wind; W.flash = this.flash;
+    const W = this.sky.w; W.storm = this.v.storm; W.rain = this.v.rain; W.wind = this.v.wind; W.flash = this.flash; W.snow = this.snow * Math.min(1, this.v.rain * 2);
     this.sky.uniforms.cover.value = this.v.cover;
     // The rain itself, around you (none inside a mountain or under deep cover).
     const out = 1 - indoor, amount = this.v.rain * out;
     const u = this.rain.material.uniforms; u.time.value = time; u.center.value.copy(cam);
     u.wind.value.set(this.v.wind * 1.1, this.v.wind * 0.5); u.alpha.value = 0.22 + 0.2 * this.v.storm;
-    this.rain.geometry.setDrawRange(0, Math.floor(N * Math.min(1, amount)) * 2);
+    this.rain.geometry.setDrawRange(0, Math.floor(N * Math.min(1, amount * (1 - this.snow))) * 2);
+    const su = this.snowFx.material.uniforms, bl = this.v.storm; su.time.value = time; su.center.value.copy(cam);
+    su.fall.value = 2.5 + 5 * bl; su.wind.value.set(this.v.wind * (0.4 + 2.2 * bl), this.v.wind * (0.2 + 1.1 * bl)); // (a blizzard drives it sideways)
+    this.snowFx.geometry.setDrawRange(0, Math.floor(NS * Math.min(1, amount * this.snow * (0.5 + 0.8 * bl))));
     this.sound(amount, indoor);
   }
   // Rain: filtered noise, a soft hiss in spring rain, a roar with a low rumble in a storm.
@@ -107,7 +138,18 @@ export class Weather {
       this.rs = { g, lp };
     }
     const t = ctx.currentTime;
-    this.rs.g.gain.setTargetAtTime(want * (0.16 + 0.14 * this.v.storm) * (1 - 0.7 * indoor), t, 0.5);
+    this.rs.g.gain.setTargetAtTime(want * (1 - this.snow) * (0.16 + 0.14 * this.v.storm) * (1 - 0.7 * indoor), t, 0.5);
+    // A blizzard's wind: a low howl that rises and falls in gusts.
+    if (!this.ws && want * this.snow > 0.01) {
+      const len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 500; bp.Q.value = 2.5;
+      const g = ctx.createGain(); g.gain.value = 0;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.17; const lg = ctx.createGain(); lg.gain.value = 260; lfo.connect(lg); lg.connect(bp.frequency); lfo.start();
+      src.connect(bp); bp.connect(g); g.connect(audio.sfx); src.start(); this.ws = { g };
+    }
+    if (this.ws) this.ws.g.gain.setTargetAtTime(want * this.snow * (0.08 + 0.4 * this.v.storm) * (1 - 0.7 * indoor), t, 0.8);
     this.rs.lp.frequency.setTargetAtTime(indoor > 0.5 ? 700 : 1600 + 1400 * this.v.storm, t, 0.5);
   }
   // Thunder: a crack (when it's close) and a long low roll.

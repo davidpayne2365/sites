@@ -2035,7 +2035,7 @@ function frame(now) {
     chunkUniforms.glowColor.value.copy(chunkUniforms.torchColor.value);
     chunkUniforms.caveFill.value.set(0);
     chunkUniforms.minLight.value = inv.has('lantern') && u < 0.6 ? 0.2 : minL;
-    const surfaceFar = 60000 * (1 - 0.98 * Math.min(1, weather.v.storm + 0.25 * weather.v.rain)); // (a storm closes the distance in)
+    const surfaceFar = 60000 * (1 - 0.98 * Math.min(1, weather.v.storm + 0.25 * weather.v.rain)) * (1 - 0.8 * daySky.w.snow * weather.v.storm); // (a storm closes the distance in; a blizzard more)
     chunkUniforms.fogFar.value = 60 + (surfaceFar - 60) * u * u;
     chunkUniforms.fogNear.value = chunkUniforms.fogFar.value * (0.25 + 0.5 * u); // clear view almost to the edge
     farUniforms.center.value.set(p.pos.x, p.pos.z); farUniforms.inner.value = loadedR;

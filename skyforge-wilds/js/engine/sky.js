@@ -28,7 +28,7 @@ function noiseTexture() {
 const VERT = `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
 const FRAG = `
 uniform vec3 sunDir, moonDir;
-uniform float time, cover, brightness, storm, flash;
+uniform float time, cover, brightness, storm, flash, snow;
 uniform vec2 cloudOff;
 uniform sampler2D noise;
 varying vec3 vDir;
@@ -122,7 +122,7 @@ void main() {
     }
   }
   // A storm greys the whole sky over; lightning lights it up.
-  col = mix(col, mix(vec3(0.008, 0.01, 0.014), vec3(0.11, 0.12, 0.145), day), storm * 0.88);
+  col = mix(col, mix(mix(vec3(0.008, 0.01, 0.014), vec3(0.11, 0.12, 0.145), day), mix(vec3(0.03, 0.035, 0.045), vec3(0.5, 0.52, 0.56), day), snow), max(storm * 0.88, snow * 0.7)); // (a blizzard is a white-out)
   col += vec3(0.55, 0.6, 0.75) * flash * (0.25 + 0.75 * up);
   gl_FragColor = vec4(col * brightness, 1.0);
   #include <tonemapping_fragment>
@@ -137,7 +137,7 @@ export class DaySky {
     this.uniforms = {
       sunDir: { value: new THREE.Vector3(0, 1, 0) }, moonDir: { value: new THREE.Vector3(0, -1, 0) },
       time: { value: 0 }, cover: { value: 0.5 }, brightness: { value: 1 }, noise: { value: noiseTexture() },
-      storm: { value: 0 }, flash: { value: 0 }, cloudOff: { value: new THREE.Vector2() },
+      storm: { value: 0 }, flash: { value: 0 }, snow: { value: 0 }, cloudOff: { value: new THREE.Vector2() },
     };
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 48, 24), new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -148,7 +148,7 @@ export class DaySky {
     this.mode = 'cycle'; // always day & night (no longer a choice)
     try { const v = localStorage.getItem('skyforge.tod'), t = Number(v); if (v !== null && v !== '' && t >= 0 && t < 1) this.tod = t; } catch (e) { /* ignore */ }
     this.saveT = 0;
-    this.w = { storm: 0, rain: 0, flash: 0, wind: 1 }; // set by the weather (weather.js)
+    this.w = { storm: 0, rain: 0, flash: 0, wind: 1, snow: 0 }; // set by the weather (weather.js)
     // Results for the world's lighting (linear colours).
     this.ambient = new THREE.Color(); this.direct = new THREE.Color(); this.lightDir = new THREE.Vector3(); this.horizon = new THREE.Color();
     this.update(0, 0);
@@ -168,7 +168,7 @@ export class DaySky {
     if (this.saveT <= 0) { this.saveT = 5; try { localStorage.setItem('skyforge.tod', this.tod.toFixed(4)); } catch (e) { /* ignore */ } }
     const sun = this.sunAt(this.tod), moon = sun.clone().negate(); moon.y = Math.abs(moon.y) * 0.9 + 0.05 * (moon.y < 0 ? -1 : 1); moon.normalize();
     this.uniforms.sunDir.value.copy(sun); this.uniforms.moonDir.value.copy(moon); this.uniforms.time.value = time;
-    const W = this.w; this.uniforms.storm.value = W.storm; this.uniforms.flash.value = W.flash;
+    const W = this.w; this.uniforms.storm.value = W.storm; this.uniforms.flash.value = W.flash; this.uniforms.snow.value = W.snow;
     this.uniforms.cloudOff.value.x += dt * 0.0016 * W.wind; this.uniforms.cloudOff.value.y += dt * 0.0007 * W.wind;
     const h = sun.y, day = smooth(-0.12, 0.25, h), dusk = Math.exp(-(((h - 0.03) / 0.16) ** 2)), night = 1 - smooth(-0.2, 0.02, h);
     // Sky light (ambient): soft blue by day, warm at dusk, a low moonlit blue at night.
@@ -191,6 +191,7 @@ export class DaySky {
     this.direct.multiplyScalar(1 - 0.85 * gloom);
     this.ambient.lerp(new THREE.Color(0.3, 0.32, 0.38).multiplyScalar(0.35 + 0.65 * day), gloom * 0.6).multiplyScalar(1 - 0.45 * W.storm);
     this.horizon.lerp(new THREE.Color(0.12, 0.13, 0.155).multiplyScalar(0.15 + 0.85 * day), gloom * 0.85);
+    if (W.snow > 0) this.horizon.lerp(new THREE.Color(0.55, 0.57, 0.62).multiplyScalar(0.2 + 0.8 * day), W.snow * 0.8);
     if (W.flash > 0) this.ambient.add(new THREE.Color(0.8, 0.85, 1.0).multiplyScalar(W.flash * 1.2));
     this.night = night; this.day = day;
   }
