@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { siteOf, groundY, mountSites } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
+import { buildDino, SPECIES } from './dinos.js';
 
 // Base stats (a camp's level, 0..1, scales health and damage up: see spawn). wind: the wind-up before a blow lands,
 // shown by a raised weapon and glowing eyes; step back or block in time and it misses.
@@ -11,6 +12,14 @@ export const KINDS = {
   goblin:  { name: 'Goblin', hp: 26, speed: 5.2, dmg: 6, reach: 1.9, wind: 0.45, cd: 1.5, size: 0.72, skin: 0x6f9a3c, cloth: 0x6b4a2b, gear: 'dagger', aggro: 16 },
   orc:     { name: 'Orc', hp: 70, speed: 3.8, dmg: 12, reach: 2.3, wind: 0.75, cd: 2.0, size: 1.15, skin: 0x55703c, cloth: 0x4a3326, gear: 'axe', aggro: 18 },
   archer:  { name: 'Goblin Archer', hp: 22, speed: 4.4, dmg: 7, range: 22, wind: 0.9, cd: 2.8, size: 0.78, skin: 0x7a9a4a, cloth: 0x2f4a2a, gear: 'bow', aggro: 24 },
+  // Each of these needs its own way of fighting:
+  skeleton: { name: 'Skeleton', hp: 40, speed: 4.6, dmg: 9, reach: 2.0, wind: 0.55, cd: 1.6, size: 0.95, skin: 0xe6dfc8, cloth: 0x3a3632, gear: 'sword', aggro: 18, revive: true, eyes: 0x6ae0ff },  // gets up again unless finished by a heavy blow or fire
+  spider:  { name: 'Giant Spider', hp: 34, speed: 6.2, dmg: 6, range: 14, wind: 0.6, cd: 2.6, size: 1.0, skin: 0x2a2620, cloth: 0x7a2a2a, spider: true, shot: 'web', aggro: 22, barY: 1.0 },  // webs slow you
+  troll:   { name: 'Troll', hp: 200, speed: 3.2, dmg: 22, reach: 2.9, wind: 1.0, cd: 2.4, size: 1.9, skin: 0x6a7a5a, cloth: 0x4a3a2a, gear: 'club', aggro: 20, regen: 0.04 },  // heals unless burning
+  mage:    { name: 'Dark Mage', hp: 45, speed: 4.0, dmg: 14, range: 20, wind: 1.0, cd: 3.0, size: 0.95, skin: 0x8a7a9a, cloth: 0x3a1a4a, gear: 'staff', aggro: 26, shot: 'fire', blink: true, eyes: 0xff4ad8, hair: 0x2a1030 },  // fireballs, blinks away
+  golem:   { name: 'Stone Golem', hp: 240, speed: 2.6, dmg: 26, reach: 2.7, wind: 1.2, cd: 2.8, size: 1.8, skin: 0x8a8a86, cloth: 0x5a5a56, gear: 'fists', aggro: 18, armoured: true, eyes: 0x6af0ff },  // shrugs off blows from the front
+  raptor:  { name: 'Wild Raptor', hp: 40, speed: 7.6, dmg: 10, reach: 2.0, wind: 0.35, cd: 1.4, size: 1, dino: 0, leap: true, aggro: 26, barY: 1.4 },
+  rex:     { name: 'Wild Tyrannosaurus', hp: 1400, speed: 4.2, dmg: 42, reach: 4.6, wind: 1.0, cd: 2.4, size: 2.2, dino: 8, aggro: 40, boss: true },
   warg:    { name: 'Warg', hp: 34, speed: 7.2, dmg: 9, reach: 1.9, wind: 0.55, cd: 2.2, size: 1, skin: 0x6a6a72, cloth: 0x3a3a42, beast: true, leap: true, aggro: 30, barY: 1.4 },
   warlord: { name: 'Orc Warlord', hp: 170, speed: 3.6, dmg: 16, reach: 3.0, wind: 0.95, cd: 2.2, size: 1.7, skin: 0x40592f, cloth: 0x7a1e1e, gear: 'axe', aggro: 24, boss: true },
   king:    { name: 'The Mountain King', hp: 1100, speed: 3.4, dmg: 28, reach: 3.8, wind: 1.05, cd: 2.0, size: 2.4, skin: 0x3a4a2a, cloth: 0x2a2a44, gear: 'axe', aggro: 32, boss: true },
@@ -42,6 +51,8 @@ function makeBeast(K) {
 export function makeBody(look) {
   const K = typeof look === 'string' ? KINDS[look] : look;
   if (K.beast) return makeBeast(K);
+  if (K.spider) return makeSpider(K);
+  if (K.dino !== undefined) { const r = buildDino(SPECIES[K.dino]); r.userData.K = K; return r; }
   const root = new THREE.Group(), body = new THREE.Group();
   const skin = lam(K.skin).clone(), cloth = lam(K.cloth).clone(), dark = lam(0x2a2420);
   root.add(body); body.scale.setScalar(K.size || 1);
@@ -60,14 +71,37 @@ export function makeBody(look) {
   // What they hold, in the right hand.
   const hand = new THREE.Group(); hand.position.set(0, -0.68, -0.06); AR.add(hand);
   if (K.gear === 'dagger') part(hand, 0.06, 0.06, 0.5, lam(0xb8bcc4), 0, 0, -0.22);
+  if (K.gear === 'sword') part(hand, 0.07, 0.07, 1.0, lam(0xc8ccd4), 0, 0, -0.45);
+  if (K.gear === 'club') part(hand, 0.22, 0.22, 1.3, lam(0x5a3e24), 0, 0, -0.5);
+  if (K.gear === 'staff') { part(hand, 0.07, 0.07, 1.7, lam(0x3a2a1e), 0, 0, -0.2); part(hand, 0.2, 0.2, 0.2, new THREE.MeshBasicMaterial({ color: 0xff4ad8 }), 0, 0, -1.1); }
   if (K.gear === 'axe') { part(hand, 0.08, 0.08, 1.1, lam(0x6b4a2b), 0, 0, -0.42); part(hand, 0.08, 0.42, 0.32, lam(0x9a9ea6), 0, 0.12, -0.88); }
   if (K.gear === 'bow') { const w = lam(0x7a5230); part(hand, 0.06, 0.06, 0.5, w, 0, 0.32, -0.1).rotation.x = 0.5; part(hand, 0.06, 0.06, 0.5, w, 0, -0.32, -0.1).rotation.x = -0.5; part(hand, 0.02, 0.9, 0.02, lam(0xeeeeee), 0, 0, 0.06); }
   root.userData = { L, R, AL, AR, mats: [skin, cloth], K };
   return root;
 }
+// A giant spider: a fat abdomen, a head, eight legs.
+function makeSpider(K) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.scale.setScalar(K.size);
+  const skin = lam(K.skin).clone(), cloth = lam(K.cloth).clone(), eye = lam(0xff2a2a);
+  part(body, 1.0, 0.8, 1.2, skin, 0, 0.75, 0.55); part(body, 0.4, 0.2, 0.5, cloth, 0, 1.17, 0.6); part(body, 0.7, 0.55, 0.7, skin, 0, 0.6, -0.4);
+  for (const x of [-0.15, 0.15]) part(body, 0.1, 0.1, 0.05, eye, x, 0.72, -0.77);
+  const legs = [];
+  for (let k = 0; k < 8; k++) {
+    const side = k < 4 ? -1 : 1, z = -0.55 + (k % 4) * 0.33, g = new THREE.Group(); g.position.set(side * 0.3, 0.7, z); body.add(g);
+    part(g, 0.9, 0.08, 0.08, skin, side * 0.45, 0.15, 0).rotation.z = side * -0.4; part(g, 0.08, 0.8, 0.08, skin, side * 0.85, -0.25, 0);
+    legs.push(g);
+  }
+  root.userData = { legs, mats: [skin, cloth], K, body };
+  return root;
+}
 // Walk and attack poses: phase advances while moving; attack 0..1 swings the right arm.
 export function pose(root, phase, moving, attack, windup = 0) {
   const { L, R, AL, AR, K, body } = root.userData, s = Math.sin(phase) * 0.7 * moving;
+  if (K.spider) { root.userData.legs.forEach((g, k) => { g.rotation.y = Math.sin(phase * 1.5 + k * 1.3) * 0.35 * moving; }); root.userData.body.position.y = -0.25 * windup; return; }
+  if (K.dino !== undefined) {
+    const u = root.userData; u.legs.forEach((g, i) => { g.rotation.x = Math.sin(phase + i * Math.PI) * 0.7 * moving; });
+    u.head.rotation.x = -u.sp.up - 0.35 * (windup || Math.sin(attack * Math.PI)); u.jaw.rotation.x = 0.5 * (windup || Math.sin(attack * Math.PI)); u.body.position.y = -0.15 * windup; return;
+  }
   if (K.beast) { // a trot; before a leap it crouches low and leans back
     AL.rotation.x = R.rotation.x = s; AR.rotation.x = L.rotation.x = -s;
     body.scale.y = K.size * (1 - 0.3 * windup); body.rotation.x = 0.3 * windup; return;
@@ -78,6 +112,22 @@ export function pose(root, phase, moving, attack, windup = 0) {
 
 // --- Creatures, camps and arrows -----------------------------------------------------------------------------------
 const tmp = new THREE.Vector3();
+// Who guards what: each kind of place has its own foes, stronger tiers farther from the city.
+const THEMES = {
+  castle: [['skeleton', 'goblin'], ['skeleton', 'skeleton', 'archer'], ['orc', 'skeleton', 'mage', 'skeleton'], ['orc', 'troll', 'mage', 'skeleton', 'archer']],
+  ruin: [['skeleton', 'skeleton'], ['skeleton', 'skeleton', 'mage'], ['skeleton', 'mage', 'skeleton', 'skeleton'], ['troll', 'mage', 'skeleton', 'skeleton']],
+  grove: [['spider', 'spider'], ['spider', 'spider', 'goblin'], ['spider', 'spider', 'spider', 'troll'], ['troll', 'spider', 'spider', 'spider']],
+  watchtower: [['goblin', 'archer'], ['goblin', 'archer', 'archer'], ['orc', 'archer', 'archer', 'goblin'], ['orc', 'orc', 'archer', 'archer', 'mage']],
+  fountain: [['goblin', 'goblin'], ['goblin', 'orc', 'archer'], ['troll', 'goblin', 'archer'], ['troll', 'orc', 'archer', 'mage']],
+};
+THEMES.ruins = THEMES.castle; THEMES.shrine = THEMES.statues = THEMES.ruin; THEMES.garden = THEMES.grove; THEMES.well = THEMES.gazebo = THEMES.fountain;
+// A quest boss's escort, by where it waits and how far into the quests you are.
+function escort(b) {
+  const t = b.t ?? 0, more = t < 0.12 ? 0 : t < 0.35 ? 1 : t < 0.7 ? 2 : 3;
+  const side = b.kind === 'summit' ? ['troll', 'goblin', 'troll', 'archer'] : ['hall', 'forge', 'deep'].includes(b.kind) ? ['golem', 'orc', 'archer', 'golem']
+    : b.kind === 'castle' ? ['skeleton', 'mage', 'skeleton', 'orc'] : ['goblin', 'archer', 'orc', 'spider'];
+  return ['warlord', ...side.slice(0, 1 + more)];
+}
 export class Creatures {
   // hooks: { hurtPlayer(p, dmg, from), bossDown(key), bossTargets() -> [{ key, x, z, item, name }], busy(p) }
   constructor({ scene, world, seed, hooks }) {
@@ -96,12 +146,12 @@ export class Creatures {
       const c = s.c, [nx, nz] = [[-1, 0], [1, 0], [0, -1], [0, 1]][c.gate ?? 3], cx = (c.bx0 + c.bx1 + 1) / 2, cz = (c.bz0 + c.bz1 + 1) / 2;
       const x = nx ? (nx < 0 ? c.bx0 - 14 : c.bx1 + 15) : cx, z = nz ? (nz < 0 ? c.bz0 - 14 : c.bz1 + 15) : cz;
       const d = Math.hypot(x, z), tier = Math.max(0, Math.min(3, Math.floor((d - 400) / 230))), small = c.kind !== 'castle';
-      const team = [['goblin', 'goblin'], ['goblin', 'goblin', 'archer'], ['goblin', 'orc', 'archer', 'goblin'], ['orc', 'orc', 'archer', 'archer', 'goblin']][tier];
-      out.push({ key: `${c.bx0},${c.bz0}`, x, z, team: small ? team.slice(1) : team, t: Math.max(0, Math.min(1, (d - 400) / 1200)) });
+      const team = (THEMES[c.kind] || THEMES.fountain)[tier];
+      out.push({ key: `${c.bx0},${c.bz0}`, x, z, team: small && team.length > 2 ? team.slice(1) : team, theme: c.kind, t: Math.max(0, Math.min(1, (d - 400) / 1200)) });
     }
     // Guards on the ledge in front of each dwarven door.
-    for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: ['orc', 'archer', 'orc', 'goblin'], t: Math.max(0, Math.min(1, (Math.hypot(m.x, m.z) - 400) / 1200)) });
-    for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: b.king ? ['king', 'orc', 'orc', 'archer', 'archer'] : (b.t ?? 0) < 0.12 ? ['warlord', 'goblin'] : b.t < 0.35 ? ['warlord', 'goblin', 'archer'] : b.t < 0.7 ? ['warlord', 'orc', 'archer', 'goblin'] : ['warlord', 'orc', 'orc', 'archer', 'archer'], boss: b, t: b.king ? 1 : b.t ?? 0 });
+    for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: Math.hypot(m.x, m.z) < 900 ? ['golem', 'orc', 'archer'] : ['golem', 'golem', 'orc', 'archer'], theme: 'hall', t: Math.max(0, Math.min(1, (Math.hypot(m.x, m.z) - 400) / 1200)) });
+    for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, y: b.y, team: b.king ? ['king', 'orc', 'orc', 'archer', 'archer'] : escort(b), boss: b, t: b.king ? 1 : b.t ?? 0 });
     return out;
   }
   spawn(kind, x, z, camp, boss, y0, t = 0) {
@@ -110,6 +160,15 @@ export class Creatures {
     const maxHp = Math.round(K.hp * (1 + 1.8 * t)), dmg = K.dmg * (1 + 0.9 * t);
     const c = { kind, K, root, pos: root.position, vel: new THREE.Vector3(), yaw: Math.random() * 6.28, hp: maxHp, maxHp, dmg, t, wind: 0, stun: 0, cd: 1 + Math.random(),
       home: new THREE.Vector3(x, y, z), phase: 0, atk: 0, hitT: 0, dead: 0, camp, boss, wander: null, wanderT: 0, ground: false };
+    // Elites (farther out, more often): stronger, glowing, with better loot.
+    if (!K.boss && !boss && t > 0.12 && Math.random() < 0.06 + 0.14 * t) {
+      c.elite = ['Fiery', 'Armoured', 'Swift', 'Vampiric'][Math.floor(Math.random() * 4)];
+      c.maxHp = c.hp = Math.round(c.maxHp * 2.2); c.dmg *= 1.3; root.scale.setScalar(1.15);
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 40; const g = cv.getContext('2d');
+      g.font = '800 24px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#ffcf3a';
+      g.strokeText(`${c.elite} ${K.name}`, 128, 28); g.fillText(`${c.elite} ${K.name}`, 128, 28);
+      c.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthWrite: false, transparent: true })); c.tag.scale.set(3.2, 0.5, 1); this.scene.add(c.tag);
+    }
     if (!K.boss) { c.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.barMap(20), depthWrite: false, transparent: true })); c.bar.scale.set(1.5, 0.19, 1); c.bar.renderOrder = 6; c.bar.visible = false; c.barN = 20; this.scene.add(c.bar); }
     this.list.push(c); return c;
   }
@@ -135,7 +194,7 @@ export class Creatures {
   moveNums(dt) {
     this.nums = this.nums.filter(n => { n.t += dt; n.m.position.y += dt * 1.6; n.m.material.opacity = Math.max(0, 1 - n.t / 0.9); if (n.t > 0.9) { this.scene.remove(n.m); n.m.material.dispose(); return false; } return true; });
   }
-  removeBody(c) { this.scene.remove(c.root); if (c.bar) { this.scene.remove(c.bar); c.bar.material.dispose(); c.bar = null; } }
+  removeBody(c) { this.scene.remove(c.root); if (c.tag) this.scene.remove(c.tag); if (c.bar) { this.scene.remove(c.bar); c.bar.material.dispose(); c.bar = null; } }
   // players: who camps wake up for; extra: other things foes go for (parked dinosaurs), which wake no camps themselves.
   update(dt, players, extra = []) {
     this.t -= dt;
@@ -161,9 +220,11 @@ export class Creatures {
     const gx = p.pos.x + Math.cos(a0) * 42, gz = p.pos.z + Math.sin(a0) * 42, gy = groundY(Math.floor(gx), Math.floor(gz), this.seed);
     if (Math.abs(gy - p.pos.y) > 10) return;
     const camp = { key: 'pack:' + (this.packN = (this.packN || 0) + 1), members: [], pack: true };
-    for (let i = 0; i < n; i++) camp.members.push(this.spawn('warg', gx + i * 2.2, gz + (i % 2) * 2, camp, null, undefined, t));
+    const rex = dc > 900 && !this.list.some(c => c.kind === 'rex' && c.hp > 0) && Math.random() < 0.15;
+    const kind = rex ? 'rex' : t > 0.3 && Math.random() < 0.5 ? 'raptor' : 'warg', count = rex ? 1 : kind === 'raptor' ? n + 1 : n;
+    for (let i = 0; i < count; i++) camp.members.push(this.spawn(kind, gx + i * 2.2, gz + (i % 2) * 2, camp, null, undefined, t));
     this.camps.set(camp.key, camp); this.packT = 100 + Math.random() * 80;
-    if (this.hooks.notice2) this.hooks.notice2('Wargs are hunting you!');
+    if (this.hooks.notice2) this.hooks.notice2(rex ? 'The ground shakes... a wild Tyrannosaurus is hunting you!' : kind === 'raptor' ? 'Wild raptors are hunting you!' : 'Wargs are hunting you!');
   }
   manage(players) {
     const want = new Map();
@@ -188,6 +249,14 @@ export class Creatures {
     if (c.hp <= 0) { if (c.bar) c.bar.visible = false; c.dead += dt; c.root.rotation.z = Math.min(1.5, c.dead * 3); return; }
     // Glow: red when hit, orange while winding up a blow.
     if (c.hitT > 0) c.hitT -= dt;
+    if (c.tag) c.tag.position.set(c.pos.x, c.pos.y + (K.barY ?? 2.0) * K.size * 1.15 + 0.8, c.pos.z);
+    if (c.down > 0) { // a fallen skeleton, rattling back together
+      c.down -= dt; c.root.rotation.z = 1.4; if (c.bar) c.bar.visible = false;
+      if (c.down <= 0) { c.hp = Math.round(c.maxHp * 0.6); c.root.rotation.z = 0; this.floatNum(c.pos, 'rises!', '#9ad8ff'); }
+      return;
+    }
+    if (c.burn) c.burnedT = 4; else c.burnedT = Math.max(0, (c.burnedT || 0) - dt);
+    if (K.regen && !c.burnedT && c.hp < c.maxHp) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * K.regen * dt); // (a troll heals, unless it's been burned)
     if (c.bar) {
       const n = Math.max(1, Math.round(20 * c.hp / c.maxHp)); c.bar.visible = c.hp < c.maxHp;
       if (n !== c.barN) { c.barN = n; c.bar.material.map = this.barMap(n); }
@@ -211,7 +280,7 @@ export class Creatures {
     }
     if (!c.camp?.pack && Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > 45) tgt = null;
     c.tgt = tgt;
-    let mx = 0, mz = 0, sp = K.speed * (enraged ? 1.2 : 1);
+    let mx = 0, mz = 0, sp = K.speed * (enraged ? 1.2 : 1) * (c.elite === 'Swift' ? 1.5 : 1);
     if (c.stun > 0) { c.stun -= dt; c.wind = 0; tgt = null; c.root.rotation.x = -0.3; } else c.root.rotation.x = 0; // staggered: reeling back
     if (c.stun > 0) { /* (no thinking while staggered) */ } else if (c.leap) {
       // Mid-leap: it flies straight along the line it chose, so a sidestep or roll lets it sail past.
@@ -228,10 +297,14 @@ export class Creatures {
         if (c.wind <= 0) {
           c.atk = 1; c.cd = K.cd * (enraged ? 0.65 : 1);
           if (K.leap && d > 2.2) { c.leap = { dx: dx / d, dz: dz / d, t: 0.6, hit: false }; c.vel.y = 6; }
-          else if (K.range) this.shoot(c.pos.x, c.pos.y + 1.4 * K.size, c.pos.z, tgt.pos.x, tgt.pos.y + 1.1, tgt.pos.z, 30, c.dmg, false);
-          else if (d <= K.reach * 1.15 && Math.abs(tgt.pos.y - c.pos.y) < 2.5) this.hooks.hurtPlayer(tgt, c.dmg, c); // (stepped back? it misses)
+          else if (K.range) this.shoot(c.pos.x, c.pos.y + 1.4 * K.size, c.pos.z, tgt.pos.x, tgt.pos.y + 1.1, tgt.pos.z, K.shot === 'fire' ? 16 : K.shot === 'web' ? 22 : 30, c.dmg, false, null, K.shot);
+          else if (d <= K.reach * 1.15 && Math.abs(tgt.pos.y - c.pos.y) < 2.5) { this.hooks.hurtPlayer(tgt, c.dmg, c); if (c.elite === 'Vampiric') c.hp = Math.min(c.maxHp, c.hp + c.dmg * 0.6); } // (stepped back? it misses)
         }
       } else if (K.range) {
+        if (K.blink && d < 6 && (c.blinkT = (c.blinkT || 0) - dt) <= 0) { // too close: the mage blinks away
+          c.blinkT = 7; const a = Math.atan2(dz, dx) + Math.PI + (Math.random() - 0.5) * 1.6, nx = c.pos.x + Math.cos(a) * 10, nz = c.pos.z + Math.sin(a) * 10;
+          if (!this.solid(nx, c.pos.y + 0.5, nz) && !this.solid(nx, c.pos.y + 1.5, nz)) { this.floatNum(c.pos, '✦', '#ff4ad8', true); c.pos.x = nx; c.pos.z = nz; }
+        }
         if (d > K.range * 0.8) { mx = dx / d; mz = dz / d; } else if (d < 8) { mx = -dx / d; mz = -dz / d; sp *= 0.7; }
         if (d < K.range && c.cd <= 0 && myTurn) c.wind = K.wind;
       } else if (K.leap && d > 2.2 && d < 9 && c.cd <= 0 && myTurn) { c.wind = K.wind; // crouch, then spring
@@ -278,7 +351,14 @@ export class Creatures {
   // dot: damage over time (a burn): no hop, no shake, a small orange number.
   hit(c, dmg, kx, kz, stagger = 0, interrupt = true, dot = false) {
     if (c.hp <= 0) return;
+    if (c.down > 0 && !(stagger > 0 || dot)) { this.floatNum(c.pos, 'heavy blow!', '#9ad8ff'); return; } // (only a heavy blow or fire keeps it down)
+    if (c.K.armoured && (kx || kz)) { // a golem's front is stone: hit it from behind
+      const l = Math.hypot(kx, kz), dot2 = (kx * -Math.sin(c.yaw) + kz * -Math.cos(c.yaw)) / l;
+      if (dot2 < -0.2) { dmg *= 0.25; if (Math.random() < 0.3) this.floatNum(c.pos, 'from behind!', '#c8c8c8'); } else if (dot2 > 0.3) dmg *= 1.5;
+    }
+    if (c.elite === 'Armoured') dmg *= 0.5;
     c.hp -= dmg; c.wanderT = 0;
+    if (c.K.revive && c.hp <= 0 && !(stagger > 0 || dot)) { c.hp = 1; c.down = 3.5; c.wind = 0; this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), '#ffffff'); if (this.hooks.notice2 && !this.toldBones) { this.toldBones = true; this.hooks.notice2('Skeletons get back up: finish them with a heavy blow (third hit) or fire'); } return; }
     if (!dot) { c.hitT = 0.15; c.vel.y = 3; c.leap = null; }
     this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), dot ? '#ff9a3a' : stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
     if (this.hooks.juice && !dot) this.hooks.juice(stagger > 0 || c.hp <= 0 ? 'heavy' : 'hit');
@@ -308,19 +388,23 @@ export class Creatures {
     });
   }
   // Arrows: from archers at players, or from the player's bow at creatures.
-  shoot(x, y, z, tx, ty, tz, speed, dmg, fromPlayer, dir) {
+  // kind: null (an arrow), 'web' (slows you) or 'fire' (a fireball: flies straight, burns).
+  shoot(x, y, z, tx, ty, tz, speed, dmg, fromPlayer, dir, kind = null) {
     const v = new THREE.Vector3();
     if (dir) v.copy(dir).multiplyScalar(speed);
-    else { v.set(tx - x, ty - y, tz - z); const d = v.length(); v.multiplyScalar(speed / d); v.y += 7.5 * d / speed; } // aim a little high (they drop)
-    const m = new THREE.Mesh(this.arrowGeo, this.arrowMat); m.position.set(x, y, z); this.scene.add(m);
-    this.arrows.push({ m, v, dmg, fromPlayer, t: 0 });
+    else { v.set(tx - x, ty - y, tz - z); const d = v.length(); v.multiplyScalar(speed / d); if (kind !== 'fire') v.y += 7.5 * d / speed; } // aim a little high (they drop)
+    if (!this.orbGeo) { this.orbGeo = new THREE.SphereGeometry(1, 8, 6); this.webMat = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }); this.fireMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a }); }
+    const m = kind ? new THREE.Mesh(this.orbGeo, kind === 'web' ? this.webMat : this.fireMat) : new THREE.Mesh(this.arrowGeo, this.arrowMat);
+    if (kind) m.scale.setScalar(kind === 'fire' ? 0.38 : 0.25);
+    m.position.set(x, y, z); this.scene.add(m);
+    this.arrows.push({ m, v, dmg, fromPlayer, t: 0, kind });
   }
   moveArrows(dt, players) {
     this.arrows = this.arrows.filter(a => {
-      a.t += dt; a.v.y -= 15 * dt; a.m.position.addScaledVector(a.v, dt); a.m.lookAt(tmp.copy(a.m.position).add(a.v));
+      a.t += dt; if (a.kind !== 'fire') a.v.y -= 15 * dt; a.m.position.addScaledVector(a.v, dt); a.m.lookAt(tmp.copy(a.m.position).add(a.v));
       const P = a.m.position; let done = a.t > 4 || this.solid(P.x, P.y, P.z);
       if (!done && a.fromPlayer) for (const c of this.list) { if (c.hp > 0 && Math.hypot(P.x - c.pos.x, P.z - c.pos.z) < 0.6 * c.K.size + 0.3 && P.y > c.pos.y && P.y < c.pos.y + 2 * c.K.size) { this.hit(c, a.dmg, a.v.x * 0.2, a.v.z * 0.2); if (this.hooks.arrowHit) this.hooks.arrowHit(); done = true; break; } }
-      if (!done && !a.fromPlayer) for (const p of players) { if (Math.hypot(P.x - p.pos.x, P.z - p.pos.z) < 0.6 && P.y > p.pos.y && P.y < p.pos.y + 1.9) { this.hooks.hurtPlayer(p, a.dmg, { pos: P.clone().addScaledVector(tmp.copy(a.v).normalize(), -4), arrow: true }); done = true; break; } }
+      if (!done && !a.fromPlayer) for (const p of players) { if (Math.hypot(P.x - p.pos.x, P.z - p.pos.z) < 0.6 && P.y > p.pos.y && P.y < p.pos.y + 1.9) { this.hooks.hurtPlayer(p, a.dmg, { pos: P.clone().addScaledVector(tmp.copy(a.v).normalize(), -4), arrow: true, kind: a.kind }); done = true; break; } }
       if (done) this.scene.remove(a.m);
       return !done;
     });

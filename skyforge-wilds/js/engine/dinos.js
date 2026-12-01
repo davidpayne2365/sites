@@ -36,7 +36,7 @@ const box = (w, h, d) => { const k = `${w},${h},${d}`; if (!geo.has(k)) geo.set(
 function part(g, w, h, d, m, x, y, z) { const o = new THREE.Mesh(box(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; }
 
 // The model. Forward is -z; the feet stand at y = 0.
-function build(sp) {
+export function buildDino(sp) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.scale.setScalar(sp.s);
   const lam = c => new THREE.MeshLambertMaterial({ color: c });
   const skin = lam(sp.skin), belly = lam(sp.belly), mark = lam(sp.mark), dark = lam(0x2a2420), eye = lam(0x141414), bone = lam(0xe8dcc0);
@@ -151,7 +151,7 @@ export class Dinos {
       const sp = SPECIES[d.sp];
       let m = this.meshes.get(d.id);
       if (!m) {
-        m = build(sp); this.scene.add(m); this.meshes.set(d.id, m);
+        m = buildDino(sp); this.scene.add(m); this.meshes.set(d.id, m);
         const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture((label(d, sp), d.cv)), depthWrite: false }));
         tag.scale.set(6, 1, 1); this.scene.add(tag); m.userData.tag = tag; d.shownHp = d.hp;
       }

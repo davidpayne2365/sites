@@ -467,6 +467,8 @@ function hurtPlayer(p, dmg, from) {
       dmg *= 0.3; sfx('click'); skills.add('armour', dmg * 0.3);
     }
   }
+  if (from && from.kind === 'web') { p.webT = 2.5; if (p.slot === 0) notice('Webbed! You slow down'); }
+  if (from && (from.kind === 'fire' || from.elite === 'Fiery')) p.burnT = 3;
   if (p.dino) { // riding: your dinosaur takes the blow
     const d = p.dino, sp = SPECIES[d.sp];
     if (dinos.hurt(d, dmg * (1 - 0.3 * skills.f('riding')))) {
@@ -513,7 +515,8 @@ function updateCombat(dt) {
   for (const p of locals) {
     const max = maxHp();
     if (p.hp === undefined) p.hp = max;
-    p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.comboT = Math.max(0, (p.comboT || 0) - dt);
+    p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.webT = Math.max(0, (p.webT || 0) - dt);
+    if (p.burnT > 0) { p.burnT -= dt; if (p.hp > 0) hurtPlayer(p, 5 * dt, null); } // on fire p.comboT = Math.max(0, (p.comboT || 0) - dt);
     p.dodgeT = Math.max(0, (p.dodgeT || 0) - dt); p.iframes = Math.max(0, (p.iframes || 0) - dt); p.dodgeCd = Math.max(0, (p.dodgeCd || 0) - dt); p.slipT = Math.max(0, (p.slipT || 0) - dt);
     { const b = !!(p.blockMouse || p.blockPad || (p.slot === 0 && touchBlock)) && p.hp > 0; if (b && !p.blocking) p.blockT = 0; p.blocking = b; p.blockT = (p.blockT || 0) + dt; }
     p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
@@ -1717,7 +1720,7 @@ function updatePlayer(p, dt) {
     p.sneaking = !swim && !mount && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (mount) sp *= 1 + 0.3 * skills.f('riding');
-    else sp *= (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
+    else sp *= (p.webT > 0 ? 0.45 : 1) * (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
     p.wishX = wish.x; p.wishZ = wish.z;
     if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
     if (swim) {

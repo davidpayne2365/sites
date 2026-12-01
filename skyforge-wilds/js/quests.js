@@ -68,7 +68,7 @@ export class Quests {
   // Where the boss is waiting right now (for the creatures to place).
   targets() {
     const s = this.state;
-    if (s.phase === 'go') { const t = this.steps[s.step]; return [{ key: t.key, x: t.x, z: t.z, y: t.y, item: t.item, t: s.step / this.steps.length }]; }
+    if (s.phase === 'go') { const t = this.steps[s.step]; return [{ key: t.key, x: t.x, z: t.z, y: t.y, item: t.item, kind: t.kind, t: s.step / this.steps.length }]; }
     if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) return [{ key: 'final', x: g.inside[0], z: g.inside[2], y: g.inside[1], item: 'the Skyforge Hammer', king: true }]; }
     return [];
   }
