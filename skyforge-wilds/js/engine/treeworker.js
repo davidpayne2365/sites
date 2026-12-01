@@ -4,6 +4,7 @@
 import { hash, hashf, fbm2, GROUND } from '../gen/util.js';
 import { groundAt, siteOf, trailAt, WATER, SNOW, mountSites } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
+import { coastClear } from '../gen/coast.js';
 
 const T = 64, G = GROUND, KINDS = [1, 1, 2, 0, 1, 3];
 const sites = new Map();
@@ -31,7 +32,7 @@ function tile(tx, tz, seed) {
     if (g > SNOW + (fbm2(x / 40, z / 40, seed + 71, 2) - 0.5) * 26 - 12) continue;
     const tr = trailAt(x, z, seed); if (tr && (tr.d < tr.half + 3 || (tr.pave && Math.abs(tr.h - g) < 1.5))) continue;
     if (near.some(s => x >= s.x0 - 10 && x <= s.x1 + 10 && z >= s.z0 - 10 && z <= s.z1 + 10)) continue;
-    if (doors.some(m => Math.abs(x - m.x) < 26 && Math.abs(z - m.z) < 26)) continue;
+    if (doors.some(m => Math.abs(x - m.x) < 26 && Math.abs(z - m.z) < 26) || coastClear(x, z, seed)) continue;
     const kind = g > G + 55 ? 0 : KINDS[hash(x, z, seed, 0x7ef) % 6];
     out.push(x, g, z, kind, 0.85 + hashf(x, z, seed, 0x7f0) * 0.5);
   }

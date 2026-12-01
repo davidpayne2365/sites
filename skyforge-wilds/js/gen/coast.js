@@ -31,6 +31,13 @@ export function coastPlan(seed) {
   return plan;
 }
 
+// No trees right by the lighthouse or in front of the tunnel's mouths.
+export function coastClear(x, z, seed) {
+  const P = coastPlan(seed); if (!P) return false;
+  const near = (px, pz, r) => (x - px) ** 2 + (z - pz) ** 2 < r * r;
+  return near(P.ax, P.az, 20) || near(P.bx, P.bz, 20) || (P.light && near(P.light.x, P.light.z, 26));
+}
+
 export function buildCoast(vol, seed) {
   const P = coastPlan(seed); if (!P) return;
   const { ax, az, bx, bz, ux, uz, ha, hb, len } = P;

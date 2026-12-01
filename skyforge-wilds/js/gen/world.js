@@ -7,7 +7,7 @@ import { B, plantFor, tree, bush } from './decor.js';
 import { buildFeature } from './features.js';
 import { buildCity } from './city.js';
 import { buildMountains } from './mountain.js';
-import { buildCoast } from './coast.js';
+import { buildCoast, coastClear } from './coast.js';
 
 const G = GROUND;
 let ids = null;
@@ -90,7 +90,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     }
     if (wet) { vol.fill(x, g, z, x, WATER - 1, z, I.water); return; }
     // 2. Life: forests in patches (pines up high), bushes, grass and flowers on the open slopes.
-    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < tr.half + 3) || x * x + z * z < 255 * 255 || ((Math.abs(x) < 10 || Math.abs(z) < 10) && x * x + z * z < 352 * 352) || nearDoor(x, z)) return;
+    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < tr.half + 3) || x * x + z * z < 255 * 255 || ((Math.abs(x) < 10 || Math.abs(z) < 10) && x * x + z * z < 352 * 352) || nearDoor(x, z) || coastClear(x, z, seed)) return;
     const forest = fbm2(x / 260, z / 260, seed + 91, 3), lush = 0.5 + forest;
     const r = hashf(x, z, seed, 0x7ee);
     const dens = forest > 0.55 ? 0.03 : forest > 0.45 ? 0.008 : 0.0015;

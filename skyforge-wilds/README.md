@@ -21,7 +21,7 @@ door opens for the Mountain King.
 | `engine/townsfolk.js` | The White City's people: strollers who chat (E / A / tap), and travellers pushing carts along the roads; foes attack them and they can die |
 | `engine/creatures.js` | Goblins, orcs, archers, skeletons, spiders, trolls, mages, golems, wild raptors, a wild T-rex, warlords, the king, wargs, elites; each kind of place has its own guards; wind-ups, blocking, leaps, herbs, health bars |
 | `engine/` (rest) | Chunks, mesher and worker (voxel engine), far land and far castles, map, music and sound, inventory (torches + gear), treasure chests, gates |
-| `gen/` | World generation: `terrain.js` (heights, trails, roads), `world.js`, `castle.js`, `city.js`, `mountain.js` (dwarven halls, sealed gate), `features.js` (small places), `maze.js` (region clearings and gate openings), `paths_pre.js` (built by `tools/build-paths.mjs`) |
+| `gen/` | World generation: `terrain.js` (heights, trails, roads), `world.js`, `castle.js`, `city.js`, `mountain.js` (dwarven halls, sealed gate), `coast.js` (the great tunnel to the coast, the lighthouse), `features.js` (small places), `maze.js` (region clearings and gate openings), `paths_pre.js` (built by `tools/build-paths.mjs`) |
 
 ## Controls
 Keyboard: WASD, mouse, Space jump/glide, left click attack, right click block, R dodge roll, C sneak, E talk/open, K skills, M map, F get on / off your dinosaur.
