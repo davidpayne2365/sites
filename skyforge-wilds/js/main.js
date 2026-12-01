@@ -11,6 +11,7 @@ import { Treasure } from './engine/treasure.js';
 import { Dinos, SPECIES } from './engine/dinos.js';
 import { FarTrees } from './engine/fartrees.js';
 import { Weather } from './engine/weather.js';
+import { Townsfolk } from './engine/townsfolk.js';
 import { Loot, makeItem } from './engine/loot.js';
 import { ExploreMap } from './engine/map.js';
 import { DaySky } from './engine/sky.js';
@@ -396,8 +397,17 @@ let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => skills.add('stealth', dt * 0.5),
-  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => lootDrop(c), campCleared: (camp, pos) => campCleared(camp, pos), bossTargets: () => quests.targets(),
+  hurtPlayer: (p, dmg, from) => (p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => healPlayer(p, f), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => lootDrop(c), campCleared: (camp, pos) => campCleared(camp, pos), bossTargets: () => quests.targets(),
   busy: p => quests.dlg.open,
+} });
+// The people of the White City (see townsfolk.js): strollers, and travellers with carts on the roads. They can die.
+const townsfolk = new Townsfolk({ scene, world, seed: CFG.seed, hooks: {
+  sfx: k => sfx(k),
+  died: f => {
+    const p0 = locals[0], near = p0 && Math.hypot(f.pos.x - p0.pos.x, f.pos.z - p0.pos.z) < 150;
+    if (near) toast(`${f.name} the ${f.role} was killed!`);
+    if (f.travel && Math.random() < 0.6) loot.drop(makeItem(randomSlot(), rollRarity(), Math.max(0, Math.min(1, (Math.hypot(f.pos.x, f.pos.z) - 400) / 1200))), f.pos.x, f.pos.y, f.pos.z); // (the goods spill from the cart)
+  },
 } });
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
 const dinos = new Dinos(scene, {
@@ -605,7 +615,8 @@ function updateCombat(dt) {
     if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * (1 + (loot.stats().fx.regen || 0)) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
   }
-  creatures.update(dt, locals.filter(p => p.ready), dinos.targets());
+  creatures.update(dt, locals.filter(p => p.ready), locals[0] ? [...dinos.targets(), ...townsfolk.targets(locals[0].pos.x, locals[0].pos.z)] : dinos.targets());
+  townsfolk.update(dt, locals[0]);
   loot.update(dt, locals.filter(p => p.ready));
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
@@ -629,6 +640,7 @@ function updateCombat(dt) {
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
   talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+  else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
   else if (nearSmith(p0) && !loot.isOpen) { talkPrompt.hidden = false; talkPrompt.textContent = 'Use Brenna\'s forge (E / A / tap)'; talkPrompt.onclick = () => openForge(); }
@@ -1027,7 +1039,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.style.opacity = 0; }, 2200);
 }
 
-window.Game = { creatures, dinos, farTrees, loot, weather, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
+window.Game = { creatures, townsfolk, dinos, farTrees, loot, weather, quests, skills, signposts, sealed, world, net, players: remotePlayers, locals, BLOCKS, BID, CFG, renderer, scene, treasure, textures, exploreMap, daySky, farStructs, music, gates, viewAuto, roar: () => playRoar(), setSky: id => setSky(id), get inv() { return inv; }, break: () => breakBlock(locals[0]), use: () => useAction(locals[0]), mount: (i = 0) => toggleMount(locals[i]), addPlayer: () => addLocal(), home: () => goHome(locals[0]), get player() { return locals[0]; } };
 function savedSpot() {
   try { const s = JSON.parse(localStorage.getItem('skyforge.wilds.pos.v1') || 'null'); if (s && s.seed === CFG.seed) return { pos: new THREE.Vector3(s.x, s.y, s.z), yaw: s.yaw }; } catch (e) { /* ignore */ }
   return null;
@@ -1451,6 +1463,7 @@ const nearSmith = p => Math.hypot(p.pos.x - SMITH.x, p.pos.z - SMITH.z) < 4.5 &&
 function openForge() { loot.atForge = true; openGear(); }
 function useAction(p) {
   if (nearSmith(p)) { openForge(); return; }
+  { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
   if (targetIsChest(p)) openChest(p);
 }
@@ -1786,6 +1799,7 @@ function updatePlayer(p, dt) {
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
     if (pressed(PAD.A) && p.slot === 0 && nearSmith(p)) { openForge(); return; }
+    if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
