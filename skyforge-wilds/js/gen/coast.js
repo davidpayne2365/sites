@@ -126,7 +126,7 @@ function wreck(vol, C, seed) {
 // by glowing crystals, and a chamber at the back where the smugglers left their hoard.
 function seaCave(vol, C, seed) {
   const { x: cx, z: cz, ux, uz } = C, R = 17, vx = -uz, vz = ux;
-  const rock = B('Dark Rock'), moss = B('Mossy Rock'), water = B('Water'), sand = B('Damp Beach Sand'), glow = B('Mese Lamp'), coral = [B('Cyan Coral'), B('Pink Coral')];
+  const rock = B('Gray Rocks'), moss = B('Lichen Rock'), water = B('Water'), sand = B('Damp Beach Sand'), glow = B('Mese Lamp'), coral = [B('Cyan Coral'), B('Pink Coral')];
   vol.each(cx - R - 6, cz - R - 6, cx + R + 6, cz + R + 6, (x, z) => {
     const dx = x + 0.5 - cx, dz = z + 0.5 - cz, q = Math.hypot(dx, dz) / (R * (0.8 + 0.4 * fbm2(x / 9, z / 9, seed + 5, 2)));
     if (q >= 1) return;
