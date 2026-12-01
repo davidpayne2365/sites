@@ -433,11 +433,13 @@ function giftDino(k, quiet) {
 }
 const mkHud = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:20;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const hpBar = mkHud('left:50%;bottom:78px;transform:translateX(-50%);width:200px;height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden');
+hpBar.id = 'hpBar';
 hpBar.innerHTML = '<div style="height:100%;width:100%;background:linear-gradient(#e0574f,#a3241e)"></div>'; hpBar.hidden = true;
 const bossBar = mkHud('left:50%;top:74px;transform:translateX(-50%);width:min(420px,80vw);color:#fff;font:700 13px system-ui;text-align:center;text-shadow:0 1px 3px #000');
 bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px"><div style="height:100%;width:100%;background:#c0392b"></div></div>'; bossBar.hidden = true;
-const bossFill = bossBar.lastChild.firstChild;
+const bossFill = bossBar.lastChild.firstChild; bossBar.id = 'bossBar';
 const dinoBar = mkHud('left:50%;bottom:92px;transform:translateX(-50%);width:200px;color:#dff5d8;font:700 11px system-ui;text-align:center;text-shadow:0 1px 2px #000');
+dinoBar.id = 'dinoBar';
 dinoBar.innerHTML = '<div></div><div style="height:8px;border-radius:5px;background:rgba(0,0,0,.45);overflow:hidden;margin-top:2px"><div style="height:100%;width:100%;background:linear-gradient(#7be06a,#3f9a35)"></div></div>'; dinoBar.hidden = true;
 const blockFx = mkHud('inset:0;box-shadow:inset 0 0 70px rgba(90,160,255,.55);opacity:0;transition:opacity .08s');
 const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
@@ -624,7 +626,7 @@ function updateCombat(dt) {
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
   bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.maxHp) + '%'; bossBar.firstChild.textContent = b.K.name; }
   if (rideBtn) rideBtn.style.display = dinos.list.length ? '' : 'none';
-  dinoBar.hidden = !p0.dino;
+  dinoBar.hidden = !p0.dino; document.body.classList.toggle('riding', !!p0.dino);
   if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
   for (const p of locals) updateTame(p, dt);
   updateAbilities(dt);
@@ -1707,13 +1709,15 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
 bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
-let touchSneak = false, touchBlock = false;
+let touchSneak = false, touchBlock = false, touchRun = false;
 bindBtn('bDodge', () => dodge(locals[0]));
 bindBtn('bBlock', () => { touchBlock = true; }, () => { touchBlock = false; });
-bindBtn('bSneak', () => { touchSneak = !touchSneak; toast(touchSneak ? 'Sneaking' : 'Not sneaking'); });
+bindBtn('bSneak', () => { touchSneak = !touchSneak; if (touchSneak) { touchRun = false; document.getElementById('bRun').classList.remove('on'); } toast(touchSneak ? 'Sneaking' : 'Not sneaking'); });
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
 bindBtn('bRide', () => toggleMount(locals[0]));
+// RUN: tap once to run (on foot or riding), tap again to stop. Nothing to hold down.
+bindBtn('bRun', () => { touchRun = !touchRun; if (touchRun) touchSneak = false; document.getElementById('bRun').classList.toggle('on', touchRun); toast(touchRun ? 'Running' : 'Walking'); });
 setInterval(() => document.body.classList.toggle('hasride', dinos.list.length > 0), 1000);
 
 // ---------------------------------------------------------------------------
@@ -1834,8 +1838,8 @@ function updatePlayer(p, dt) {
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
     p.sneaking = !swim && !mount && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
-    else if (mount) sp *= 1 + 0.3 * skills.f('riding');
-    else sp *= (p.sprint && !p.sneaking && !p.blocking ? 1.55 : 1) * (p.webT > 0 ? 0.45 : 1) * (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
+    else if (mount) sp *= (1 + 0.3 * skills.f('riding')) * (p.sprint || (p.slot === 0 && touchRun) ? 1.35 : 1);
+    else sp *= ((p.sprint || (p.slot === 0 && touchRun)) && !p.sneaking && !p.blocking ? 1.55 : 1) * (p.webT > 0 ? 0.45 : 1) * (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
     p.wishX = wish.x; p.wishZ = wish.z;
     if (p.dodgeT > 0) { v.x = p.dodgeV.x; v.z = p.dodgeV.z; } else { v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; }
     if (swim) {
