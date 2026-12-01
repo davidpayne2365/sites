@@ -615,7 +615,9 @@ function updateCombat(dt) {
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
   const p0 = locals[0]; if (!p0) return;
-  hpBar.hidden = p0.hp >= maxHp() && !creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p0.pos) < 40);
+  // Your health: a thin bar sitting right on top of your item slots, as wide as they are.
+  hpBar.hidden = false;
+  { const hb = p0.hud.bar.getBoundingClientRect(); if (hb.width) { hpBar.style.left = hb.left + 'px'; hpBar.style.width = hb.width + 'px'; hpBar.style.bottom = (innerHeight - hb.top + 3) + 'px'; hpBar.style.transform = 'none'; hpBar.style.height = '7px'; } }
   hpBar.firstChild.style.width = (100 * p0.hp / maxHp()) + '%';
   skills.tick(dt);
   if (sealed && quests.unlocked && (gateT -= dt) <= 0) { gateT = 1; if (Math.hypot(p0.pos.x - sealed.m.x, p0.pos.z - sealed.m.z) < 90) for (const [x, y, z] of sealed.cells) if (world.isSolid(x, y, z)) world.set(x, y, z, 0); }
