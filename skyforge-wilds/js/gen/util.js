@@ -151,6 +151,5 @@ export function placeName(seed) {
   return a + b;
 }
 
-// Conquered places (clearing keys "bx0,bz0"): a castle brought down is built as a flower meadow, a dungeon, cave or
-// mine you've finished has its entrance sealed. Set by the worker from the game's saved list before generating.
+// A place's key (its clearing's corner), used to tell places apart.
 export const siteKey = c => `${c.bx0},${c.bz0}`;

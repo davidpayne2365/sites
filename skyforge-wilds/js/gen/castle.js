@@ -1054,7 +1054,6 @@ export function castleIdentity(c) {
   return { kind, name: `${S.name} of ${placeName(c.seed)}` };
 }
 let CUR_SITE = null; // the clearing being built (its final chest carries it: see building() and main.js)
-// A castle brought down: a meadow of flowers where it stood, with a stone and a gold star in the middle.
 // A castle in a giant cavern far below the labyrinth (see deep.js, which builds it at the usual height and lowers it
 // into the cavern).
 export function deepIdentity(c) {

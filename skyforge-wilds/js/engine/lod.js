@@ -134,12 +134,6 @@ export class FarStructures {
       it.meshes.push(mesh);
     }
   }
-  // A castle brought down: off the skyline now (and not planned again).
-  forget(key) {
-    for (const [k, plan] of this.plans) { const i = plan.findIndex(s => s.key === key); if (i >= 0) plan.splice(i, 1); void k; }
-    const it = this.items.get(key); if (it) { this.drop(it); this.items.delete(key); }
-    for (const k of [2, 4, 8]) { this.cache.delete(key + '|' + k); idbDel(`${CACHE_VERSION}|${this.seed}|${key}|${k}`); }
-  }
   drop(it) { for (const m of it.meshes) { this.scene.remove(m); m.geometry.dispose(); } it.meshes = []; it.k = 0; }
   get pending() { let n = 0; for (const it of this.items.values()) if (it.want && it.want !== it.k) n++; return n; }
   get count() { let n = 0; for (const it of this.items.values()) if (it.meshes.length) n++; return n; }
