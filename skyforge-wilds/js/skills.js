@@ -78,7 +78,7 @@ export class Skills {
   open() {
     if (!this.panel) {
       const el = this.panel = document.createElement('div');
-      el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)';
+      el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;background:#1c1712';
       // (its own touches, scrolls and clicks stay here: the game underneath stops touch-scrolling)
       for (const ev of ['mousedown', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'click' && e.target === el) this.close(); }, { passive: true });
       document.body.appendChild(el);
@@ -89,10 +89,10 @@ export class Skills {
         <div style="height:6px;border-radius:4px;background:#3a3128;overflow:hidden"><div style="height:100%;width:${pct}%;background:#ffcf4a"></div></div>
         <div style="font-size:12px;opacity:.75">Grows by ${by} · ${gives}</div></div>`;
     }).join('');
-    this.panel.innerHTML = `<div style="width:min(520px,94vw);max-height:86vh;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding:0 18px 16px;border-radius:14px;background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui">
-      <div style="position:sticky;top:0;background:#1c1712;padding:14px 0 6px;display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:18px">Skills</b><span style="flex:1;text-align:right">Level ${this.level} · ${this.maxHp()} health</span><button type="button" class="skx" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
+    this.panel.innerHTML = `<div style="position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding:0 max(18px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui"><div style="max-width:760px;margin:0 auto">
+      <div style="position:sticky;top:0;background:#1c1712;padding:max(14px, env(safe-area-inset-top)) 0 6px;display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-size:18px">Skills</b><span style="flex:1;text-align:right">Level ${this.level} · ${this.maxHp()} health</span><button type="button" class="skx" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
       <div style="font-size:12px;opacity:.7;margin:2px 0 6px">Skills grow by doing. Every 10 skill-ups raise your level. Places found: ${this.seen.size} of ${this.allPlaces().length}.</div>
-      ${rows}<button type="button" class="skclose" style="margin-top:8px;padding:8px 16px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:700 14px system-ui">Close</button></div>`;
+      ${rows}<button type="button" class="skclose" style="margin-top:8px;padding:8px 16px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:700 14px system-ui">Close</button></div></div>`;
     for (const b of this.panel.querySelectorAll('.skclose, .skx')) { b.addEventListener('click', () => this.close()); b.addEventListener('touchend', e => { e.preventDefault(); this.close(); }); }
     this.panel.style.display = 'flex';
   }

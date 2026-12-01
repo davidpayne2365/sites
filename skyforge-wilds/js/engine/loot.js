@@ -121,11 +121,11 @@ export class Loot {
   cur() { return this.items()[this.sel]; }
   move(d) { const n = this.items().length; if (n) this.sel = (this.sel + d + n) % n; this.render(); }
   tab(d) { const S = ['weapon', 'armour', 'charm']; this.slot = S[(S.indexOf(this.slot) + d + 3) % 3]; this.sel = 0; this.render(); }
-  // Equip the item (what you wore goes back into the bag); on the one you wear: take it off.
+  // Equip the item: what you wore in that slot goes back into the bag.
   use(it = this.cur()) {
     if (!it) return;
-    if (this.eq[it.slot] === it) { if (this.bag.length >= 24) return; this.bag.push(it); this.eq[it.slot] = null; }
-    else { const old = this.eq[it.slot]; this.bag.splice(this.bag.indexOf(it), 1); if (old) this.bag.push(old); this.eq[it.slot] = it; }
+    if (this.eq[it.slot] === it) return; // (already on: pick another to swap it out)
+    { const old = this.eq[it.slot]; this.bag.splice(this.bag.indexOf(it), 1); if (old) this.bag.push(old); this.eq[it.slot] = it; }
     this.save(); this.hooks.sfx('click'); this.sel = Math.max(0, this.items().indexOf(it)); this.render();
   }
   // Drop an item you don't want (it's gone).
@@ -137,7 +137,7 @@ export class Loot {
   open() {
     if (!this.panel) {
       const el = this.panel = document.createElement('div');
-      el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)';
+      el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;background:#1c1712';
       for (const ev of ['mousedown', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click']) el.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'click' && e.target === el) this.close(); }, { passive: true });
       el.addEventListener('click', e => {
         const b = e.target.closest('[data-a]'); if (!b) return;
@@ -157,7 +157,7 @@ export class Loot {
       const r = this.r3 = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
       r.outputColorSpace = THREE.SRGBColorSpace;
       const sc = this.sc3 = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff4e0, 0x3a3024, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(1, 2, 2); sc.add(d);
-      this.cam3 = new THREE.PerspectiveCamera(30, 0.75, 0.1, 30); this.cam3.position.set(0, 1.25, 5.2); this.cam3.lookAt(0, 1.0, 0);
+      this.cam3 = new THREE.PerspectiveCamera(30, 0.75, 0.1, 30); this.cam3.position.set(0, 1.1, 6.0); this.cam3.lookAt(0, 0.98, 0);
     }
     const key = ['weapon', 'armour', 'charm'].map(s => (this.eq[s] ? this.eq[s].uid : '-')).join('|');
     if (key === this.figKey) return; this.figKey = key;
@@ -206,7 +206,7 @@ export class Loot {
       const btn = (a, t, dark) => `<button type="button" data-a="${a}" data-i="${this.sel}" style="padding:8px 12px;border:0;border-radius:9px;background:${dark ? '#4a3a30' : '#ffcf4a'};color:${dark ? '#f6eedd' : '#2a1e0c'};font:700 13px system-ui">${t}</button>`;
       card = `<div style="font-weight:800;color:${R.col};font-size:15px">${it.name}</div><div style="font-size:12px;opacity:.75;margin-bottom:6px">${R.name} ${label[it.slot].toLowerCase()} · level ${it.lvl}${same ? ' · equipped' : ''}</div>
         <div style="font-size:13px">${rows}</div>${fx}
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${same ? btn('use', 'Take off', true) : btn('use', 'Equip') + btn('toss', 'Drop', true)}</div>`;
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${same ? '<span style="font-size:12px;opacity:.7">Equipped · choose another to swap it</span>' : btn('use', 'Equip') + btn('toss', 'Drop', true)}</div>`;
     }
     const tabs = ['weapon', 'armour', 'charm'].map(s => { const e = this.eq[s], on = s === this.slot;
       return `<button type="button" data-a="slot" data-s="${s}" style="flex:1;min-width:0;padding:8px 6px;border-radius:10px;border:2px solid ${on ? '#ffcf4a' : 'transparent'};background:${on ? '#3a2e22' : '#2a231b'};color:#f6eedd;font:700 13px system-ui;text-align:left">
@@ -216,7 +216,7 @@ export class Loot {
         <span style="font-size:20px">${icon[x.b] || '•'}</span><div style="flex:1;min-width:0"><div style="font-weight:700;color:${R.col};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.name}</div>
         <div style="font-size:11px;opacity:.7">${statText(x)}${x.fx.length ? ' · ' + x.fx.length + ' effect' + (x.fx.length > 1 ? 's' : '') : ''}</div></div>${isW ? '<span style="font-size:11px;color:#ffcf4a">EQUIPPED</span>' : ''}</div>`; }).join('');
     const fxAll = Object.entries(S.fx).map(([k, v]) => fxText({ k, v })).join(' · ');
-    this.panel.innerHTML = `<div style="width:min(860px,96vw);max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 14px 14px;border-radius:14px;background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui">
+    this.panel.innerHTML = `<div style="position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui"><div style="max-width:1100px;margin:0 auto">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:18px;flex:1">Equipment</b><span style="font-size:12px;opacity:.85">Bag ${this.bag.length}/24</span><button type="button" data-a="close" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
       <div style="display:flex;flex-wrap:wrap;gap:14px">
         <div style="flex:1 1 230px;min-width:0;background:#241d16;border-radius:12px;padding:10px">
@@ -229,14 +229,14 @@ export class Loot {
         </div>
         <div style="flex:2 1 320px;min-width:0">
           <div style="display:flex;gap:6px">${tabs}</div>
-          <div style="max-height:34vh;overflow:auto;margin-top:6px">${rowsHtml || `<div style="opacity:.6;padding:8px">No ${label[this.slot].toLowerCase()} yet.</div>`}</div>
+          <div style="max-height:48vh;overflow:auto;margin-top:6px">${rowsHtml || `<div style="opacity:.6;padding:8px">No ${label[this.slot].toLowerCase()} yet.</div>`}</div>
           <div style="margin-top:8px;padding:10px;border-radius:12px;background:#241d16">${card}</div>
         </div>
       </div>
-      <div style="font-size:11px;opacity:.55;margin-top:8px">Tap or click an item to equip it. Controller: LB / RB slot · ↑ ↓ choose · A equip · X drop · B close. Keyboard: ← → slot · ↑ ↓ · Enter · X drop · Esc</div></div>`;
+      <div style="font-size:11px;opacity:.55;margin-top:8px">Tap or click an item to equip it. Controller: LB / RB slot · ↑ ↓ choose · A equip · X drop · B close. Keyboard: ← → slot · ↑ ↓ · Enter · X drop · Esc</div></div></div>`;
     // the 3D character
     this.figure();
-    const holder = this.panel.querySelector('.fig'), small = innerWidth < 640, w = small ? 130 : 190, hh = small ? 170 : 250;
+    const holder = this.panel.querySelector('.fig'), small = innerWidth < 640, w = small ? 150 : 260, hh = small ? 190 : 340;
     this.r3.setSize(w, hh); this.cam3.aspect = w / hh; this.cam3.updateProjectionMatrix(); holder.appendChild(this.r3.domElement);
     if (this.hero) this.r3.render(this.sc3, this.cam3);
     const on = this.panel.querySelector(`[data-a="pick"][data-i="${this.sel}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
