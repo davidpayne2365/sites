@@ -2,7 +2,7 @@
 // castles, gardens and underground systems. Pure function of (seed, box): any worker gets identical results.
 import { Vol, GROUND, H, hash, hashf, fbm2, mix, RNG } from './util.js';
 import { regionPlan, isWall, clearingAt, RS, RC, P } from './maze.js';
-import { groundAt, siteOf, trailAt, TRAIL_HALF, WATER, SNOW } from './terrain.js';
+import { groundAt, siteOf, trailAt, TRAIL_HALF, WATER, SNOW, mountSites } from './terrain.js';
 import { B, plantFor, tree, bush, monument, chestId, lampPost, plantIds } from './decor.js';
 import { buildFeature } from './features.js';
 import { buildCity } from './city.js';
@@ -66,6 +66,8 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   for (let rz = Math.floor((z0 - 200) / RS); rz <= Math.floor((vol.z1 + 200) / RS); rz++)
     for (let rx = Math.floor((x0 - 200) / RS); rx <= Math.floor((vol.x1 + 200) / RS); rx++) { const s = siteOf(rx, rz, seed); if (s) near.push({ s, rx, rz }); }
   const onSite = (x, z, m) => near.some(({ s }) => x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m);
+  const doors = mountSites(seed).filter(m => vol.overlaps(m.x - 40, m.z - 40, m.x + 40, m.z + 40));
+  const nearDoor = (x, z) => doors.some(m => Math.abs(x - m.x) < 26 && Math.abs(z - m.z) < 26); // the ledges stay clear
   if (!(opts && opts.noLand)) vol.each(x0, z0, vol.x1, vol.z1, (x, z) => {
     const g = hAt(x, z);
     const slope = Math.max(Math.abs(hAt(x + 1, z) - hAt(x - 1, z)), Math.abs(hAt(x, z + 1) - hAt(x, z - 1)));
@@ -84,7 +86,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     vol.set(x, g - 1, z, top);
     if (wet) { vol.fill(x, g, z, x, WATER - 1, z, I.water); return; }
     // 2. Life: forests in patches (pines up high), bushes, grass and flowers on the open slopes.
-    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < tr.half + 3) || x * x + z * z < 255 * 255) return;
+    if (top !== I.floor || onSite(x, z, 10) || (tr && tr.d < tr.half + 3) || x * x + z * z < 255 * 255 || nearDoor(x, z)) return;
     const forest = fbm2(x / 260, z / 260, seed + 91, 3), lush = 0.5 + forest;
     const r = hashf(x, z, seed, 0x7ee);
     const dens = forest > 0.55 ? 0.03 : forest > 0.45 ? 0.008 : 0.0015;
