@@ -13,7 +13,7 @@ const PRE = {
   seed,
   check: [[0, 0], [700, -300], [-1200, 900], [1500, 1500], [-1800, -400], [300, 1650], [-640, -1500], [2000, 100]].map(([x, z]) => [x, z, r2(rawHeight(x, z, seed))]),
   sites: [[0, 0], [2, -1], [-3, 2], [4, 3], [-1, -4], [5, -2]].map(([rx, rz]) => { const s = siteBase(rx, rz, seed); return [rx, rz, s ? s.h : null]; }),
-  trails: trailsFor(seed).map(t => ({ segs: segs(t.segs), T: Array.from(t.T, r2), n: t.n, box: t.box.map(r2), top: t.top.map(r2), ph: r2(t.ph), topR: t.topR })),
+  trails: trailsFor(seed).map(t => ({ segs: segs(t.segs), T: Array.from(t.T, r2), n: t.n, box: t.box.map(r2), top: t.top ? t.top.map(r2) : null, ph: t.top ? r2(t.ph) : null, topR: t.top ? t.topR : null, mount: t.mount ?? null })),
   roads: roadsFor(seed).map(r => ({ segs: segs(r.segs), T: Array.from(r.T, r2), n: r.n })),
   spawn: spawnPoint(seed),
 };

@@ -2,7 +2,7 @@
 // files to download). Camps guard the gates of the valley's places, tougher the farther you go from the city; quest
 // bosses wait at their quest's target. Only creatures near a player exist and think, so far-off camps cost nothing.
 import * as THREE from 'three';
-import { siteOf, groundY } from '../gen/terrain.js';
+import { siteOf, groundY, mountSites } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
 
 export const KINDS = {
@@ -71,6 +71,8 @@ export class Creatures {
       const team = [['goblin', 'goblin'], ['goblin', 'goblin', 'archer'], ['goblin', 'orc', 'archer', 'goblin'], ['orc', 'orc', 'archer', 'archer', 'goblin']][tier];
       out.push({ key: `${c.bx0},${c.bz0}`, x, z, team: small ? team.slice(1) : team });
     }
+    // Guards on the ledge in front of each dwarven door.
+    for (const m of mountSites(this.seed)) if (Math.hypot(m.x - px, m.z - pz) < 220) out.push({ key: 'mount' + m.k, x: m.x + m.ax * 10, z: m.z + m.az * 10, team: ['orc', 'archer', 'orc', 'goblin'] });
     for (const b of this.hooks.bossTargets()) out.push({ key: 'boss:' + b.key, x: b.x, z: b.z, team: ['warlord', 'orc', 'archer', 'goblin'], boss: b });
     return out;
   }

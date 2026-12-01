@@ -61,6 +61,43 @@ export function rawHeight(x, z, seed) {
   return Math.max(4, Math.min(H - 8, h));
 }
 
+// Mountainside places: a dwarven door carved into the inner slope of the ring, with a flat ledge in front of it, all
+// round the valley. Each faces the valley along one axis (ax, az), so its halls can be carved square to the blocks.
+export const MOUNT_N = 12;
+const mountCache = new Map();
+export function mountSites(seed) {
+  if (mountCache.has(seed)) return mountCache.get(seed);
+  const out = [];
+  for (let k = 0; k < MOUNT_N; k++) {
+    let found = null;
+    // Up the slope along this direction (or a little to either side) for the first spot with a real rock face behind.
+    for (const off of [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21]) {
+      const th = (k + 0.5) * Math.PI * 2 / MOUNT_N + off, ux = Math.cos(th), uz = Math.sin(th);
+      let ax = 0, az = 0; if (Math.abs(ux) > Math.abs(uz)) ax = -Math.sign(ux); else az = -Math.sign(uz);
+      for (let d = 900; d <= 1750 && !found; d += 4) {
+        const x = Math.round(ux * d), z = Math.round(uz * d), h0 = Math.round(rawHeight(x + ax * 10, z + az * 10, seed));
+        if (h0 < G + 25 || h0 > G + 190) continue;
+        if (rawHeight(x - ax * 10, z - az * 10, seed) >= h0 + 13 && rawHeight(x - ax * 40, z - az * 40, seed) >= h0 + 20) found = { x, z, h0, ax, az };
+      }
+      if (found) break;
+    }
+    if (found) out.push({ ...found, k, type: ['hall', 'forge', 'deep'][k % 3], seed: (seed * 7919 + k * 104729) >>> 0 });
+  }
+  mountCache.set(seed, out);
+  return out;
+}
+// The ledge in front of each door: flat at the door's height, blending back into the mountainside round its edges.
+function mountLedges(x, z, seed, h) {
+  for (const m of mountSites(seed)) {
+    const dx = x - m.x, dz = z - m.z; if (dx * dx + dz * dz > 50 * 50) continue;
+    const along = dx * m.ax + dz * m.az, across = Math.abs(dx * -m.az + dz * m.ax);
+    if (along < -0.5) continue; // the mountain behind the door stays as it is: the rock face
+    const e = Math.max(along - 18, across - 11, 0);
+    if (e < 14) h = m.h0 + (h - m.h0) * sm(0, 14, e);
+  }
+  return h;
+}
+
 // The castle (or spawn courtyard) of a region, with the height of the plateau it stands on, or null.
 const sites = new Map();
 function siteBase(rx, rz, seed) {
@@ -102,6 +139,7 @@ export function siteOf(rx, rz, seed) {
 const BLEND = 44; // how far a plateau eases back into the hills around it
 export function groundAt(x, z, seed) {
   let h = rawHeight(x, z, seed);
+  h = mountLedges(x, z, seed, h);
   // Trails cut into the slope: flat across, easing back into the mountainside at their edges.
   // The city's island and its lake.
   const dc = Math.hypot(x, z);
@@ -130,6 +168,51 @@ export const groundY = (x, z, seed) => Math.round(groundAt(x, z, seed));
 // It is cut into the slope (or built up over dips), 5 blocks wide, and ends on the levelled summit.
 const TRAILS = 4, GRADE = 0.4, LEG_W = 42, LEG_D = 46, HALF = 2.5, EDGE = 6;
 const trailCache = new Map();
+// The cheapest walk from (sx, sz) to (px, pz): the route, its segments, and the ground height every block along it.
+function routeTrail(seed, sx, sz, px, pz) {
+  // The route: the cheapest walk over a coarse map of the mountains from the foot to the peak, where climbing
+  // faster than GRADE costs a lot extra. It finds ridges and winds back and forth by itself, like a real trail.
+  const st = 8, pad = 240;
+  const gx0 = Math.min(sx, px) - pad, gz0 = Math.min(sz, pz) - pad;
+  const GW = Math.ceil((Math.max(sx, px) + pad - gx0) / st) + 1, GD = Math.ceil((Math.max(sz, pz) + pad - gz0) / st) + 1, N = GW * GD;
+  const hg = new Float32Array(N);
+  for (let j = 0; j < GD; j++) for (let i = 0; i < GW; i++) hg[i + j * GW] = rawHeight(gx0 + i * st, gz0 + j * st, seed);
+  const cost = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1);
+  const s0i = Math.round((sx - gx0) / st) + Math.round((sz - gz0) / st) * GW, gi = Math.round((px - gx0) / st) + Math.round((pz - gz0) / st) * GW;
+  const heap = [[0, s0i]]; cost[s0i] = 0;
+  const push = e => { heap.push(e); let i = heap.length - 1; while (i > 0) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
+  while (heap.length) {
+    const [c, u] = pop(); if (c > cost[u]) continue; if (u === gi) break;
+    const ui = u % GW, uj = (u / GW) | 0;
+    for (const [di, dj] of DIRS) {
+      const vi = ui + di, vj = uj + dj; if (vi < 0 || vj < 0 || vi >= GW || vj >= GD) continue;
+      const v = vi + vj * GW, wx = gx0 + vi * st, wz = gz0 + vj * st;
+      if (Math.hypot(wx, wz) > R_EDGE - 150) continue;
+      const d = st * Math.hypot(di, dj), dh = Math.abs(hg[v] - hg[u]);
+      const nc = c + d + 40 * Math.max(0, dh - GRADE * 0.8 * d) + (hg[v] < WATER ? 30 : 0);
+      if (nc < cost[v]) { cost[v] = nc; from[v] = u; push([nc, v]); }
+    }
+  }
+  let raw = []; for (let u = gi; u >= 0; u = from[u]) raw.push([gx0 + (u % GW) * st, gz0 + ((u / GW) | 0) * st]);
+  raw.reverse(); raw[0] = [sx, sz]; raw[raw.length - 1] = [px, pz];
+  // Smooth the corners a little, then drop points that lie on a straight line.
+  for (let it = 0; it < 2; it++) raw = raw.map((p, i) => i === 0 || i === raw.length - 1 ? p : [(raw[i - 1][0] + 2 * p[0] + raw[i + 1][0]) / 4, (raw[i - 1][1] + 2 * p[1] + raw[i + 1][1]) / 4]);
+  const pts = [raw[0]];
+  for (let i = 1; i < raw.length - 1; i++) { const a = pts[pts.length - 1], b = raw[i], c = raw[i + 1]; const cr = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (Math.hypot(c[0] - a[0], c[1] - a[1]) || 1); if (cr > 1.5) pts.push(b); }
+  pts.push(raw[raw.length - 1]);
+  const segs = []; let len = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); segs.push({ ax, az, bx, bz, L, s0: len }); len += L; }
+  const n = Math.ceil(len) + 1, T = new Float32Array(n);
+  let si = 0;
+  for (let i = 0; i < n; i++) {
+    while (si < segs.length - 1 && i > segs[si].s0 + segs[si].L) si++;
+    const g = segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L));
+    T[i] = rawHeight(g.ax + (g.bx - g.ax) * t, g.az + (g.bz - g.az) * t, seed);
+  }
+  return { pts, segs, n, T };
+}
 export function trailsFor(seed) {
   if (trailCache.has(seed)) return trailCache.get(seed);
   const P = pre(seed);
@@ -147,47 +230,7 @@ export function trailsFor(seed) {
       if (h > best) { best = h; px = x; pz = z; }
     }
     for (let k = 0; k < 2; k++) { const c = [px, pz]; for (let dz = -24; dz <= 24; dz += 3) for (let dx = -24; dx <= 24; dx += 3) { const h = rawHeight(c[0] + dx, c[1] + dz, seed); if (h > best) { best = h; px = c[0] + dx; pz = c[1] + dz; } } }
-    // The route: the cheapest walk over a coarse map of the mountains from the foot to the peak, where climbing
-    // faster than GRADE costs a lot extra. It finds ridges and winds back and forth by itself, like a real trail.
-    const st = 8, pad = 240;
-    const gx0 = Math.min(sx, px) - pad, gz0 = Math.min(sz, pz) - pad;
-    const GW = Math.ceil((Math.max(sx, px) + pad - gx0) / st) + 1, GD = Math.ceil((Math.max(sz, pz) + pad - gz0) / st) + 1, N = GW * GD;
-    const hg = new Float32Array(N);
-    for (let j = 0; j < GD; j++) for (let i = 0; i < GW; i++) hg[i + j * GW] = rawHeight(gx0 + i * st, gz0 + j * st, seed);
-    const cost = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1);
-    const s0i = Math.round((sx - gx0) / st) + Math.round((sz - gz0) / st) * GW, gi = Math.round((px - gx0) / st) + Math.round((pz - gz0) / st) * GW;
-    const heap = [[0, s0i]]; cost[s0i] = 0;
-    const push = e => { heap.push(e); let i = heap.length - 1; while (i > 0) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-    const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
-    while (heap.length) {
-      const [c, u] = pop(); if (c > cost[u]) continue; if (u === gi) break;
-      const ui = u % GW, uj = (u / GW) | 0;
-      for (const [di, dj] of DIRS) {
-        const vi = ui + di, vj = uj + dj; if (vi < 0 || vj < 0 || vi >= GW || vj >= GD) continue;
-        const v = vi + vj * GW, wx = gx0 + vi * st, wz = gz0 + vj * st;
-        if (Math.hypot(wx, wz) > R_EDGE - 150) continue;
-        const d = st * Math.hypot(di, dj), dh = Math.abs(hg[v] - hg[u]);
-        const nc = c + d + 40 * Math.max(0, dh - GRADE * 0.8 * d) + (hg[v] < WATER ? 30 : 0);
-        if (nc < cost[v]) { cost[v] = nc; from[v] = u; push([nc, v]); }
-      }
-    }
-    let raw = []; for (let u = gi; u >= 0; u = from[u]) raw.push([gx0 + (u % GW) * st, gz0 + ((u / GW) | 0) * st]);
-    raw.reverse(); raw[0] = [sx, sz]; raw[raw.length - 1] = [px, pz];
-    // Smooth the corners a little, then drop points that lie on a straight line.
-    for (let it = 0; it < 2; it++) raw = raw.map((p, i) => i === 0 || i === raw.length - 1 ? p : [(raw[i - 1][0] + 2 * p[0] + raw[i + 1][0]) / 4, (raw[i - 1][1] + 2 * p[1] + raw[i + 1][1]) / 4]);
-    const pts = [raw[0]];
-    for (let i = 1; i < raw.length - 1; i++) { const a = pts[pts.length - 1], b = raw[i], c = raw[i + 1]; const cr = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (Math.hypot(c[0] - a[0], c[1] - a[1]) || 1); if (cr > 1.5) pts.push(b); }
-    pts.push(raw[raw.length - 1]);
-    const segs = []; let len = 0;
-    for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az); segs.push({ ax, az, bx, bz, L, s0: len }); len += L; }
-    const n = Math.ceil(len) + 1, T = new Float32Array(n);
-    let si = 0;
-    for (let i = 0; i < n; i++) {
-      while (si < segs.length - 1 && i > segs[si].s0 + segs[si].L) si++;
-      const g = segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L));
-      T[i] = rawHeight(g.ax + (g.bx - g.ax) * t, g.az + (g.bz - g.az) * t, seed);
-    }
+    const { pts, segs, n, T } = routeTrail(seed, sx, sz, px, pz);
     // The path hugs the ground, but never sinks below what it needs to still reach the peak at GRADE, and no
     // step is steeper than GRADE: cut into the rock where the ground is too steep, built up over dips.
     const hp = best - 1;
@@ -213,6 +256,28 @@ export function trailsFor(seed) {
     for (let i = enter(topR + 1); i < n; i++) T[i] = ph;
     const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
     out.push({ segs, T, n, box: [Math.min(...xs) - EDGE - 52, Math.min(...zs) - EDGE - 52, Math.max(...xs) + EDGE + 52, Math.max(...zs) + EDGE + 52], top, ph, topR });
+  }
+  // A path up to each mountainside place's door: from the foot of the slope below it to the front of its ledge.
+  for (const m of mountSites(seed)) {
+    const L = Math.hypot(m.x, m.z), ux = m.x / L, uz = m.z / L;
+    let S = L - 40; while (S > 650 && rawHeight(ux * S, uz * S, seed) > G + 24) S -= 10;
+    const sx = ux * S, sz = uz * S, px = m.x + m.ax * 17, pz = m.z + m.az * 17;
+    const { pts, segs, n, T } = routeTrail(seed, sx, sz, px, pz);
+    for (let i = 0; i < n; i++) T[i] = Math.max(T[i], m.h0 - GRADE * (n - 1 - i));
+    // Where it crosses a trail already made, it meets it level with that trail (the nearest piece of it).
+    { let si = 0; for (let i = 0; i < n; i++) {
+      while (si < segs.length - 1 && i > segs[si].s0 + segs[si].L) si++; const g = segs[si], t = Math.min(1, Math.max(0, (i - g.s0) / g.L));
+      const x = g.ax + (g.bx - g.ax) * t, z = g.az + (g.bz - g.az) * t; let bd = 2 * HALF + EDGE, bh = null;
+      for (const tr of out) for (const q of tr.segs) {
+        const vx = q.bx - q.ax, vz = q.bz - q.az, u = Math.min(1, Math.max(0, ((x - q.ax) * vx + (z - q.az) * vz) / (q.L * q.L)));
+        const d = Math.hypot(x - q.ax - vx * u, z - q.az - vz * u); if (d < bd) { bd = d; bh = tr.T[Math.min(tr.n - 1, Math.round(q.s0 + u * q.L))]; }
+      }
+      if (bh !== null) T[i] = bh;
+    } }
+    for (let i = 1; i < n; i++) T[i] = Math.min(Math.max(T[i], T[i - 1] - GRADE), T[i - 1] + GRADE);
+    T[n - 1] = m.h0; for (let i = n - 2; i >= 0; i--) T[i] = Math.min(Math.max(T[i], T[i + 1] - GRADE), T[i + 1] + GRADE);
+    const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+    out.push({ segs, T, n, box: [Math.min(...xs) - EDGE - 12, Math.min(...zs) - EDGE - 12, Math.max(...xs) + EDGE + 12, Math.max(...zs) + EDGE + 12], top: null, mount: m.k });
   }
   trailCache.set(seed, out);
   return out;
@@ -322,7 +387,8 @@ export function roadsFor(seed) {
 const pathCache = new Map();
 function pathsFor(seed) {
   if (pathCache.has(seed)) return pathCache.get(seed);
-  const segs = [], tops = trailsFor(seed), buckets = new Map();
+  const segs = [], tops = trailsFor(seed).filter(t => t.top), buckets = new Map();
+  for (const tr of trailsFor(seed)) if (!tr.top) for (const g of tr.segs) segs.push({ ...g, T: tr.T, n: tr.n, half: HALF });
   for (const tr of tops) for (const g of tr.segs) segs.push({ ...g, T: tr.T, n: tr.n, half: HALF });
   for (const rd of roadsFor(seed)) for (const g of rd.segs) segs.push({ ...g, T: rd.T, n: rd.n, half: ROAD_HALF });
   for (const g of segs) {
@@ -342,13 +408,15 @@ export function trailAt(x, z, seed) {
   let best = null;
   for (const tr of P.tops) {
     const dt = Math.hypot(x - tr.top[0], z - tr.top[1]);
-    if (dt < tr.topR + 3 && (!best || dt - tr.topR < best.d - best.half)) best = { h: tr.ph, d: Math.max(0, dt - tr.topR), half: 0, pave: dt < 5 }; // the levelled summit (paved only at its lookout)
+    if (dt < tr.topR + 3 && (!best || dt - tr.topR < best.score)) best = { h: tr.ph, d: Math.max(0, dt - tr.topR), half: 0, pave: dt < 5, score: dt - tr.topR }; // the levelled summit (paved only at its lookout)
   }
   const list = P.buckets.get(Math.floor(x / 32) + ',' + Math.floor(z / 32));
   if (list) for (const g of list) {
     const vx = g.bx - g.ax, vz = g.bz - g.az, t = Math.min(1, Math.max(0, ((x - g.ax) * vx + (z - g.az) * vz) / (g.L * g.L)));
     const d = Math.hypot(x - g.ax - vx * t, z - g.az - vz * t);
-    if (d < g.half + EDGE && (!best || d - g.half < best.d - best.half)) best = { h: g.T[Math.min(g.n - 1, Math.round(g.s0 + t * g.L))], d, half: g.half };
+    // (on its own width a trail wins over a road crossing it, so walking a trail is always smooth)
+    const score = d - g.half - (g.half === HALF && d <= HALF + 0.5 ? 100 : 0);
+    if (d < g.half + EDGE && (!best || score < best.score)) best = { h: g.T[Math.min(g.n - 1, Math.round(g.s0 + t * g.L))], d, half: g.half, score };
   }
   return best;
 }
@@ -361,7 +429,7 @@ export function spawnPoint(seed) {
   const P = pre(seed);
   if (P) { spawnCache.set(seed, P.spawn); return P.spawn; }
   let best = null;
-  for (const tr of trailsFor(seed)) {
+  for (const tr of trailsFor(seed).filter(t => t.top)) {
     const [tx, tz] = tr.top, a0 = Math.atan2(-tz, -tx), r = Math.max(2, tr.topR - 1), eye = tr.ph + 1.6;
     for (let k = -6; k <= 6; k++) {
       const a = a0 + k * 0.15, x = tx + Math.cos(a) * r, z = tz + Math.sin(a) * r, L = Math.hypot(x, z);

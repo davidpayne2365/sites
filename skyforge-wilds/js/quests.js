@@ -65,7 +65,7 @@ export class Quests {
     }
     sites.sort((a, b) => a.d - b.d);
     const band = k => sites.slice(Math.floor(sites.length * k / 3), Math.floor(sites.length * (k + 1) / 3));
-    const trails = trailsFor(this.seed);
+    const trails = trailsFor(this.seed).filter(t => t.top);
     return LINES.map((L, i) => [0, 1, 2].map(k => {
       if (k === 2 && i > 0) { const tr = trails[i % trails.length]; return { key: 'summit' + i, x: tr.top[0], z: tr.top[1], place: `the summit of ${placeName(this.seed + i * 977)} Peak` }; }
       const b = band(k); return b.length ? b[(i * 3 + k) % b.length] : sites[sites.length - 1];

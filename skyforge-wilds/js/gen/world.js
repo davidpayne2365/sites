@@ -6,6 +6,7 @@ import { groundAt, siteOf, trailAt, TRAIL_HALF, WATER, SNOW } from './terrain.js
 import { B, plantFor, tree, bush, monument, chestId, lampPost, plantIds } from './decor.js';
 import { buildFeature } from './features.js';
 import { buildCity } from './city.js';
+import { buildMountains } from './mountain.js';
 
 const G = GROUND;
 let ids = null;
@@ -96,6 +97,8 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   });
   // The great city in the middle.
   buildCity(vol, seed);
+  // Dwarven doors in the mountainsides, and the halls, forges and deep caverns behind them.
+  buildMountains(vol, seed);
   // 3. Castles, keeps, palaces, fortresses and tower clusters, each on its own plateau.
   for (const { s, rx, rz } of near) {
     if (!vol.overlaps(s.x0 - 72, s.z0 - 72, s.x1 + 72, s.z1 + 72)) continue;
