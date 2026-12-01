@@ -1146,15 +1146,6 @@ if (window.visualViewport) {
   visualViewport.addEventListener('resize', syncViewport);
   visualViewport.addEventListener('scroll', syncViewport);
 }
-```
-
-Finally, the CSS: `#game` uses `height: 100%; height: 100dvh;` but `resetResolution` now sets an explicit pixel height, which is correct. However the `100dvh` fallback can still fight the inline style on some browsers if `dvh` is unsupported. Make the canvas sizing robust by letting the inline pixel size win and keeping `100dvh` only as a pre-JS fallback:
-
-skyforge-labyrinth/index.html
-```html
-<<<<<<< SEARCH
-  /* The canvas fills the visible viewport exactly (its pixel size is set from JS to match). */
-  #game { position: fixed; left: 0; top: 0; width: 100%; height: 100%; height: 100dvh; display: block; }
 
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
