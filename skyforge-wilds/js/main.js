@@ -490,8 +490,8 @@ const ABILITIES = [
   { id: 'slam', name: 'Ground Slam', icon: '💥', key: 'X', pad: 'D↑', cd: 12, ok: () => skills.lv('blade') >= 15, need: 'Blade 15', what: 'stagger everything near, even bosses' },
   { id: 'nova', name: 'Fire Nova', icon: '🔥', key: 'G', pad: 'D↓', cd: 15, ok: () => skills.level >= 6, need: 'Level 6', what: 'set everything around you alight' },
 ];
-const abBar = mkHud('left:50%;bottom:118px;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto');
-abBar.innerHTML = ABILITIES.map((a, i) => `<div data-i="${i}" title="${a.name}: ${a.what}" style="position:relative;width:46px;height:46px;border-radius:12px;background:rgba(20,16,12,.72);border:2px solid rgba(255,207,74,.5);display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;overflow:hidden"><span>${a.icon}</span><i style="position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.7) 0deg, transparent 0deg)"></i><b style="position:absolute;bottom:1px;right:4px;font:800 10px system-ui;color:#ffcf4a;text-shadow:0 1px 2px #000"></b></div>`).join('');
+const abBar = mkHud('right:calc(10px + env(safe-area-inset-right, 0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;pointer-events:auto;opacity:.8'); // (tucked on the right edge; only unlocked ones show)
+abBar.innerHTML = ABILITIES.map((a, i) => `<div data-i="${i}" title="${a.name}: ${a.what}" style="position:relative;width:36px;height:36px;border-radius:10px;background:rgba(20,16,12,.6);border:1px solid rgba(255,207,74,.45);display:flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;overflow:hidden"><span>${a.icon}</span><i style="position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.7) 0deg, transparent 0deg)"></i><b style="position:absolute;bottom:1px;right:4px;font:800 10px system-ui;color:#ffcf4a;text-shadow:0 1px 2px #000"></b></div>`).join('');
 for (const el of abBar.children) {
   const go = e => { e.preventDefault(); e.stopPropagation(); useAbility(locals[0], Number(el.dataset.i)); };
   el.addEventListener('touchstart', go, { passive: false }); el.addEventListener('mousedown', go);
@@ -531,11 +531,10 @@ function updateAbilities(dt) {
   for (let i = ringFx.length - 1; i >= 0; i--) { const o = ringFx[i]; o.t += dt; const k = Math.min(1, o.t / 0.35); o.m.scale.setScalar(0.3 + o.r * k); o.m.material.opacity = 0.8 * (1 - k); if (k >= 1) { scene.remove(o.m); o.m.geometry.dispose(); ringFx.splice(i, 1); } }
   // The bar: icons, cooldowns, and which key or button; newly unlocked abilities are announced.
   const p0 = locals[0]; if (!p0) return;
-  if (isTouch && !abBar.dataset.top) { abBar.dataset.top = '1'; abBar.style.top = 'calc(48px + env(safe-area-inset-top, 0px))'; abBar.style.bottom = 'auto'; } // (phones: clear of the D-pad)
   const pad = p0.gamepadIndex !== null;
   ABILITIES.forEach((a, i) => {
     const el = abBar.children[i], ok = a.ok(), cd = (p0.abCd && p0.abCd[i]) || 0;
-    el.style.opacity = ok ? (p0.dino ? 0.4 : 1) : 0.35;
+    el.style.display = ok ? 'flex' : 'none'; el.style.opacity = p0.dino ? 0.4 : 1;
     el.children[1].style.background = `conic-gradient(rgba(0,0,0,.7) ${(360 * cd / a.cd).toFixed(0)}deg, transparent 0deg)`;
     el.children[2].textContent = isTouch ? '' : pad ? a.pad : a.key;
     if (ok && !(p0.abKnown || (p0.abKnown = new Set(ABILITIES.filter(x => x.ok()).map(x => x.id)))).has(a.id)) { p0.abKnown.add(a.id); toast(`New ability: ${a.name} ${a.icon} (${a.key} / ${a.pad}${isTouch ? ' / tap it' : ''}): ${a.what}`); sfx('big'); }
