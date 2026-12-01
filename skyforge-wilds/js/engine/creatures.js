@@ -113,8 +113,13 @@ export class Creatures {
     if (c.hitT > 0) { c.hitT -= dt; for (const m of c.root.userData.mats) m.emissive.setRGB(c.hitT > 0 ? 0.6 : 0, 0, 0); }
     c.cd -= dt; c.atk = Math.max(0, c.atk - dt * 3);
     // The nearest player in reach of its notice (not one who's talking or reading), unless it's strayed too far from home.
-    let tgt = null, td = K.aggro;
-    for (const p of players) { if (this.hooks.busy(p) || p.hp <= 0) continue; const d = c.pos.distanceTo(p.pos); if (d < td) { td = d; tgt = p; } }
+    // (sneaking players are noticed later; sneaking close by unseen trains Stealth)
+    let tgt = null, td = Infinity;
+    for (const p of players) {
+      if (this.hooks.busy(p) || p.hp <= 0) continue;
+      const d = c.pos.distanceTo(p.pos), n = this.hooks.notice ? this.hooks.notice(p) : 1;
+      if (d < K.aggro * n && d < td) { td = d; tgt = p; } else if (p.sneaking && d < K.aggro * 1.3 && this.hooks.sneakXp) this.hooks.sneakXp(p, dt);
+    }
     if (Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > 45) tgt = null;
     let mx = 0, mz = 0, sp = K.speed;
     if (tgt) {
@@ -182,7 +187,7 @@ export class Creatures {
     this.arrows = this.arrows.filter(a => {
       a.t += dt; a.v.y -= 15 * dt; a.m.position.addScaledVector(a.v, dt); a.m.lookAt(tmp.copy(a.m.position).add(a.v));
       const P = a.m.position; let done = a.t > 4 || this.solid(P.x, P.y, P.z);
-      if (!done && a.fromPlayer) for (const c of this.list) { if (c.hp > 0 && Math.hypot(P.x - c.pos.x, P.z - c.pos.z) < 0.6 * c.K.size + 0.3 && P.y > c.pos.y && P.y < c.pos.y + 2 * c.K.size) { this.hit(c, a.dmg, a.v.x * 0.2, a.v.z * 0.2); done = true; break; } }
+      if (!done && a.fromPlayer) for (const c of this.list) { if (c.hp > 0 && Math.hypot(P.x - c.pos.x, P.z - c.pos.z) < 0.6 * c.K.size + 0.3 && P.y > c.pos.y && P.y < c.pos.y + 2 * c.K.size) { this.hit(c, a.dmg, a.v.x * 0.2, a.v.z * 0.2); if (this.hooks.arrowHit) this.hooks.arrowHit(); done = true; break; } }
       if (!done && !a.fromPlayer) for (const p of players) { if (Math.hypot(P.x - p.pos.x, P.z - p.pos.z) < 0.6 && P.y > p.pos.y && P.y < p.pos.y + 1.9) { this.hooks.hurtPlayer(p, a.dmg, null); done = true; break; } }
       if (done) this.scene.remove(a.m);
       return !done;
