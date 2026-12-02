@@ -296,6 +296,15 @@ addBlocks('photo2', [
   for (const [c, t] of [['Blue', '#3aa8ff'], ['Purple', '#a463ff'], ['Teal', '#2cf0c4'], ['Cyan', '#5fe6ff'], ['Pink', '#ff63cf'], ['Green', '#4dff74']]) glow(`Glow Water ${c}`, 'Water Source', t, 12);
 }
 
+// The factory (PLAN.md, phase C): conveyor belts, loader arms, drill rigs and smelters (our own textures, in
+// textures/ours). Added last, so the block numbers already in saved worlds stay the same.
+BLOCKS.push(
+  { name: 'Conveyor Belt', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/belt_top', bottom: 'ours/machine_side' }, shape: 'slab' },
+  { name: 'Loader Arm', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/arm_top', bottom: 'ours/machine_side' }, shape: 'slab' },
+  { name: 'Drill Rig', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/drill_top', bottom: 'ours/machine_side' } },
+  { name: 'Smelter', group: 'factory', faces: { side: 'ours/smelter_front', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
+);
+
 // Face index of the front for each facing (it points back toward the player who placed it).
 export const FRONT_FACE = [4, 1, 5, 0];
 BLOCKS.forEach((b, i) => {

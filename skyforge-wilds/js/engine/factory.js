@@ -1,0 +1,133 @@
+// The factory (PLAN.md, phase C, first part): conveyor belts, loader arms, drill rigs and smelters. Each is a real
+// block in the world (so you place it, mine it and it saves like any block), with its state kept here: which way it
+// points, and what's on it or in it. A fixed-rate simulation (10 steps a second) moves items along:
+// - Conveyor Belt: carries items forward (the way you faced when you placed it), into whatever is in front.
+// - Drill Rig: placed on an ore block, it digs that ore out (endlessly, every 3 s) and puts it out in front.
+// - Smelter: takes raw ore and fuel (coal / charcoal) from belts and arms, makes bars, puts them out in front.
+// - Loader Arm: once a second, takes one item from behind it (a belt, smelter, drill or barrel) and puts it in front.
+// Items are item names ('coal') or block ids (numbers).
+import * as THREE from 'three';
+import { BID, blockById } from '../blocks.js';
+import { store } from './store.js';
+
+const KEY = 'skyforge.wilds.factory.v1';
+export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // front: -z, +x, +z, -x
+const TYPES = { 'Conveyor Belt': 'belt', 'Loader Arm': 'arm', 'Drill Rig': 'drill', Smelter: 'smelter' };
+export const SMELT = { raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', raw_gold: 'gold_ingot' };
+const FUEL = new Set(['coal', 'charcoal']);
+const SPEED = 1.6, GAP = 0.3, STEP = 0.1;
+const COLOURS = { coal: 0x26262a, charcoal: 0x3a3634, raw_copper: 0xd2773a, raw_iron: 0x8a6a58, raw_gold: 0xe2c040, copper_ingot: 0xf08a3c,
+  iron_ingot: 0xd8dde2, gold_ingot: 0xffd23a, diamond: 0x7fe8ff, flint: 0x6a6a70, stick: 0x8a6a3a };
+
+export class Factory {
+  // hooks: oreUnder(x, y, z) -> item or null; put(x, y, z, k) -> true if a barrel there took it; take(x, y, z) -> item or null
+  constructor({ scene, hooks }) {
+    this.scene = scene; this.hooks = hooks; this.map = new Map(); this.acc = 0; this.saveT = 0; this.dirty = true;
+    // Direction arrows over belts and arms (scrolling on belts), and the items riding them.
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+    g.strokeStyle = 'rgba(255,214,90,0.9)'; g.lineWidth = 7; g.lineCap = 'round';
+    for (const y of [10, 42]) { g.beginPath(); g.moveTo(14, y + 16); g.lineTo(32, y); g.lineTo(50, y + 16); g.stroke(); }
+    this.arrowTex = new THREE.CanvasTexture(cv); this.arrowTex.wrapS = this.arrowTex.wrapT = THREE.RepeatWrapping;
+    const plane = new THREE.PlaneGeometry(0.8, 0.8); plane.rotateX(-Math.PI / 2);
+    this.arrows = new THREE.InstancedMesh(plane, new THREE.MeshBasicMaterial({ map: this.arrowTex, transparent: true, depthWrite: false }), 4000);
+    this.armArrows = new THREE.InstancedMesh(plane, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, color: 0x333333 }), 1000);
+    this.items = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.2, 0.28), new THREE.MeshLambertMaterial(), 6000);
+    for (const m of [this.arrows, this.armArrows, this.items]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
+    this.items.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(6000 * 3), 3);
+    this.tmp = new THREE.Object3D(); this.col = new THREE.Color();
+    this.ready = store.get(KEY).then(s => { for (const e of (s || [])) if (e && TYPES[blockById(e.id)?.name]) this.map.set(`${e.x},${e.y},${e.z}`, e); this.dirty = true; });
+  }
+  typeOf(id) { const b = blockById(id); return b ? TYPES[b.name] || null : null; }
+  at(x, y, z) { return this.map.get(`${x},${y},${z}`); }
+  place(x, y, z, id, d) {
+    const t = this.typeOf(id); if (!t) return;
+    this.map.set(`${x},${y},${z}`, { id, t, d, x, y, z, items: [], ore: {}, fuel: 0, out: [], buf: null, hand: null, timer: 0 });
+    this.dirty = true; this.saveT = 1;
+  }
+  // Taken away (mined): what was on it or in it comes back to you.
+  remove(x, y, z) {
+    const key = `${x},${y},${z}`, e = this.map.get(key); if (!e) return [];
+    this.map.delete(key); this.dirty = true; this.saveT = 1;
+    const got = [];
+    for (const it of e.items) got.push(it.k);
+    for (const [k, n] of Object.entries(e.ore)) for (let i = 0; i < n; i++) got.push(k);
+    for (let i = 0; i < e.fuel; i++) got.push('coal');
+    for (const k of e.out) got.push(k);
+    if (e.buf) got.push(e.buf); if (e.hand) got.push(e.hand);
+    return got;
+  }
+  // Something arriving at a cell (from a belt, arm, drill or smelter): true if it was taken.
+  accept(x, y, z, k) {
+    const e = this.at(x, y, z);
+    if (!e) return this.hooks.put(x, y, z, k);
+    if (e.t === 'belt') { if (e.items.length && e.items[0].p < GAP) return false; e.items.unshift({ k, p: 0 }); return true; }
+    if (e.t === 'smelter') {
+      if (SMELT[k]) { const n = Object.values(e.ore).reduce((a, b) => a + b, 0); if (n >= 10) return false; e.ore[k] = (e.ore[k] || 0) + 1; return true; }
+      if (FUEL.has(k) && e.fuel < 10) { e.fuel++; return true; }
+    }
+    return false;
+  }
+  // Something taken from a cell (by an arm): an item, or null.
+  give(x, y, z) {
+    const e = this.at(x, y, z);
+    if (!e) return this.hooks.take(x, y, z);
+    if (e.t === 'belt' && e.items.length && e.items[e.items.length - 1].p > 0.5) return e.items.pop().k;
+    if (e.t === 'smelter' && e.out.length) return e.out.shift();
+    if (e.t === 'drill' && e.buf) { const k = e.buf; e.buf = null; return k; }
+    return null;
+  }
+  step(dt) {
+    for (const e of this.map.values()) {
+      const [dx, dz] = DIRS[e.d], fx = e.x + dx, fz = e.z + dz;
+      if (e.t === 'belt') {
+        for (let i = e.items.length - 1; i >= 0; i--) {
+          const it = e.items[i], lim = i === e.items.length - 1 ? 1 : e.items[i + 1].p - GAP;
+          it.p = Math.min(lim, it.p + SPEED * dt);
+          if (i === e.items.length - 1 && it.p >= 1 && this.accept(fx, e.y, fz, it.k)) e.items.pop();
+        }
+      } else if (e.t === 'drill') {
+        if ((e.timer += dt) >= 3 && !e.buf) { e.timer = 0; e.buf = this.hooks.oreUnder(e.x, e.y - 1, e.z); }
+        if (e.buf && this.accept(fx, e.y, fz, e.buf)) e.buf = null;
+      } else if (e.t === 'smelter') {
+        const ore = Object.keys(e.ore).find(k => e.ore[k] > 0);
+        if (ore && e.fuel > 0 && e.out.length < 10) { if ((e.timer += dt) >= 3) { e.timer = 0; if (--e.ore[ore] <= 0) delete e.ore[ore]; e.fuel--; e.out.push(SMELT[ore]); } }
+        else e.timer = 0;
+        if (e.out.length && this.accept(fx, e.y, fz, e.out[0])) e.out.shift();
+      } else if (e.t === 'arm') {
+        if ((e.timer += dt) < 1) continue;
+        e.timer = 0;
+        if (!e.hand) e.hand = this.give(e.x - dx, e.y, e.z - dz);
+        if (e.hand && this.accept(fx, e.y, fz, e.hand)) e.hand = null;
+      }
+    }
+  }
+  update(dt) {
+    this.acc += dt; let n = 0;
+    while (this.acc >= STEP && n++ < 5) { this.acc -= STEP; this.step(STEP); }
+    if (this.saveT > 0 && (this.saveT -= dt) <= 0) this.save();
+    this.arrowTex.offset.y = (this.arrowTex.offset.y + dt * SPEED / 0.8) % 1;
+    this.draw();
+  }
+  draw() {
+    const o = this.tmp;
+    if (this.dirty) {
+      this.dirty = false; let a = 0, b = 0;
+      for (const e of this.map.values()) {
+        if (e.t !== 'belt' && e.t !== 'arm') continue;
+        o.position.set(e.x + 0.5, e.y + 0.51, e.z + 0.5); o.rotation.set(0, [0, -Math.PI / 2, Math.PI, Math.PI / 2][e.d], 0); o.updateMatrix();
+        if (e.t === 'belt' && a < 4000) this.arrows.setMatrixAt(a++, o.matrix); else if (e.t === 'arm' && b < 1000) this.armArrows.setMatrixAt(b++, o.matrix);
+      }
+      this.arrows.count = a; this.armArrows.count = b; this.arrows.instanceMatrix.needsUpdate = this.armArrows.instanceMatrix.needsUpdate = true;
+    }
+    let c = 0; o.rotation.set(0, 0, 0);
+    const put = (x, y, z, k) => { if (c >= 6000) return; o.position.set(x, y, z); o.updateMatrix(); this.items.setMatrixAt(c, o.matrix); this.col.setHex(typeof k === 'string' ? COLOURS[k] ?? 0xffffff : 0xa0a0a0); this.items.setColorAt(c++, this.col); };
+    for (const e of this.map.values()) {
+      const [dx, dz] = DIRS[e.d];
+      if (e.t === 'belt') for (const it of e.items) put(e.x + 0.5 + dx * (it.p - 0.5), e.y + 0.62, e.z + 0.5 + dz * (it.p - 0.5), it.k);
+      else if (e.t === 'arm' && e.hand) put(e.x + 0.5, e.y + 0.75, e.z + 0.5, e.hand);
+    }
+    this.items.count = c; this.items.instanceMatrix.needsUpdate = true; if (this.items.instanceColor) this.items.instanceColor.needsUpdate = true;
+  }
+  save() { store.set(KEY, [...this.map.values()]); }
+}
+export const FACTORY_BLOCKS = () => ['Conveyor Belt', 'Loader Arm', 'Drill Rig', 'Smelter'].map(n => BID[n]);

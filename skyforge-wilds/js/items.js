@@ -50,6 +50,11 @@ export const RECIPES = [
   { at: 'research', age: 2, research: 3, needs: [{ item: 'copper_seal', n: 4 }] },
   { at: 'workbench', age: 3, makes: { item: 'gear_kit', n: 1 }, needs: [{ item: 'iron_ingot', n: 3 }, { item: 'gold_ingot', n: 1 }] },
   { at: 'research', age: 3, research: 4, needs: [{ item: 'gear_kit', n: 5 }] },
+  // The Steam Age: the factory (engine/factory.js)
+  { at: 'workbench', age: 4, makes: { block: 'Conveyor Belt', n: 4 }, needs: [{ item: 'iron_ingot', n: 2 }, { group: 'planks', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Loader Arm', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'copper_ingot', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Drill Rig', n: 1 }, needs: [{ item: 'iron_ingot', n: 6 }, { item: 'copper_ingot', n: 2 }, { block: 'Stone Bricks', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Smelter', n: 1 }, needs: [{ block: 'Furnace', n: 1 }, { item: 'iron_ingot', n: 4 }] },
   // At the workbench
   { at: 'workbench', age: 2, makes: { block: 'Furnace', n: 1 }, needs: [{ group: 'cobble', n: 8 }] },
   { at: 'workbench', age: 2, makes: { item: 'copper_pick', n: 1 }, needs: [{ item: 'copper_ingot', n: 3 }, { item: 'stick', n: 2 }] },

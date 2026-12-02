@@ -29,6 +29,7 @@ import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { createOnline } from './engine/online.js';
 import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js';
+import { Factory } from './engine/factory.js';
 import { store, exportSave, importSave, applyPendingImport } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
@@ -636,6 +637,7 @@ function updateCombat(dt) {
   dinoBar.hidden = !p0.dino; document.body.classList.toggle('riding', !!p0.dino);
   if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
   for (const p of locals) { updateTame(p, dt); updateMining(p, dt); }
+  factory.update(dt);
   updateAbilities(dt);
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
   talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
@@ -1197,7 +1199,7 @@ function goCity(p) {
         else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
         else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
       }
-      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 4 ? ' (Its machines come with the factory update.)' : ' New recipes are unlocked.'}`); fill(); return; }
+      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs and smelters are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
       if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
       sfx('click'); skills.add('building', 1); refreshHotbars();
       toast(`Made ${r.makes.n > 1 ? r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); fill();
@@ -1438,6 +1440,7 @@ function updateMining(p, dt) {
   const drop = dropOf(t.id), name = blockById(t.id).name;
   if (world.set(t.x, t.y, t.z, 0, 'local')) {
     if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
+    for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else giveBlocks([[k, 1]]); }
     if (drop && drop.item) { inv.give(drop.item); toast(`+1 ${ITEMS[drop.item].icon} ${ITEMS[drop.item].name}`); }
     else if (drop) giveBlocks([[drop, 1]]);
     // Now and then: flint from gravel, sticks from leaves.
@@ -1460,6 +1463,7 @@ function placeBlock(p) {
     id = b.variants[Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 0 : 2) : (dx > 0 ? 1 : 3)] || id;
   }
   if (!world.set(x, y, z, id, 'local')) return false;
+  if (factory.typeOf(id)) { const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); factory.place(x, y, z, id, Math.abs(fz) > Math.abs(fx) ? (fz < 0 ? 0 : 2) : (fx > 0 ? 1 : 3)); } // (it points the way you face)
   inv.take(p.selected); refreshHotbars(); sfx('click'); skills.add('building', 0.5);
   return true;
 }
@@ -1742,6 +1746,23 @@ function emptyBarrel(x, y, z) {
   for (const [k, n] of box.s) inv.give(k, n);
   barrels.delete(key); saveBarrels();
 }
+// The factory: belts, arms, drills and smelters (see engine/factory.js). Barrels feed it and take from it.
+const factory = new Factory({ scene, hooks: {
+  oreUnder: (x, y, z) => { const b = blockById(world.get(x, y, z)); return (b && ORE_DROPS[b.name]) || null; },
+  put: (x, y, z, k) => {
+    if (world.get(x, y, z) !== BARREL) return false;
+    const key = `${x},${y},${z}`, box = barrels.get(key) || { b: [], s: [] }, list = box[typeof k === 'string' ? 's' : 'b'], e = list.find(q => q[0] === k);
+    if (e) e[1]++; else list.push([k, 1]);
+    barrels.set(key, box); saveBarrels(); if (barrelAt === key) drawBarrel(); return true;
+  },
+  take: (x, y, z) => {
+    if (world.get(x, y, z) !== BARREL) return null;
+    const key = `${x},${y},${z}`, box = barrels.get(key); if (!box) return null;
+    for (const kind of ['s', 'b']) { const e = box[kind].find(q => q[1] > 0); if (e) { const k = e[0]; if (--e[1] <= 0) box[kind].splice(box[kind].indexOf(e), 1); saveBarrels(); if (barrelAt === key) drawBarrel(); return k; } }
+    return null;
+  },
+} });
+window.Game.factory = factory;
 function useAction(p) {
   if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }

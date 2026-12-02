@@ -307,6 +307,11 @@ arms move items between them, and power and fluids flow through networks.
 - **Saves:** entities saved per chunk in IndexedDB with the world edits.
 - Budget: 5,000 machines and 20,000 belt blocks at 60 fps on a mid-range laptop; phones run the sim at lower rate.
 
+**Progress (first part):** Conveyor Belt, Loader Arm, Drill Rig, Smelter as real blocks with our own textures ✔ ·
+a 10-steps-a-second simulation (`js/engine/factory.js`) ✔ · items drawn riding the belts, scrolling arrows ✔ · barrels feed
+and take from it ✔ · unlocked in the Steam Age ✔ · saved in IndexedDB ✔. Still to do: power (steam engine, poles),
+splitters, underground belts, assemblers, fluids, research by machine, online sync of machines.
+
 **Done when:** an automated line takes ore from drills to furnaces to assemblers and makes research kits on its
 own, powered by steam, and keeps going while you're away.
 
