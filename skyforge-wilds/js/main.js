@@ -1200,7 +1200,7 @@ function goCity(p) {
         else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
         else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
       }
-      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs and smelters are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
+      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' (Its machines are on the way.)' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
       if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
       sfx('click'); skills.add('building', 1); refreshHotbars();
       toast(`Made ${r.makes.n > 1 ? r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); fill();
@@ -1756,6 +1756,7 @@ const ASSEMBLY = RECIPES.filter(r => r.makes && !r.research && r.at !== 'furnace
 const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
   oreUnder: (x, y, z) => { const b = blockById(world.get(x, y, z)); return (b && ORE_DROPS[b.name]) || null; },
   put: (x, y, z, k) => {
+    if (world.get(x, y, z) === BID.Bookshelf) return feedResearch(k); // (a research table: kits go into the next Age)
     if (world.get(x, y, z) !== BARREL) return false;
     const key = `${x},${y},${z}`, box = barrels.get(key) || { b: [], s: [] }, list = box[typeof k === 'string' ? 's' : 'b'], e = list.find(q => q[0] === k);
     if (e) e[1]++; else list.push([k, 1]);
@@ -1769,6 +1770,18 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
   },
 } });
 window.Game.factory = factory;
+// Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
+// once there are enough.
+function feedResearch(k) {
+  const r = RECIPES.find(q => q.research === inv.age + 1); if (!r) return false;
+  const nd = r.needs.find(q => q.item === k); if (!nd) return false;
+  inv.give(k); // (they go into your research: the same as bringing them yourself)
+  if (r.needs.every(q => inv.num(q.item) >= q.n)) {
+    for (const q of r.needs) inv.use(q.item, q.n);
+    inv.age = r.research; inv.save(); sfx('big'); toast(`Your factory has researched the ${AGES[r.research]}!`);
+  }
+  return true;
+}
 // Looking at a machine: E / A / tap fuels a steam engine or loads a smelter from your bag, or sets an assembler's recipe.
 const machineAt = p => { const t = p.target; if (!t || t.dist > 6) return null; const e = factory.at(t.x, t.y, t.z); return e && ['engine', 'smelter', 'assembler'].includes(e.t) ? e : null; };
 function useMachine(p) {

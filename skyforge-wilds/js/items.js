@@ -19,6 +19,7 @@ export const ITEMS = {
   iron_gear: { name: 'Iron gear', icon: '⚙' },
   copper_wire: { name: 'Copper wire', icon: '〰' },
   circuit: { name: 'Circuit', icon: '🟩' },
+  valve_kit: { name: 'Steam Valve Kit', icon: '🧰' },
   flint_pick: { name: 'Flint pickaxe', icon: '⛏', tool: 'pick', power: 2, uses: 80 },
   flint_axe: { name: 'Flint axe', icon: '🪓', tool: 'axe', power: 2, uses: 80 },
   flint_shovel: { name: 'Flint shovel', icon: '🥄', tool: 'shovel', power: 2, uses: 80 },
@@ -38,7 +39,7 @@ export const ORE_DROPS = { 'Coal Ore': 'coal', 'Copper Ore': 'raw_copper', 'Iron
 export const STATIONS = { workbench: 'Wood Table Large', furnace: 'Furnace', research: 'Bookshelf' };
 // The Ages (PLAN.md §4): research at a research table (a Bookshelf you craft and place) with that Age's kits unlocks the
 // next. A recipe's age: the Age it needs (none: the first).
-export const AGES = ['', 'Flint Age', 'Copper Age', 'Iron Age', 'Steam Age'];
+export const AGES = ['', 'Flint Age', 'Copper Age', 'Iron Age', 'Steam Age', 'Spark Age'];
 export const RECIPES = [
   { makes: { block: 'Planks', n: 4 }, needs: [{ group: 'log', n: 1 }] },
   { makes: { item: 'stick', n: 4 }, needs: [{ group: 'planks', n: 2 }] },
@@ -62,6 +63,8 @@ export const RECIPES = [
   { at: 'workbench', age: 4, makes: { block: 'Power Pole', n: 4 }, needs: [{ group: 'planks', n: 2 }, { item: 'copper_wire', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Splitter', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'iron_gear', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Assembler', n: 1 }, needs: [{ item: 'iron_gear', n: 4 }, { item: 'circuit', n: 2 }, { item: 'iron_ingot', n: 4 }] },
+  { at: 'workbench', age: 4, makes: { item: 'valve_kit', n: 1 }, needs: [{ item: 'iron_gear', n: 2 }, { item: 'copper_wire', n: 2 }, { item: 'circuit', n: 1 }] },
+  { at: 'research', age: 4, research: 5, needs: [{ item: 'valve_kit', n: 10 }] },
   // Parts (by hand at the workbench, or by an assembler)
   { at: 'workbench', age: 4, makes: { item: 'iron_gear', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }] },
   { at: 'workbench', age: 4, makes: { item: 'copper_wire', n: 2 }, needs: [{ item: 'copper_ingot', n: 1 }] },
