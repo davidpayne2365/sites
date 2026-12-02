@@ -142,6 +142,7 @@ export function createOnline(ctx) {
       if (m.f && O.isGuest() && m.id === O.hostId) creatures.applySnap(m.f);
       if (m.sky && O.isGuest() && m.id === O.hostId && ctx.sky) ctx.sky.set(m.sky); // (the host's time of day and weather)
       if (m.pd) showDinos(m.id, m.pd);
+      if (Array.isArray(m.qt)) peer.qt = m.qt.slice(0, 3).filter(b => b && typeof b.key === 'string').map(b => ({ key: b.key.slice(0, 40), x: +b.x || 0, z: +b.z || 0, y: b.y == null ? undefined : +b.y, item: String(b.item || '').slice(0, 60), kind: b.kind, t: +b.t || 0, king: !!b.king }));
       if (O.teleport && m.id === O.hostId && locals[0]) { O.teleport = false; locals[0].pos.set(m.x + 1.5, m.y + 0.5, m.z + 1.5); locals[0].vel.set(0, 0, 0); toast(`You join ${peer.name}`); }
       return;
     }
@@ -190,11 +191,14 @@ export function createOnline(ctx) {
     if (O.isHost() && O.proxies.size) m.f = creatures.snap([...O.proxies.values()].map(q => q.pos));
     if ((O.slow = (O.slow || 0) + 1) % 20 === 0) { // every two seconds: the sky (hosting) and your parked dinosaurs
       if (O.isHost() && ctx.sky) m.sky = ctx.sky.get();
+      if (O.isGuest() && ctx.questTargets) m.qt = ctx.questTargets(); // (your quest's warlord: the host's game raises it for you)
       m.pd = ctx.parked().map(d => [d.sp, +d.x.toFixed(1), +d.y.toFixed(1), +d.z.toFixed(1), +d.yaw.toFixed(2)]);
     }
     send(m);
   };
   O.block = (x, y, z, id) => send({ t: 'b', x, y, z, id });
+  // Hosting: the others' quest bosses too, so each of them finds their warlord where their quest says.
+  O.bossTargets = () => (O.isHost() ? [...O.peers.values()].flatMap(p => p.qt || []) : []);
   // The others, for your foes to chase (hosting only).
   O.targets = () => (O.isHost() ? [...O.proxies.values()].filter(q => O.peers.has(q.remote)) : []);
   return O;

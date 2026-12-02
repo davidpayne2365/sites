@@ -391,7 +391,7 @@ let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => (p.remote ? 0 : skills.add('stealth', dt * 0.5)),
-  hurtPlayer: (p, dmg, from) => (p.remote ? online.hurtRemote(p, dmg, from) : p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => (p.remote ? 0 : healPlayer(p, f)), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => { lootDrop(c); online.foeDied(c); }, campCleared: camp => campCleared(camp), bossTargets: () => quests.targets(),
+  hurtPlayer: (p, dmg, from) => (p.remote ? online.hurtRemote(p, dmg, from) : p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => (p.remote ? 0 : healPlayer(p, f)), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => { lootDrop(c); online.foeDied(c); }, campCleared: camp => campCleared(camp), bossTargets: () => { const a = quests.targets(); for (const b of online.bossTargets()) if (!a.some(q => q.key === b.key)) a.push(b); return a; },
   busy: p => (p.remote ? p.busy : quests.dlg.open),
 } });
 // The people of the White City (see townsfolk.js): strollers, and travellers with carts on the roads. They can die.
@@ -758,6 +758,7 @@ const online = createOnline({ creatures, remotePlayers, world, locals, toast: m 
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), busy: p => quests.dlg.open || !!p.dead,
   died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); }, scene,
   parked: () => dinos.list.filter(d => !d.rider && d.hp > 0),
+  questTargets: () => quests.targets(),
   scale: n => { if (n !== (creatures.scale || 1) && n > 1) toast(`Foes are ${n === 2 ? 'twice' : n + ' times'} as tough with ${n} of you`); creatures.setScale(n); },
   // Joined: the host's time of day and weather (yours stop changing on their own until you leave).
   sky: { get: () => ({ tod: +daySky.tod.toFixed(4), w: weather.state }),
