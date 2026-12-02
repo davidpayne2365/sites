@@ -35,6 +35,8 @@ for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp
 import { store, exportSave, importSave, applyPendingImport, backupLocal, restoreLocalIfLost } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
+import { Goals } from './goals.js';
+import { SURVIVAL } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
 
@@ -395,6 +397,7 @@ const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
+const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `Goal done: ${g.text}. Next: ${next.text}` : 'All goals done! Keep researching the Ages.'); } });
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
 const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0) + loot.stats().hp; // (the Heart of the Mountain: +50)
@@ -620,6 +623,7 @@ function updateCombat(dt) {
   loot.update(dt, locals.filter(p => p.ready));
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
+  if (SURVIVAL) goals.update(dt, !running || !bagEl.hidden);
   const p0 = locals[0]; if (!p0) return;
   // Your health: a thin bar sitting right on top of your item slots, as wide as they are.
   hpBar.hidden = false;
@@ -1218,6 +1222,7 @@ function goCity(p) {
         if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw); sfx('big'); toast(`It hatched! ${d.name} the ${SPECIES[d.sp].name} is yours (it grew up fast)`); break; }
         if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
         if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
+        goals.made(r.makes.item || r.makes.block, r.makes.n);
         skills.add('building', 1);
       }
       if (made && r.makes && r.makes.item && ITEMS[r.makes.item].tool) toHotbar(r.makes.item);
@@ -1506,7 +1511,7 @@ function updateMining(p, dt) {
     for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else if (k) giveBlocks([[k, 1]]); }
     // What you got, on screen: "+1 Stone (24)".
     const got = [];
-    const gain = k => { inv.give(k); got.push(`+1 ${ITEMS[k].name} (${inv.num(k)})`); };
+    const gain = k => { inv.give(k); goals.got(k); got.push(`+1 ${ITEMS[k].name} (${inv.num(k)})`); };
     if (drop && drop.item) gain(drop.item);
     else if (drop) { giveBlocks([[drop, 1]]); got.push(`+1 ${blockById(drop).name}`); }
     if ((/Gravel/.test(name) && Math.random() < 0.5) || (drop && drop.item === 'stone' && Math.random() < 0.08)) gain('flint'); // (flint: from gravel, now and then from stone)
@@ -1530,7 +1535,7 @@ function placeBlock(p) {
   }
   if (!world.set(x, y, z, id, 'local')) return false;
   if (factory.typeOf(id)) { const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); const d = Math.abs(fz) > Math.abs(fx) ? (fz < 0 ? 0 : 2) : (fx > 0 ? 1 : 3); factory.place(x, y, z, id, d); online.factoryAct({ t: 'fp', x, y, z, id, d }); } // (it points the way you face)
-  inv.take(p.selected); refreshHotbars(); sfx('click'); skills.add('building', 0.5);
+  inv.take(p.selected); refreshHotbars(); sfx('click'); skills.add('building', 0.5); goals.placed(blockById(p.selected).name);
   return true;
 }
 // Click: a sword blow when a foe is near (mining is holding it down: see updateMining).
@@ -1863,7 +1868,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -1936,7 +1941,7 @@ function feed(p) {
 function adoptWild(c) {
   const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw);
   creatures.removeBody(c); c.hp = 0; c.dead = 9; creatures.list = creatures.list.filter(x => x !== c); if (c.camp) c.camp.members = c.camp.members.filter(x => x !== c);
-  toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big');
+  toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big'); goals.tamed();
 }
 function startTame(p) { if (p.tame) return true; const c = tameable(p); if (!c) return false; p.tame = { c, t: 0 }; sfx('click'); return true; }
 function updateTame(p, dt) {
@@ -1948,7 +1953,7 @@ function updateTame(p, dt) {
   p.tame = null;
   const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw);
   creatures.removeBody(c); c.hp = 0; c.dead = 9; creatures.list = creatures.list.filter(x => x !== c);
-  toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big');
+  toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big'); goals.tamed();
 }
 addEventListener('pagehide', () => { clearTimeout(saveTimer); saveNow(); });
 
