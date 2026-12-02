@@ -17,8 +17,12 @@ import { store } from './store.js';
 
 const KEY = 'skyforge.wilds.factory.v1';
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // front: -z, +x, +z, -x
-const TYPES = { 'Conveyor Belt': 'belt', 'Loader Arm': 'arm', 'Drill Rig': 'drill', Smelter: 'smelter', 'Steam Engine': 'engine', 'Power Pole': 'pole', Splitter: 'splitter', Assembler: 'assembler' };
-const DRAW = { drill: 1, smelter: 1, arm: 0.25, assembler: 2 }, ENGINE = 6, BURN = 20;
+const TYPES = { 'Conveyor Belt': 'belt', 'Loader Arm': 'arm', 'Drill Rig': 'drill', Smelter: 'smelter', 'Steam Engine': 'engine', 'Power Pole': 'pole', Splitter: 'splitter', Assembler: 'assembler',
+  'Underground Belt': 'under', Pump: 'pump', Pipe: 'pipe', Generator: 'gen', 'Electric Smelter': 'esmelter', 'Electric Drill': 'edrill' };
+const DRAW = { drill: 1, smelter: 1, arm: 0.25, assembler: 2, esmelter: 3, edrill: 3 }, ENGINE = 6, GEN = 20, BURN = 20;
+// Water (the Spark Age): a Pump beside water fills the pipes joined to it (touching, also up and down); each pump keeps
+// two Generators going. A generator burns fuel like an engine, needs water, and gives over three times the power.
+// Underground Belt: an item put into one comes out of the next one ahead pointing the same way (up to 6 blocks on).
 export const SMELT = { raw_copper: 'copper_ingot', raw_iron: 'iron_ingot', raw_gold: 'gold_ingot' };
 const FUEL = new Set(['coal', 'charcoal']);
 const SPEED = 1.6, GAP = 0.3, STEP = 0.1;
@@ -76,7 +80,9 @@ export class Factory {
       if (SMELT[k]) { const n = Object.values(e.ore).reduce((a, b) => a + b, 0); if (n >= 10) return false; e.ore[k] = (e.ore[k] || 0) + 1; return true; }
       if (FUEL.has(k) && e.fuel < 10) { e.fuel++; return true; }
     }
-    if (e.t === 'engine' && FUEL.has(k) && e.fuel < 10) { e.fuel++; return true; }
+    if ((e.t === 'engine' || e.t === 'gen') && FUEL.has(k) && e.fuel < 10) { e.fuel++; return true; }
+    if (e.t === 'esmelter' && SMELT[k]) { const n = Object.values(e.ore).reduce((a, b) => a + b, 0); if (n >= 10) return false; e.ore[k] = (e.ore[k] || 0) + 1; return true; }
+    if (e.t === 'under' && e.items.length < 4) { e.items.push({ k, p: 0 }); return true; }
     if (e.t === 'splitter' && e.items.length < 2) { e.items.push({ k, p: 0 }); return true; }
     if (e.t === 'assembler' && e.r >= 0) { const nd = this.recipes[e.r].needs.find(q => (q.item ?? q.block) === k); if (nd && (e.in[k] || 0) < nd.n * 2) { e.in[k] = (e.in[k] || 0) + 1; return true; } }
     return false;
@@ -88,13 +94,15 @@ export class Factory {
     if (e.t === 'belt' && e.items.length && e.items[e.items.length - 1].p > 0.5) return e.items.pop().k;
     if (e.t === 'smelter' && e.out.length) return e.out.shift();
     if (e.t === 'drill' && e.buf) { const k = e.buf; e.buf = null; return k; }
-    if (e.t === 'assembler' && e.out.length) return e.out.shift();
+    if ((e.t === 'assembler' || e.t === 'esmelter') && e.out.length) return e.out.shift();
+    if (e.t === 'edrill' && e.buf) { const k = e.buf; e.buf = null; return k; }
     return null;
   }
   // The power networks: which machines are joined (poles, wires, touching), how much the engines give and the
   // machines want, and so how fast each machine works (sat: 0 to 1). Also redraws the wires.
   power() {
-    const nodes = [...this.map.values()].filter(e => e.t === 'engine' || e.t === 'pole' || DRAW[e.t]);
+    this.fluids();
+    const nodes = [...this.map.values()].filter(e => e.t === 'engine' || e.t === 'gen' || e.t === 'pole' || DRAW[e.t]);
     const up = nodes.map((_, i) => i), find = i => (up[i] === i ? i : (up[i] = find(up[i]))), wire = [];
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i], b = nodes[j], d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -106,13 +114,27 @@ export class Factory {
     const groups = new Map();
     nodes.forEach((e, i) => { const g = find(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
     for (const list of groups.values()) {
-      const engines = list.filter(e => e.t === 'engine' && (e.burn > 0 || e.fuel > 0)), supply = engines.length * ENGINE;
+      const engines = list.filter(e => (e.t === 'engine' || (e.t === 'gen' && e.water > 0)) && (e.burn > 0 || e.fuel > 0));
+      const supply = engines.reduce((s, e) => s + (e.t === 'gen' ? GEN * e.water : ENGINE), 0);
       const demand = list.reduce((s, e) => s + (DRAW[e.t] || 0), 0), sat = demand ? Math.min(1, supply / demand) : 0;
       for (const e of list) e.sat = DRAW[e.t] ? sat : 0;
       for (const e of engines) e.load = supply ? Math.min(1, demand / supply) : 0;
     }
     this.wires.geometry.dispose(); this.wires.geometry = new THREE.BufferGeometry(); this.wires.geometry.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
   }
+  // The water networks: pumps, pipes and generators that touch; how well each generator is supplied (water: 0 to 1).
+  fluids() {
+    const nodes = [...this.map.values()].filter(e => e.t === 'pump' || e.t === 'pipe' || e.t === 'gen');
+    const up = nodes.map((_, i) => i), find = i => (up[i] === i ? i : (up[i] = find(up[i])));
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) { const a = nodes[i], b = nodes[j]; if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) === 1) up[find(i)] = find(j); }
+    const groups = new Map(); nodes.forEach((e, i) => { const g = find(i); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
+    for (const list of groups.values()) {
+      for (const e of list) if (e.t === 'pump') e.wet = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]].some(([dx, dy, dz]) => this.hooks.isWater(e.x + dx, e.y + dy, e.z + dz));
+      const supply = list.filter(e => e.t === 'pump' && e.wet).length * 2, gens = list.filter(e => e.t === 'gen');
+      for (const g of gens) g.water = gens.length ? Math.min(1, supply / gens.length) : 0;
+    }
+  }
+  under(e) { const [dx, dz] = DIRS[e.d]; for (let k = 1; k <= 6; k++) { const o = this.at(e.x + dx * k, e.y, e.z + dz * k); if (o && o.t === 'under' && o.d === e.d) return o; } return null; }
   step(dt) {
     if ((this.powerT -= dt) <= 0) { this.powerT = 1; this.power(); }
     for (const e of this.map.values()) {
@@ -136,7 +158,20 @@ export class Factory {
         e.timer = 0;
         if (!e.hand) e.hand = this.give(e.x - dx, e.y, e.z - dz);
         if (e.hand && this.accept(fx, e.y, fz, e.hand)) e.hand = null;
-      } else if (e.t === 'engine') {
+      } else if (e.t === 'edrill') {
+        if ((e.timer += pdt) >= 1.2 && !e.buf) { e.timer = 0; e.buf = this.hooks.oreUnder(e.x, e.y - 1, e.z); }
+        if (e.buf && this.accept(fx, e.y, fz, e.buf)) e.buf = null;
+      } else if (e.t === 'esmelter') {
+        const ore = Object.keys(e.ore).find(k => e.ore[k] > 0);
+        if (ore && e.out.length < 10) { if ((e.timer += pdt) >= 1.5) { e.timer = 0; if (--e.ore[ore] <= 0) delete e.ore[ore]; e.out.push(SMELT[ore]); } } else e.timer = 0;
+        if (e.out.length && this.accept(fx, e.y, fz, e.out[0])) e.out.shift();
+      } else if (e.t === 'under') {
+        const to = this.under(e);
+        if (to) { if (e.items.length && to.out.length < 4) to.out.push(e.items.shift().k); }
+        else if (e.items.length && this.accept(fx, e.y, fz, e.items[0].k)) e.items.shift();
+        if (e.out.length && this.accept(fx, e.y, fz, e.out[0])) e.out.shift();
+      } else if (e.t === 'engine' || e.t === 'gen') {
+        if (e.t === 'gen' && !(e.water > 0)) continue;
         if (e.burn <= 0 && e.fuel > 0 && e.load > 0) { e.fuel--; e.burn = BURN; }
         if (e.burn > 0) e.burn -= dt * (e.load || 0);
       } else if (e.t === 'splitter') {
@@ -164,7 +199,7 @@ export class Factory {
     if (this.dirty) {
       this.dirty = false; let a = 0, b = 0;
       for (const e of this.map.values()) {
-        if (e.t !== 'belt' && e.t !== 'arm' && e.t !== 'splitter') continue;
+        if (e.t !== 'belt' && e.t !== 'arm' && e.t !== 'splitter' && e.t !== 'under') continue;
         o.position.set(e.x + 0.5, e.y + 0.51, e.z + 0.5); o.rotation.set(0, [0, -Math.PI / 2, Math.PI, Math.PI / 2][e.d], 0); o.updateMatrix();
         if (e.t === 'belt' && a < 4000) this.arrows.setMatrixAt(a++, o.matrix); else if (e.t !== 'belt' && b < 1000) this.armArrows.setMatrixAt(b++, o.matrix);
       }
@@ -184,6 +219,11 @@ export class Factory {
   describe(e) {
     const pw = DRAW[e.t] ? (e.sat >= 0.99 ? ' · powered' : e.sat > 0 ? ` · ${Math.round(e.sat * 100)}% power` : ' · no power') : '';
     if (e.t === 'engine') return `Steam Engine: ${e.fuel} fuel${e.burn > 0 ? ', running' : ''}`;
+    if (e.t === 'gen') return `Generator: ${e.fuel} fuel${e.burn > 0 ? ', running' : ''} · ${e.water > 0 ? Math.round(e.water * 100) + '% water' : 'no water (pump and pipes)'}`;
+    if (e.t === 'pump') return e.wet ? 'Pump: pumping water' : 'Pump: put it next to water';
+    if (e.t === 'esmelter') return `Electric Smelter: ${Object.values(e.ore).reduce((a, b) => a + b, 0)} ore, ${e.out.length} bars${pw}`;
+    if (e.t === 'edrill') return `Electric Drill${this.hooks.oreUnder(e.x, e.y - 1, e.z) ? '' : ': no ore under it'}${pw}`;
+    if (e.t === 'under') return this.under(e) ? 'Underground Belt: goes under to the next one ahead' : 'Underground Belt: items come out here';
     if (e.t === 'smelter') return `Smelter: ${Object.values(e.ore).reduce((a, b) => a + b, 0)} ore, ${e.fuel} fuel, ${e.out.length} bars${pw}`;
     if (e.t === 'assembler') { const r = this.recipes[e.r]; return `Assembler: ${r ? 'making ' + r.label : 'no recipe set'}${pw}`; }
     if (e.t === 'drill') return `Drill Rig${this.hooks.oreUnder(e.x, e.y - 1, e.z) ? '' : ': no ore under it'}${pw}`;

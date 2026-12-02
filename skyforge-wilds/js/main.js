@@ -812,7 +812,7 @@ function showUseHint(p) {
   const key = state + (pad ? 'pad' : touch ? 'touch' : 'key');
   if (key === p.hud.hintKey) return;
   p.hud.hintKey = key;
-  const text = !state ? '' : state.startsWith('m:') ? state.slice(2) + (machineAt(p) ? (pad ? ' · A: ' : touch ? ' · tap: ' : ' · E: ') + ({ engine: 'add fuel', smelter: 'load from your bag', assembler: 'change recipe' })[machineAt(p).t] : '') : state === 'empty' ? 'Empty chest ✓' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
+  const text = !state ? '' : state.startsWith('m:') ? state.slice(2) + (machineAt(p) ? (pad ? ' · A: ' : touch ? ' · tap: ' : ' · E: ') + ({ engine: 'add fuel', gen: 'add fuel', smelter: 'load from your bag', esmelter: 'load from your bag', assembler: 'change recipe' })[machineAt(p).t] : '') : state === 'empty' ? 'Empty chest ✓' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
     : (pad ? 'Press A to open the treasure chest' : touch ? 'Tap here to open' : 'Press E to open the treasure chest');
   if (text) p.hud.hint.textContent = text;
   p.hud.hint.style.opacity = state ? 1 : 0;
@@ -1200,7 +1200,7 @@ function goCity(p) {
         else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
         else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
       }
-      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' (Its machines are on the way.)' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
+      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
       if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
       sfx('click'); skills.add('building', 1); refreshHotbars();
       toast(`Made ${r.makes.n > 1 ? r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); fill();
@@ -1755,6 +1755,7 @@ const ASSEMBLY = RECIPES.filter(r => r.makes && !r.research && r.at !== 'furnace
     needs: r.needs.map(nd => (nd.item ? { item: nd.item, n: nd.n } : { block: BID[nd.block], n: nd.n })) }));
 const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
   oreUnder: (x, y, z) => { const b = blockById(world.get(x, y, z)); return (b && ORE_DROPS[b.name]) || null; },
+  isWater: (x, y, z) => { const id = world.get(x, y, z); return id > 0 && isWater(id); },
   put: (x, y, z, k) => {
     if (world.get(x, y, z) === BID.Bookshelf) return feedResearch(k); // (a research table: kits go into the next Age)
     if (world.get(x, y, z) !== BARREL) return false;
@@ -1783,15 +1784,15 @@ function feedResearch(k) {
   return true;
 }
 // Looking at a machine: E / A / tap fuels a steam engine or loads a smelter from your bag, or sets an assembler's recipe.
-const machineAt = p => { const t = p.target; if (!t || t.dist > 6) return null; const e = factory.at(t.x, t.y, t.z); return e && ['engine', 'smelter', 'assembler'].includes(e.t) ? e : null; };
+const machineAt = p => { const t = p.target; if (!t || t.dist > 6) return null; const e = factory.at(t.x, t.y, t.z); return e && ['engine', 'gen', 'smelter', 'esmelter', 'assembler'].includes(e.t) ? e : null; };
 function useMachine(p) {
   const e = machineAt(p); if (!e) return false;
   const load = (k, max, room) => { let n = 0; while (n < max && room() && inv.use(k)) { factory.accept(e.x, e.y, e.z, k); n++; } return n; };
-  if (e.t === 'engine' || e.t === 'smelter') {
+  if (e.t !== 'assembler') {
     let n = 0;
-    for (const k of ['coal', 'charcoal']) n += load(k, 10, () => e.fuel < 10);
-    if (e.t === 'smelter') for (const k of ['raw_copper', 'raw_iron', 'raw_gold']) n += load(k, 10, () => Object.values(e.ore).reduce((a, b) => a + b, 0) < 10);
-    toast(n ? `Loaded ${n} into the ${e.t === 'engine' ? 'steam engine' : 'smelter'}` : e.t === 'engine' ? 'No coal or charcoal in your bag' : 'Nothing in your bag for the smelter (raw ore, coal or charcoal)');
+    if (e.t !== 'esmelter') for (const k of ['coal', 'charcoal']) n += load(k, 10, () => e.fuel < 10);
+    if (e.t === 'smelter' || e.t === 'esmelter') for (const k of ['raw_copper', 'raw_iron', 'raw_gold']) n += load(k, 10, () => Object.values(e.ore).reduce((a, b) => a + b, 0) < 10);
+    toast(n ? `Loaded ${n} into the ${({ engine: 'steam engine', gen: 'generator', smelter: 'smelter', esmelter: 'electric smelter' })[e.t]}` : e.t === 'engine' || e.t === 'gen' ? 'No coal or charcoal in your bag' : 'Nothing in your bag for it (raw ore' + (e.t === 'smelter' ? ', coal or charcoal)' : ')'));
   } else {
     const list = factory.recipes.map((r, i) => [r, i]).filter(([r]) => r.age <= inv.age);
     const at = list.findIndex(([, i]) => i === e.r), next = list[(at + 1) % list.length];

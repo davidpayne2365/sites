@@ -63,6 +63,12 @@ export const RECIPES = [
   { at: 'workbench', age: 4, makes: { block: 'Power Pole', n: 4 }, needs: [{ group: 'planks', n: 2 }, { item: 'copper_wire', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Splitter', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'iron_gear', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Assembler', n: 1 }, needs: [{ item: 'iron_gear', n: 4 }, { item: 'circuit', n: 2 }, { item: 'iron_ingot', n: 4 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Underground Belt', n: 2 }, needs: [{ item: 'iron_ingot', n: 4 }, { block: 'Conveyor Belt', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Pump', n: 1 }, needs: [{ item: 'iron_ingot', n: 3 }, { item: 'iron_gear', n: 2 }, { item: 'copper_wire', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Pipe', n: 4 }, needs: [{ item: 'iron_ingot', n: 2 }] },
+  { at: 'workbench', age: 5, makes: { block: 'Generator', n: 1 }, needs: [{ block: 'Steam Engine', n: 1 }, { item: 'circuit', n: 4 }, { item: 'copper_wire', n: 10 }] },
+  { at: 'workbench', age: 5, makes: { block: 'Electric Smelter', n: 1 }, needs: [{ block: 'Smelter', n: 1 }, { item: 'circuit', n: 2 }, { item: 'copper_wire', n: 6 }] },
+  { at: 'workbench', age: 5, makes: { block: 'Electric Drill', n: 1 }, needs: [{ block: 'Drill Rig', n: 1 }, { item: 'circuit', n: 3 }, { item: 'iron_gear', n: 4 }] },
   { at: 'workbench', age: 4, makes: { item: 'valve_kit', n: 1 }, needs: [{ item: 'iron_gear', n: 2 }, { item: 'copper_wire', n: 2 }, { item: 'circuit', n: 1 }] },
   { at: 'research', age: 4, research: 5, needs: [{ item: 'valve_kit', n: 10 }] },
   // Parts (by hand at the workbench, or by an assembler)

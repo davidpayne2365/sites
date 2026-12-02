@@ -311,6 +311,14 @@ BLOCKS.push(
   { name: 'Splitter', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/splitter_top', bottom: 'ours/machine_side' }, shape: 'slab' },
   { name: 'Assembler', group: 'factory', faces: { side: 'ours/assembler_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
 );
+BLOCKS.push( // (more: underground belts, water, the Spark Age; added last again)
+  { name: 'Underground Belt', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/underground_top', bottom: 'ours/machine_side' }, shape: 'slab' },
+  { name: 'Pump', group: 'factory', faces: { side: 'ours/pump_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
+  { name: 'Pipe', group: 'factory', faces: { all: 'ours/pipe' } },
+  { name: 'Generator', group: 'factory', faces: { side: 'ours/generator_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
+  { name: 'Electric Smelter', group: 'factory', faces: { side: 'ours/esmelter_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
+  { name: 'Electric Drill', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/edrill_top', bottom: 'ours/machine_side' } },
+);
 
 // Face index of the front for each facing (it points back toward the player who placed it).
 export const FRONT_FACE = [4, 1, 5, 0];
