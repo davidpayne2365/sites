@@ -3,6 +3,7 @@
 // for soil), so there's nothing to swap.
 export const ITEMS = {
   flint: { name: 'Flint', icon: '🪨' },
+  berries: { name: 'Berries', icon: '🫐' },
   stick: { name: 'Stick', icon: '🥢' },
   coal: { name: 'Coal', icon: '⚫' },
   raw_copper: { name: 'Raw copper', icon: '🟠' },

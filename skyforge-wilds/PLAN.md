@@ -457,6 +457,12 @@ while it's down: what we have today), **raise** (only from an egg). Saddle: the 
   species become the first entries.
 - Animals are entities like machines (host-simulated online), with level of detail: far ones are simple boxes.
 
+**Progress (first part):** 16 species as wild herds (7 new: Compsognathus, Dilophosaurus, Iguanodon, Brachiosaurus,
+Diplodocus, Allosaurus, Styracosaurus) spread by where they live ✔ · tempers: calm, shy (run; sneak up), defend, hunt ✔ ·
+taming plant-eaters by feeding berries (trust grows with size) ✔ · hunters by wearing them down ✔ · herds run by the
+host online ✔. Still to do: more body plans (pterosaurs, swimmers, mammals), eggs and raising, roles (harvesting,
+carrying), saddles by Age, a food web (hunters chasing herds).
+
 **Done when:** the valley, hills and coast are full of animals going about their lives; you can tame and ride at
 least one of each plan, and use harvesters to gather.
 

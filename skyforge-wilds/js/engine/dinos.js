@@ -24,6 +24,21 @@ export const SPECIES = [
     skin: 0x4a5a4a, belly: 0xc0b8a0, mark: 0xb04a2a, hp: 470, speed: 2.3, jump: 13, bite: 62, reach: 4.2, swim: 2.8 },
   { id: 'trex', name: 'Tyrannosaurus', s: 2.2, ht: 1.0, len: 1.6, w: 0.85, bh: 0.9, neck: 0.45, up: 0.35, head: 0.95, tail: 1.8, teeth: true,
     skin: 0x5a4a32, belly: 0xb8a888, mark: 0x3a2a1e, hp: 560, speed: 2.6, jump: 14, bite: 80, reach: 4.4, swim: 1.2 },
+  // The wild ones of the overhaul (PLAN.md, phase D): added after, so saved dinosaurs keep their kind.
+  { id: 'compy', name: 'Compsognathus', s: 0.38, ht: 0.75, len: 1.0, w: 0.4, bh: 0.45, neck: 0.55, up: 0.7, head: 0.5, tail: 1.6, teeth: true,
+    skin: 0x6a8a4a, belly: 0xd8d8a8, mark: 0x3a4a2a, hp: 30, speed: 2.6, jump: 13, bite: 6, reach: 2.2, swim: 1.0 },
+  { id: 'dilo', name: 'Dilophosaurus', s: 1.15, ht: 0.8, len: 1.3, w: 0.55, bh: 0.55, neck: 0.5, up: 0.6, head: 0.55, tail: 1.6, teeth: true, crest: true,
+    skin: 0x7a7a3a, belly: 0xd8c890, mark: 0xb0402a, hp: 130, speed: 2.4, jump: 13, bite: 30, reach: 3.2, swim: 1.1 },
+  { id: 'iguanodon', name: 'Iguanodon', s: 1.55, ht: 0.85, len: 1.7, w: 0.9, bh: 0.9, neck: 0.6, up: 0.6, head: 0.55, tail: 1.6,
+    skin: 0x5a6a5a, belly: 0xc8c0a0, mark: 0x3a4a3a, hp: 260, speed: 2.1, jump: 12.5, bite: 34, reach: 3.6, swim: 1.2 },
+  { id: 'brachio', name: 'Brachiosaurus', quad: true, s: 2.5, ht: 1.05, len: 1.8, w: 1.0, bh: 1.0, neck: 2.3, up: 1.15, head: 0.45, tail: 1.5,
+    skin: 0x6a7280, belly: 0xc8c8c0, mark: 0x4a5260, hp: 900, speed: 1.7, jump: 11, bite: 50, reach: 5.0, swim: 1.0 },
+  { id: 'diplo', name: 'Diplodocus', quad: true, s: 2.2, ht: 0.8, len: 2.0, w: 0.9, bh: 0.85, neck: 2.4, up: 0.35, head: 0.4, tail: 2.7,
+    skin: 0x7a6a5a, belly: 0xd0c0a8, mark: 0x5a3a2a, hp: 720, speed: 1.8, jump: 11, bite: 46, reach: 4.8, swim: 1.0 },
+  { id: 'allo', name: 'Allosaurus', s: 1.9, ht: 0.95, len: 1.6, w: 0.75, bh: 0.8, neck: 0.45, up: 0.4, head: 0.8, tail: 1.8, teeth: true,
+    skin: 0x8a5a3a, belly: 0xd0b890, mark: 0x5a2a1a, hp: 460, speed: 2.5, jump: 13.5, bite: 64, reach: 4.2, swim: 1.1 },
+  { id: 'styraco', name: 'Styracosaurus', quad: true, s: 1.55, ht: 0.7, len: 1.8, w: 1.0, bh: 0.9, neck: 0.3, up: -0.1, head: 0.75, tail: 1.1, horns: true,
+    skin: 0x8a7a4a, belly: 0xd0c098, mark: 0x3a5a7a, hp: 380, speed: 2.0, jump: 12, bite: 46, reach: 3.9, swim: 0.9 },
 ];
 // Reward k (0, 1, 2...) is the next species along, three of each, the Tyrannosaurus last.
 export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));

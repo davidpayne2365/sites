@@ -639,13 +639,14 @@ function updateCombat(dt) {
   for (const p of locals) { updateTame(p, dt); updateMining(p, dt); }
   factory.update(dt);
   updateAbilities(dt);
-  const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
-  talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
+  const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0), fc = !n && !tc && !p0.tame && feedable(p0);
+  talkPrompt.hidden = (!n && !tc && !fc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
   else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
+  else if (fc) { talkPrompt.textContent = `Feed the ${fc.K.name.replace('Wild ', '')} berries: ${fc.trust || 0}/${trustNeed(fc)} (E / A / tap)`; talkPrompt.onclick = () => feed(p0); }
 }
 let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : isTouch ? 2400 : 2800; // (the city must show from the peaks)
 let lodT = 0;
@@ -1428,7 +1429,7 @@ let touchMine = false;
 function updateMining(p, dt) {
   const held = !!(p.mineMouse || p.padMine || (p.slot === 0 && touchMine)), t = p.target;
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
-  if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 8)) return stop();
+  if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
   { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (🔨 Craft on the pause menu)'); return; } }
   const key = `${t.x},${t.y},${t.z}`;
@@ -1448,6 +1449,7 @@ function updateMining(p, dt) {
     // Now and then: flint from gravel, sticks from leaves.
     if (/Gravel/.test(name) && Math.random() < 0.3) { inv.give('flint'); toast('+1 🪨 Flint'); }
     if ((/Leaves|Foliage|Hedge/.test(name)) && Math.random() < 0.35) { inv.give('stick'); toast('+1 🥢 Stick'); }
+    if ((/Leaves|Foliage|Hedge|Bush/.test(name)) && Math.random() < 0.3) { inv.give('berries'); toast('+1 🫐 Berries'); }
     skills.add('mining', hardness(t.id)); sfx('break'); wearTool(t.id);
   }
   stop();
@@ -1806,6 +1808,7 @@ function useAction(p) {
   if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
+  if (feed(p)) return;
   if (targetIsChest(p)) { openChest(p); return; }
   if (isBarrel(p)) { openBarrel(p); return; }
   if (useMachine(p)) return;
@@ -1821,6 +1824,27 @@ function tameable(p) {
     const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) - c.K.size; if (d < bd) { bd = d; best = c; }
   }
   return best;
+}
+// Taming plant-eaters: feed one berries (walk up slowly: sneak near the shy ones). Each one fed earns its trust; the
+// bigger it is, the more it takes. Once it trusts you, it's yours.
+function feedable(p) {
+  if (p.dino || online.isGuest()) return null;
+  let best = null, bd = 4.5;
+  for (const c of creatures.list) { if (c.hp <= 0 || c.K.diet !== 'plant') continue; const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) - c.K.size; if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+const trustNeed = c => Math.max(1, Math.round(c.maxHp / 80));
+function feed(p) {
+  const c = feedable(p); if (!c) return false;
+  if (!inv.use('berries')) { notice(`It eats berries: pick some from leaves and bushes`); return true; }
+  c.trust = (c.trust || 0) + 1; c.angry = 0; c.flee = null; creatures.floatNum(c.pos, '♥', '#ff7aa8', true); sfx('click');
+  if (c.trust >= trustNeed(c)) adoptWild(c);
+  return true;
+}
+function adoptWild(c) {
+  const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw);
+  creatures.removeBody(c); c.hp = 0; c.dead = 9; creatures.list = creatures.list.filter(x => x !== c); if (c.camp) c.camp.members = c.camp.members.filter(x => x !== c);
+  toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big');
 }
 function startTame(p) { if (p.tame) return true; const c = tameable(p); if (!c) return false; p.tame = { c, t: 0 }; sfx('click'); return true; }
 function updateTame(p, dt) {
@@ -2155,6 +2179,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.A) && !p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
     if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
+    if (pressed(PAD.A) && feedable(p)) { feed(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.A) && isBarrel(p)) { openBarrel(p); return; }
     if (pressed(PAD.A) && machineAt(p)) { useMachine(p); return; }

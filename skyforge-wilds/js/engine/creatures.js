@@ -3,9 +3,9 @@
 // bosses wait at their quest's target. Only creatures near a player exist and think, so far-off camps cost nothing.
 import * as THREE from 'three';
 import { SURVIVAL } from '../mode.js';
-import { siteOf, groundY, mountSites } from '../gen/terrain.js';
+import { siteOf, groundY, mountSites, WATER } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
-import { placeName } from '../gen/util.js';
+import { placeName, hash, hashf } from '../gen/util.js';
 import { mountName } from '../gen/mountain.js';
 import { buildDino, SPECIES } from './dinos.js';
 
@@ -33,6 +33,23 @@ export const KINDS = {
   warlord: { name: 'Orc Warlord', hp: 170, speed: 3.6, dmg: 16, reach: 3.0, wind: 0.95, cd: 2.2, size: 1.7, skin: 0x40592f, cloth: 0x7a1e1e, gear: 'axe', aggro: 24, boss: true },
   king:    { name: 'The Mountain King', hp: 1100, speed: 3.4, dmg: 28, reach: 3.8, wind: 1.05, cd: 2.0, size: 2.4, skin: 0x3a4a2a, cloth: 0x2a2a44, gear: 'axe', aggro: 32, boss: true },
 };
+
+// The wild dinosaurs of the overhaul (PLAN.md, phase D): every species roams in herds, each with a temper:
+// calm (ignores you), shy (runs from you, unless you sneak up), defends (fights if you come close or hit it), hunts you.
+// Plant-eaters can be tamed by feeding them berries; hunters by wearing them down first (as before).
+const WILD = [ // [species, temper, health, harm, speed, diet, herd size]
+  ['compy', 'shy', 24, 3, 6.6, 'meat', 5], ['gallimimus', 'shy', 70, 6, 8.2, 'plant', 5], ['parasaur', 'shy', 160, 10, 5.6, 'plant', 4],
+  ['iguanodon', 'defend', 230, 16, 4.6, 'plant', 3], ['pachy', 'defend', 130, 18, 5.2, 'plant', 3], ['stego', 'defend', 280, 24, 3.6, 'plant', 2],
+  ['ankylo', 'defend', 360, 26, 3.1, 'plant', 2], ['trike', 'defend', 400, 30, 4.2, 'plant', 2], ['styraco', 'defend', 340, 28, 4.2, 'plant', 2],
+  ['brachio', 'calm', 900, 40, 3.2, 'plant', 2], ['diplo', 'calm', 720, 36, 3.4, 'plant', 2],
+  ['dilo', 'hunter', 120, 12, 6.0, 'meat', 2], ['raptor', 'hunter', 70, 10, 7.6, 'meat', 3], ['allo', 'hunter', 460, 30, 5.2, 'meat', 1],
+  ['spino', 'hunter', 640, 40, 4.6, 'meat', 1], ['trex', 'hunter', 1100, 42, 4.3, 'meat', 1],
+];
+for (const [id, temper, hp, dmg, speed, diet, herd] of WILD) {
+  const i = SPECIES.findIndex(s => s.id === id), sp = SPECIES[i]; if (i < 0) continue;
+  KINDS['w_' + id] = { name: 'Wild ' + sp.name, hp, dmg, speed, reach: 1.4 + sp.s * 1.1, wind: 0.75, cd: 2.0, size: sp.s, dino: i, temper, diet, herd,
+    aggro: temper === 'hunter' ? 26 : temper === 'shy' ? 16 : 18, barY: (sp.ht + sp.bh) * 1.1 + 0.3, leap: id === 'raptor' || id === 'compy', boss: id === 'trex' };
+}
 
 // --- Bodies -----------------------------------------------------------------------------------------------------
 const geo = new Map(), mat = new Map();
@@ -286,8 +303,39 @@ export class Creatures {
     }
   }
   removeGuards(c) { const col = c.cx + ',' + c.cz; for (const [k, g] of this.guards) if (g.col === col) this.guards.delete(k); }
+  // Herds of wild dinosaurs: the land is split into 96-block cells; about half hold a herd, which kind by where it is.
+  // They appear as you come near and go when you're far (a herd you wiped out comes back after 8 minutes).
+  herds(players) {
+    const C = 96, now = performance.now();
+    for (const p of players) {
+      const cx0 = Math.floor(p.pos.x / C), cz0 = Math.floor(p.pos.z / C);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const cx = cx0 + dx, cz = cz0 + dz, key = `herd:${cx},${cz}`;
+        if (this.camps.has(key) || hashf(cx, cz, this.seed, 0x4e7) > 0.55) continue;
+        const t = this.cleared.get(key); if (t && now - t < 8 * 60000) continue;
+        const x = cx * C + 20 + hash(cx, cz, this.seed, 0x4e8) % (C - 40), z = cz * C + 20 + hash(cx, cz, this.seed, 0x4e9) % (C - 40);
+        const dc = Math.hypot(x, z); if (dc < 330 || players.some(q => Math.hypot(x - q.pos.x, z - q.pos.z) < 40)) continue;
+        const g = groundY(Math.floor(x), Math.floor(z), this.seed); if (g <= WATER + 1) continue;
+        const kinds = g > 190 ? ['ankylo', 'styraco', 'pachy', 'pachy', 'allo'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'allo', 'raptor', 'trex', 'spino', 'styraco']
+          : ['gallimimus', 'parasaur', 'iguanodon', 'trike', 'stego', 'compy', 'pachy', 'brachio', 'diplo', 'dilo', 'raptor', 'gallimimus', 'parasaur'];
+        let id = kinds[hash(cx, cz, this.seed, 0x4ea) % kinds.length];
+        if (KINDS['w_' + id].temper === 'hunter' && hash(cx, cz, this.seed, 0x4eb) % 3) id = kinds[0]; // (hunters are rarer)
+        const K = KINDS['w_' + id], camp = { key, members: [], herd: true, theme: 'wild', x, z };
+        for (let i = 0; i < K.herd; i++) camp.members.push(this.spawn('w_' + id, x + (i % 3) * 3.5 * K.size, z + Math.floor(i / 3) * 3.5 * K.size, camp, null, undefined, 0, null));
+        this.camps.set(key, camp);
+      }
+    }
+  }
   manage(players) {
-    if (SURVIVAL) return; // (every enemy set aside for the overhaul)
+    if (SURVIVAL) { // (the old enemies are set aside for the overhaul: only the wild herds now)
+      this.herds(players);
+      for (const [key, camp] of this.camps) {
+        if (players.some(p => camp.members.some(c => Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) < 200))) continue;
+        for (const c of camp.members) { this.removeBody(c); c.dead = 9; }
+        this.camps.delete(key);
+      }
+      return;
+    }
     const want = new Map();
     for (const p of players) for (const k of this.campsNear(p.pos.x, p.pos.z)) if (Math.hypot(k.x - p.pos.x, k.z - p.pos.z) < 70) want.set(k.key, k);
     for (const g of this.guards.values()) if (players.some(p => Math.hypot(g.x - p.pos.x, g.z - p.pos.z) < 150)) want.set(g.key, g);
@@ -342,6 +390,12 @@ export class Creatures {
       if (sees && d < K.aggro * n && d < td) { td = d; tgt = p; } else if (p.sneaking && d < K.aggro * 1.3 && this.hooks.sneakXp) this.hooks.sneakXp(p, dt);
     }
     if (!c.camp?.pack && Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z) > 45) tgt = null;
+    // Tempers: the calm ignore you, the shy run, defenders only fight close up or once you've hit them.
+    if (K.temper && K.temper !== 'hunter') {
+      if (c.angry > 0) c.angry -= dt;
+      if (K.temper === 'shy') { c.flee = c.trust > 0 ? null : tgt || (c.angry > 0 ? players.find(p => p.pos.distanceTo(c.pos) < 40) : null); tgt = null; } // (once you've fed it, it stays)
+      else if (!(c.angry > 0) && (K.temper === 'calm' || td > K.aggro * 0.4)) tgt = null;
+    }
     c.tgt = tgt; if (tgt && c.camp && c.camp.guard) c.woke = true; // (once awake, it keeps after you)
     let mx = 0, mz = 0, sp = K.speed * (enraged ? 1.2 : 1) * (c.elite === 'Swift' ? 1.5 : 1);
     if (c.tough > 0) c.tough -= dt; if (c.stagN > 0) c.stagN = Math.max(0, c.stagN - dt * 0.6); // (poise comes back over time)
@@ -377,7 +431,12 @@ export class Creatures {
         // Close in; if two others already have their turn, circle round at a little distance instead.
         if (!myTurn && d < K.reach + 3.5) { mx = -dz / d; mz = dx / d; sp *= 0.5; } else { mx = dx / d; mz = dz / d; }
       } else if (c.cd <= 0 && myTurn && Math.abs(tgt.pos.y - c.pos.y) < 2.5) c.wind = K.wind * (enraged ? 0.8 : 1);
+    } else if (c.flee && c.flee.pos.distanceTo(c.pos) < K.aggro * 1.6) {
+      // Running away (shy ones).
+      const dx = c.pos.x - c.flee.pos.x, dz = c.pos.z - c.flee.pos.z, d = Math.hypot(dx, dz) || 1;
+      mx = dx / d; mz = dz / d; sp *= 1.15; c.yaw = Math.atan2(-mx, -mz);
     } else {
+      c.flee = null;
       // Wander about the camp; home again if it strayed.
       c.wanderT -= dt;
       if (c.wanderT <= 0) { c.wanderT = 2 + Math.random() * 4; c.wander = Math.random() < 0.5 ? null : [c.home.x + (Math.random() - 0.5) * 10, c.home.z + (Math.random() - 0.5) * 10]; }
@@ -430,7 +489,7 @@ export class Creatures {
       if (dot2 < -0.2) { dmg *= 0.25; if (Math.random() < 0.3) this.floatNum(c.pos, 'from behind!', '#c8c8c8'); } else if (dot2 > 0.3) dmg *= 1.5;
     }
     if (c.elite === 'Armoured') dmg *= 0.5;
-    c.hp -= dmg; c.wanderT = 0;
+    c.hp -= dmg; c.wanderT = 0; c.angry = 20; // (hit: defenders fight back, the shy run, for a while)
     if (c.K.revive && c.hp <= 0 && !(stagger > 0 || dot)) { c.hp = 1; c.down = 3.5; c.wind = 0; this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), '#ffffff'); if (this.hooks.notice2 && !this.toldBones) { this.toldBones = true; this.hooks.notice2('Skeletons get back up: finish them with a heavy blow (third hit) or fire'); } return; }
     if (!dot) { c.hitT = 0.15; c.vel.y = 3; c.leap = null; }
     this.floatNum(c.pos, String(Math.max(1, Math.round(dmg))), dot ? '#ff9a3a' : stagger > 0 ? '#ffd24a' : '#ffffff', stagger > 0);
