@@ -1197,31 +1197,48 @@ function goCity(p) {
     const locked = r => (r.age || 1) > inv.age;
     const shown = r => !(r.research && r.research <= inv.age) && !(r.hatch !== undefined && !inv.num(r.needs[0].item));
     const can = (r, here = r.at ? near(r.at) : true) => here && !locked(r) && !owned(r) && r.needs.every(nd => have(nd) >= nd.n);
-    const craft = r => {
-      if (!can(r)) return;
-      for (const nd of r.needs) {
-        if (nd.item) inv.use(nd.item, nd.n);
-        else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
-        else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
+    const craft = (r, times = 1) => {
+      let made = 0;
+      for (; made < times && can(r); made++) {
+        for (const nd of r.needs) {
+          if (nd.item) inv.use(nd.item, nd.n);
+          else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
+          else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
+        }
+        if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw); sfx('big'); toast(`It hatched! ${d.name} the ${SPECIES[d.sp].name} is yours (it grew up fast)`); break; }
+        if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
+        if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
+        skills.add('building', 1);
       }
-      if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw); sfx('big'); toast(`It hatched! ${d.name} the ${SPECIES[d.sp].name} is yours (it grew up fast)`); fill(); return; }
-      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
-      if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
-      sfx('click'); skills.add('building', 1); refreshHotbars();
-      toast(`Made ${r.makes.n > 1 ? r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); fill();
+      if (made && r.makes) { sfx('click'); refreshHotbars(); toast(`Made ${made * r.makes.n > 1 ? made * r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); }
+      fill();
     };
+    // Tabs: what you can make right here, then by place; recipes more than one Age ahead stay hidden.
+    const TABS = [['can', '✅ Can make'], ['hand', '✋ Hand'], ['workbench', '🪚 Workbench'], ['furnace', '🔥 Furnace'], ['research', '📜 Research'], ['all', 'All']];
+    let tab = 'can'; try { tab = localStorage.getItem('skyforge.wilds.crafttab') || 'can'; } catch (e) { /* ignore */ }
+    const inTab = (r, here) => tab === 'all' ? true : tab === 'can' ? can(r, r.at ? here[r.at] : true) : tab === 'hand' ? !r.at && !r.research
+      : tab === 'research' ? !!r.research : r.at === tab && !r.research;
     const fill = () => {
       const here = { workbench: near('workbench'), furnace: near('furnace'), research: near('research') };
-      panel.innerHTML = `<div class="age">⏳ ${AGES[inv.age]}</div>` + RECIPES.map((r, i) => {
-        if (!shown(r)) return '';
-        if (r.hatch !== undefined) return `<button type="button" data-i="${i}" class="${can(r, here.furnace) ? '' : 'off'}"><span class="ic">🥚</span><span>Hatch a ${SPECIES[r.hatch].name} egg<small>${here.furnace ? 'you have ' + inv.num(r.needs[0].item) : `<b>${AT.furnace}</b> (its warmth)`}</small></span></button>`;
-        if (r.research) return `<button type="button" data-i="${i}" class="${can(r, here.research) ? '' : 'off'}"><span class="ic">📜</span><span>Research the ${AGES[r.research]}<small>${locked(r) ? '🔒 ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ')}</small></span></button>`;
-        const icon = r.makes.item ? `<span class="ic">${ITEMS[r.makes.item].icon}</span>` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
-        const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);
-        const needs = locked(r) ? `🔒 ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ');
-        return `<button type="button" data-i="${i}" class="${can(r, r.at ? here[r.at] : true) ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span></button>`;
-      }).join('');
-      for (const el of panel.querySelectorAll('button')) { const go = e => { e.preventDefault(); e.stopPropagation(); craft(RECIPES[Number(el.dataset.i)]); }; el.addEventListener('click', go); el.addEventListener('touchend', go); }
+      const list = RECIPES.map((r, i) => [r, i]).filter(([r]) => shown(r) && (r.age || 1) <= inv.age + 1 && inTab(r, here));
+      list.sort((a, b) => (locked(a[0]) - locked(b[0])) || (can(b[0], b[0].at ? here[b[0].at] : true) - can(a[0], a[0].at ? here[a[0].at] : true)));
+      const need = nd => { const h = have(nd); return `${nd.n} ${label(nd)} ${h >= nd.n ? `(${h})` : `<em>(${h})</em>`}`; };
+      panel.innerHTML = `<div class="age">⏳ ${AGES[inv.age]}</div><div class="tabs">${TABS.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>`
+        + (list.length ? '' : `<div class="none">${tab === 'can' ? 'Nothing you can make right here. Try another tab, or stand by a workbench or furnace.' : 'Nothing here yet.'}</div>`)
+        + list.map(([r, i]) => {
+          const ok = can(r, r.at ? here[r.at] : true), x5 = ok && r.makes && !(r.makes.item && ITEMS[r.makes.item].tool) ? `<i data-x5="${i}">×5</i>` : '';
+          if (r.hatch !== undefined) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><span class="ic">🥚</span><span>Hatch a ${SPECIES[r.hatch].name} egg<small>${here.furnace ? 'you have ' + inv.num(r.needs[0].item) : `<b>${AT.furnace}</b> (its warmth)`}</small></span></button>`;
+          if (r.research) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><span class="ic">📜</span><span>Research the ${AGES[r.research]}<small>${locked(r) ? '🔒 ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(need).join(' · ')}</small></span></button>`;
+          const icon = r.makes.item ? `<span class="ic">${ITEMS[r.makes.item].icon}</span>` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
+          const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);
+          const needs = locked(r) ? `🔒 ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(need).join(' · ');
+          return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span>${x5}</button>`;
+        }).join('');
+      for (const el of panel.querySelectorAll('button[data-tab]')) { const go = e => { e.preventDefault(); e.stopPropagation(); tab = el.dataset.tab; try { localStorage.setItem('skyforge.wilds.crafttab', tab); } catch (err) { /* ignore */ } fill(); }; el.addEventListener('click', go); el.addEventListener('touchend', go); }
+      for (const el of panel.querySelectorAll('button[data-i]')) {
+        const go = e => { e.preventDefault(); e.stopPropagation(); const five = e.target.closest('[data-x5]'); craft(RECIPES[Number(el.dataset.i)], five ? 5 : 1); };
+        el.addEventListener('click', go); el.addEventListener('touchend', go);
+      }
     };
     tapBtn('craftBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('craftBtn').textContent = panel.hidden ? '🔨 Craft' : '🔨 Craft ▴'; });
   }
