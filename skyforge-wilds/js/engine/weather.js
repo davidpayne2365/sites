@@ -114,10 +114,12 @@ export class Weather {
     const out = 1 - indoor, amount = this.v.rain * out;
     const u = this.rain.material.uniforms; u.time.value = time; u.center.value.copy(cam);
     u.wind.value.set(this.v.wind * 1.1, this.v.wind * 0.5); u.alpha.value = 0.22 + 0.2 * this.v.storm;
-    this.rain.geometry.setDrawRange(0, Math.floor(N * Math.min(1, amount * (1 - this.snow))) * 2);
+    const nRain = Math.floor(N * Math.min(1, amount * (1 - this.snow))) * 2;
+    this.rain.geometry.setDrawRange(0, nRain); this.rain.visible = nRain > 0;
     const su = this.snowFx.material.uniforms, bl = this.v.storm; su.time.value = time; su.center.value.copy(cam);
     su.fall.value = 2.5 + 5 * bl; su.wind.value.set(this.v.wind * (0.4 + 2.2 * bl), this.v.wind * (0.2 + 1.1 * bl)); // (a blizzard drives it sideways)
-    this.snowFx.geometry.instanceCount = Math.floor(NS * Math.min(1, amount * this.snow * (0.5 + 0.8 * bl)));
+    const nSnow = Math.floor(NS * Math.min(1, amount * this.snow * (0.5 + 0.8 * bl)));
+    this.snowFx.geometry.instanceCount = nSnow; this.snowFx.visible = nSnow > 0;
     this.sound(amount, indoor);
   }
   // Rain: filtered noise, a soft hiss in spring rain, a roar with a low rumble in a storm.
