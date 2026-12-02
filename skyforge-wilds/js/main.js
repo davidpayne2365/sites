@@ -1686,7 +1686,6 @@ function updateMining(p, dt) {
     }
   }
   if (!held) p.packT = 0;
-  if (held && !t && running && !p.dino && !p.jet && !p.boat) notice('Too far away: get closer');
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
   if (!held || !t || p.dino || p.jet || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
@@ -2397,6 +2396,7 @@ function readPad(p) {
   if (!gp) return null;
   const now = padButtons(gp), prev = padPrev.get(gp.index) || [];
   padPrev.set(gp.index, now);
+  if ((now.some(Boolean) || gp.axes.some(a => Math.abs(a) > 0.35)) && !usingPad) { usingPad = true; document.body.style.cursor = 'none'; }
   return { gp, now, pressed: i => !!now[i] && !prev[i] };
 }
 function stick(x, y, dead) {
@@ -2440,8 +2440,10 @@ const goText = document.getElementById('goText');
 // first is under way fails, e.g. Play plus going full screen), and a failure only means drag-to-look for good after
 // several in a row with no success ever (a sandboxed frame that never allows it).
 let lockPending = 0, lockFails = 0, lockEver = false;
+// Playing with a controller: the mouse isn't grabbed (so the browser's "press Esc to show your cursor" never shows).
+let usingPad = false;
 function requestLock() {
-  if (isTouch || pointerLockFailed || !canvas.requestPointerLock || document.pointerLockElement === canvas) return;
+  if (usingPad || isTouch || pointerLockFailed || !canvas.requestPointerLock || document.pointerLockElement === canvas) return;
   if (lockPending && performance.now() - lockPending < 1500) return;
   lockPending = performance.now();
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { lockPending = 0; }
@@ -2483,6 +2485,7 @@ function look(p, dx, dy, sens) {
 }
 
 addEventListener('keydown', e => {
+  usingPad = false;
   if (bagEl && !bagEl.hidden && (e.code === 'KeyI' || e.code === 'Escape') && !e.repeat) { closeBag(); return; }
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
   keys.add(e.code);
@@ -2542,6 +2545,7 @@ canvas.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', e => { if (e.button === 2 && locals[0]) locals[0].blockMouse = false; if (e.button === 0 && locals[0]) locals[0].mineMouse = false; if (dragging && e.button === 0 && dragMoved < 6) breakBlock(locals[0]); dragging = false; });
 addEventListener('mousemove', e => {
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4 && usingPad) { usingPad = false; document.body.style.cursor = ''; }
   if (!running) return;
   if (document.pointerLockElement === canvas) look(locals[0], e.movementX, e.movementY, 0.0022);
   else if (dragging) { const dx = e.clientX - lastX, dy = e.clientY - lastY; dragMoved += Math.abs(dx) + Math.abs(dy); lastX = e.clientX; lastY = e.clientY; look(locals[0], dx, dy, 0.005); }
