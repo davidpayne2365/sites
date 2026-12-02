@@ -36,6 +36,7 @@ import { store, exportSave, importSave, applyPendingImport, backupLocal, restore
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Goals } from './goals.js';
+import { Jets, JET } from './engine/jet.js';
 import { SURVIVAL } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
@@ -398,6 +399,7 @@ const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
 const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `Goal done: ${g.text}. Next: ${next.text}` : 'All goals done! Keep researching the Ages.'); } });
+const jets = new Jets({ scene, solid: (x, y, z) => { const id = world.get(x, y, z); return id > 0 && !!T_SOLID[id]; } });
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
 const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0) + loot.stats().hp; // (the Heart of the Mountain: +50)
@@ -462,6 +464,12 @@ dinoBar.innerHTML = '<div></div><div style="height:8px;border-radius:5px;backgro
 const blockFx = mkHud('inset:0;box-shadow:inset 0 0 70px rgba(90,160,255,.55);opacity:0;transition:opacity .08s');
 const hurtFx = mkHud('inset:0;background:radial-gradient(transparent 55%,rgba(200,0,0,.75));opacity:0');
 const rideBtn = document.getElementById('bRide');
+const jetHud = mkHud('left:50%;bottom:118px;transform:translateX(-50%);padding:4px 12px;border-radius:10px;background:rgba(0,0,0,.5);color:#fff;font:700 13px system-ui;white-space:nowrap'); jetHud.hidden = true;
+function showJetHud(j) {
+  const f = Math.ceil(j.fuel), alt = Math.round(j.pos.y - jets.groundY(j.pos.x, j.pos.y, j.pos.z, 500));
+  const stall = !j.ground && j.v < JET.stall ? ' <b style="color:#ff6a4a">STALL: speed up</b>' : '';
+  jetHud.innerHTML = `Speed ${Math.round(j.v * 3.6)} km/h · Height ${isFinite(alt) ? alt : '?'} · Throttle ${Math.round(j.throttle * 100)}% · Fuel ${Math.floor(f / 60)}:${String(f % 60).padStart(2, '0')}${stall}`;
+}
 const hintEl = mkHud('left:12px;bottom:84px;color:#d6e6ff;font:600 12px system-ui;text-shadow:0 1px 2px #000'); hintEl.hidden = true;
 const talkPrompt = mkHud('left:50%;bottom:140px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;padding:8px 16px;border-radius:12px;background:rgba(20,16,12,.85);color:#ffcf4a;font:700 15px system-ui');
 talkPrompt.hidden = true;
@@ -638,7 +646,8 @@ function updateCombat(dt) {
   if (shakeT > 0) { shakeT -= dt; const a = shakeA * Math.min(1, shakeT / 0.15); canvas.style.transform = shakeT > 0 ? `translate(${((Math.random() - 0.5) * a).toFixed(1)}px,${((Math.random() - 0.5) * a).toFixed(1)}px)` : ''; }
   const b = creatures.boss(), near = b && b.pos.distanceTo(p0.pos) < 45;
   bossBar.hidden = !near; if (near) { bossFill.style.width = Math.max(0, 100 * b.hp / b.maxHp) + '%'; bossBar.firstChild.textContent = b.K.name; }
-  if (rideBtn) rideBtn.style.display = dinos.list.length ? '' : 'none';
+  if (rideBtn) rideBtn.style.display = dinos.list.length || jets.list.length ? '' : 'none';
+  jetHud.hidden = !p0.jet; if (p0.jet) showJetHud(p0.jet);
   dinoBar.hidden = !p0.dino; document.body.classList.toggle('riding', !!p0.dino);
   if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
   for (const p of locals) { updateTame(p, dt); updateMining(p, dt); }
@@ -647,6 +656,7 @@ function updateCombat(dt) {
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0), fc = !n && !tc && !p0.tame && feedable(p0);
   talkPrompt.hidden = (!n && !tc && !fc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+  else if (!p0.dino && !p0.jet && !dinos.nearest(p0.pos, 5) && jets.nearest(p0.pos, 8)) { talkPrompt.textContent = 'Get in the jet (F / X / A / tap)'; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
@@ -1220,7 +1230,7 @@ function goCity(p) {
           else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
         }
         if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw); sfx('big'); toast(`It hatched! ${d.name} the ${SPECIES[d.sp].name} is yours (it grew up fast)`); break; }
-        if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
+        if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 6 ? ' Jet engines, airframes and the jet fighter are unlocked at the workbench, jet fuel at the furnace.' : r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
         if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
         goals.made(r.makes.item || r.makes.block, r.makes.n);
         skills.add('building', 1);
@@ -1487,9 +1497,9 @@ let blockHudT = 0;
 function showBlockHp(name, hp, max) { blockHud.firstChild.textContent = `${name} ${hp} / ${max}`; blockHud.lastChild.firstChild.style.width = (100 * hp / max) + '%'; blockHud.hidden = false; clearTimeout(blockHudT); blockHudT = setTimeout(() => { blockHud.hidden = true; }, 700); }
 function updateMining(p, dt) {
   const held = !!(p.mineMouse || p.padMine || (p.slot === 0 && touchMine)), t = p.target;
-  if (held && !t && running && !p.dino) notice('Too far away: get closer');
+  if (held && !t && running && !p.dino && !p.jet) notice('Too far away: get closer');
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
-  if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
+  if (!held || !t || p.dino || p.jet || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
   { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (in your Bag)'); return; } }
   // Block health (as in the survival games): each swing (about 3 a second) does damage, more with a better tool; the
@@ -1524,6 +1534,8 @@ function updateMining(p, dt) {
 // Placing: holding a block (slot 3 to 9), right-click / LT / a quick tap on MINE (or E) puts one against the face you look at.
 const holdingBlock = p => !!(p.selected && p.selected !== BID.Torch && inv.count(p.selected));
 function placeBlock(p) {
+  if (p.jet) return false;
+  if (p.selected === 'jet' && inv.num('jet')) return placeJet(p);
   if (!holdingBlock(p) || !p.target) return false;
   const t = p.target, x = t.x + t.n[0], y = t.y + t.n[1], z = t.z + t.n[2], cur = world.get(x, y, z);
   if (cur < 0 || (cur && !isWater(cur))) return false;
@@ -1614,8 +1626,53 @@ function openChest(p) {
   toast(`${what}! +${Math.round(heal * 100)}% health${bl ? ' · ' + bl : ''}`);
   exploreMap.markers.push({ x: x + 0.5, z: z + 0.5, icon: '+' });
 }
+// The jet: put down on flat ground in front of you (it's about 12 long and 9 wide).
+function placeJet(p) {
+  const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), x = p.pos.x + fx * 9, z = p.pos.z + fz * 9;
+  const g = jets.groundY(x, p.pos.y + 4, z, 12);
+  const pts = [[0, 0], [fx * 6, fz * 6], [-fx * 5, -fz * 5], [fz * 4, -fx * 4], [-fz * 4, fx * 4]];
+  const flat = isFinite(g) && pts.every(([dx, dz]) => Math.abs(jets.groundY(x + dx, g + 2, z + dz, 6) - g) <= 1)
+    && pts.every(([dx, dz]) => [1, 2, 3].every(h => !jets.solid(Math.floor(x + dx), g + h, Math.floor(z + dz))));
+  if (!flat) { notice('The jet needs flat, open ground in front of you (about 12 by 10 blocks)'); return false; }
+  inv.use('jet'); jets.add(x, g, z, p.yaw, 0); jets.save(); refreshHotbars(); sfx('big');
+  toast('Your jet is ready: walk up to it and press RIDE / F / X to get in'); return true;
+}
+function enterJet(p, j) {
+  j.pilot = p; p.jet = j; p.vel.set(0, 0, 0); p.yaw = j.yaw; p.pitch = 0;
+  let cans = 0; while (j.fuel + JET.perCan <= JET.fuelMax && inv.use('jet_fuel')) { j.fuel += JET.perCan; cans++; }
+  if (cans) refreshHotbars();
+  toast((j.fuel > 0 ? `In the jet${cans ? ` (filled up with ${cans} jet fuel)` : ''}.` : 'No fuel! Make jet fuel at a furnace.')
+    + (p.gamepadIndex !== null ? ' Stick forward: faster · right stick: steer · X: get out' : isTouch ? ' Stick forward: faster · drag to steer · RIDE: get out' : ' W: faster · S: slower · mouse: steer · F: get out'));
+}
+function exitJet(p) {
+  const j = p.jet; if (!j) return;
+  if (!j.ground || j.v > 4) { notice('Land and stop first (slow down with S / stick back)'); return; }
+  j.pilot = null; p.jet = null; j.throttle = 0; jets.save();
+  p.pos.set(j.pos.x + Math.cos(j.yaw) * 5.5, j.pos.y + 0.1, j.pos.z - Math.sin(j.yaw) * 5.5); p.vel.set(0, 0, 0);
+  p.avatar.group.visible = true; if (held.g) held.g.visible = true; toast('Out of the jet: it stays here');
+}
+function flyJet(p, dt, mz) {
+  const j = p.jet;
+  if (j.fuel <= 0 && inv.use('jet_fuel')) { j.fuel += JET.perCan; refreshHotbars(); toast('Jet fuel topped up from your Bag'); }
+  else if (j.fuel <= 0 && j.throttle > 0) toast('Out of fuel: glide down and land!');
+  const r = jets.fly(j, dt, p.yaw, p.pitch, mz);
+  if (r === 'crash') {
+    sfx('big'); hurtPlayer(p, maxHp() * 0.25); toast('Crash! Land slowly with the nose up a little.');
+    if (!(p.hp > 0)) { j.pilot = null; p.jet = null; p.avatar.group.visible = true; if (held.g) held.g.visible = true; jets.save(); return; }
+  }
+  p.pos.copy(j.pos); p.vel.set(0, 0, 0); p.onGround = true; p.fallTop = undefined;
+  const cp = Math.cos(p.pitch), cam = p.camera;
+  cam.position.set(j.pos.x + Math.sin(p.yaw) * cp * 16, j.pos.y + 4.5 - Math.sin(p.pitch) * 16, j.pos.z + Math.cos(p.yaw) * cp * 16);
+  if (j.ground) cam.position.y = Math.max(cam.position.y, j.pos.y + 1.5);
+  cam.rotation.set(p.pitch, p.yaw, 0);
+  p.avatar.group.visible = false; if (held.g) held.g.visible = false;
+  p.target = null;
+  p.netT += dt; if (p.netT > 0.1) { p.netT = 0; net.onLocalPlayer({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch }, p.slot); }
+}
 // Riding: F / X / RIDE next to one of your dinosaurs gets on; again gets off, and it stays right there.
 function toggleMount(p) {
+  if (p.jet) { exitJet(p); return; }
+  if (!p.dino) { const j = jets.nearest(p.pos, 8); if (j && !dinos.nearest(p.pos, 5)) { enterJet(p, j); return; } }
   if (p.dino) {
     const d = p.dino; p.dino = null; p.mount = null; dinos.park(d, p.pos, p.yaw);
     toast(`${d.name} waits here for you`); return;
@@ -1868,7 +1925,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -1902,7 +1959,7 @@ function useMachine(p) {
   sfx('click'); return true;
 }
 function useAction(p) {
-  if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
+  if (p.jet || (!p.dino && (dinos.nearest(p.pos, 5) || jets.nearest(p.pos, 8)))) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
   if (feed(p)) return;
@@ -2268,7 +2325,7 @@ function updatePlayer(p, dt) {
       p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - ry * curve * CFG.padPitchSpeed * dt));
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
-    if (pressed(PAD.A) && !p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
+    if (pressed(PAD.A) && (p.jet || (!p.dino && (dinos.nearest(p.pos, 5) || jets.nearest(p.pos, 8))))) { toggleMount(p); return; }
     if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && feedable(p)) { feed(p); return; }
@@ -2310,6 +2367,7 @@ function updatePlayer(p, dt) {
   const speed = CFG.walkSpeed;
   wish.copy(fwd).multiplyScalar(mz).addScaledVector(right, mx).multiplyScalar(speed);
 
+  if (p.jet) { flyJet(p, dt, mz); return; }
   const v = p.vel;
   const fx = Math.floor(p.pos.x), fz = Math.floor(p.pos.z);
   const swim = isWater(world.get(fx, Math.floor(p.pos.y + 0.3), fz)) || isWater(world.get(fx, Math.floor(p.pos.y + 1.1), fz));

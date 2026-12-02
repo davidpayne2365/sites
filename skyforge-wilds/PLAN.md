@@ -507,6 +507,12 @@ least one of each plan, and use harvesters to gather.
 - Pterosaur riding (Phase D) teaches flying with the same controls, slower and simpler.
 - A glider (Age 3) and a propeller plane (Age 5) bridge the gap to the jet.
 
+**Progress:** first version ✔: the Sky Age (6 Flight Kits at the research table), jet engines, airframe and the jet
+at the workbench, jet fuel at the furnace. Put the jet down on flat ground, RIDE / F / X gets in and out. It flies where
+you look; forward / back is the throttle. Stall below 26 m/s, crash if you hit something or land too steep or fast,
+fuel refills from your Bag. Still to do: aluminium and kerosene (the full parts chain), cockpit view and instruments,
+online (others see your jet), picking a jet back up.
+
 **Done when:** you build a runway and a jet from your factory's parts, take off, fly anywhere on the island in
 cockpit or chase view, and land again.
 

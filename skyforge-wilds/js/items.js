@@ -31,6 +31,11 @@ export const ITEMS = {
   copper_wire: { name: 'Copper wire', img: 'ours/items/copper_wire' },
   circuit: { name: 'Circuit', img: 'ours/items/circuit' },
   valve_kit: { name: 'Steam Valve Kit', img: 'ours/items/valve_kit' },
+  flight_kit: { name: 'Flight Kit', img: 'ours/items/flight_kit' },        // the Sky Age research kit
+  jet_engine: { name: 'Jet engine', img: 'ours/items/jet_engine' },
+  airframe: { name: 'Airframe', img: 'ours/items/airframe' },
+  jet_fuel: { name: 'Jet fuel', img: 'ours/items/jet_fuel' },
+  jet: { name: 'Jet fighter', img: 'ours/items/jet' },                    // put it down on flat ground (right click / PLACE)
   flint_pick: { name: 'Flint pickaxe', img: 'ours/items/flint_pick', tool: 'pick', power: 2, uses: 80 },
   flint_axe: { name: 'Flint axe', img: 'ours/items/flint_axe', tool: 'axe', power: 2, uses: 80 },
   flint_shovel: { name: 'Flint shovel', img: 'ours/items/flint_shovel', tool: 'shovel', power: 2, uses: 80 },
@@ -50,7 +55,7 @@ export const ORE_DROPS = { 'Coal Ore': 'coal', 'Copper Ore': 'raw_copper', 'Iron
 export const STATIONS = { workbench: 'Wood Table Large', furnace: 'Furnace', research: 'Bookshelf' };
 // The Ages (PLAN.md §4): research at a research table (a Bookshelf you craft and place) with that Age's kits unlocks the
 // next. A recipe's age: the Age it needs (none: the first).
-export const AGES = ['', 'Flint Age', 'Copper Age', 'Iron Age', 'Steam Age', 'Spark Age'];
+export const AGES = ['', 'Flint Age', 'Copper Age', 'Iron Age', 'Steam Age', 'Spark Age', 'Sky Age'];
 export const RECIPES = [
   { makes: { block: 'Planks', n: 4 }, needs: [{ item: 'wood', n: 1 }] },
   { makes: { item: 'stick', n: 4 }, needs: [{ item: 'wood', n: 1 }] },
@@ -82,6 +87,13 @@ export const RECIPES = [
   { at: 'workbench', age: 5, makes: { block: 'Electric Drill', n: 1 }, needs: [{ block: 'Drill Rig', n: 1 }, { item: 'circuit', n: 3 }, { item: 'iron_gear', n: 4 }] },
   { at: 'workbench', age: 4, makes: { item: 'valve_kit', n: 1 }, needs: [{ item: 'iron_gear', n: 2 }, { item: 'copper_wire', n: 2 }, { item: 'circuit', n: 1 }] },
   { at: 'research', age: 4, research: 5, needs: [{ item: 'valve_kit', n: 10 }] },
+  { at: 'workbench', age: 5, makes: { item: 'flight_kit', n: 1 }, needs: [{ item: 'circuit', n: 2 }, { item: 'iron_ingot', n: 2 }, { block: 'Glass', n: 1 }] },
+  { at: 'research', age: 5, research: 6, needs: [{ item: 'flight_kit', n: 6 }] },
+  // The jet fighter (Sky Age)
+  { at: 'workbench', age: 6, makes: { item: 'jet_engine', n: 1 }, needs: [{ item: 'iron_ingot', n: 8 }, { item: 'iron_gear', n: 4 }, { item: 'circuit', n: 2 }] },
+  { at: 'workbench', age: 6, makes: { item: 'airframe', n: 1 }, needs: [{ item: 'iron_ingot', n: 12 }, { block: 'Glass', n: 4 }, { item: 'copper_wire', n: 6 }] },
+  { at: 'workbench', age: 6, makes: { item: 'jet', n: 1 }, needs: [{ item: 'jet_engine', n: 2 }, { item: 'airframe', n: 1 }, { item: 'circuit', n: 4 }] },
+  { at: 'furnace', age: 6, makes: { item: 'jet_fuel', n: 1 }, needs: [{ group: 'fuel', n: 3 }] },
   // Parts (by hand at the workbench, or by an assembler)
   { at: 'workbench', age: 4, makes: { item: 'iron_gear', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }] },
   { at: 'workbench', age: 4, makes: { item: 'copper_wire', n: 2 }, needs: [{ item: 'copper_ingot', n: 1 }] },
