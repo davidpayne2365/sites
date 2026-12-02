@@ -19,7 +19,7 @@ export function stepAutoView(a, idx, fps, loading, now) {
     a.low = 0; a.high = 0; a.changedAt = now;
     return idx - 1;
   }
-  if (idx < a.maxIdx && idx + 1 < a.ceiling && a.high >= 8) {
+  if (idx < a.maxIdx && idx + 1 < a.ceiling && a.high >= 4) { // (two smooth, fully loaded seconds: try further)
     a.high = 0; a.changedAt = now; a.lastUp = now;
     return idx + 1;
   }

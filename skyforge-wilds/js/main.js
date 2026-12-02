@@ -89,24 +89,28 @@ const VIEW_STEPS = [10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 320, 384, 512, 64
 CFG.viewBlocks = Math.max(10, Math.min(1024, CFG.viewBlocks));
 try { const v = Number(localStorage.getItem('skyforge.view4')); if (v && !params.get('view')) CFG.viewBlocks = Math.max(10, Math.min(1024, v)); } catch (e) { /* ignore */ }
 const viewStep = () => VIEW_STEPS.reduce((best, v, i) => (Math.abs(v - CFG.viewBlocks) < Math.abs(VIEW_STEPS[best] - CFG.viewBlocks) ? i : best), 0);
-// The automatic view distance: from 32 blocks up to 384 (256 on phones); far enough for anyone, and the far view
-// carries on beyond it.
+// The automatic view distance: from 32 blocks up to 1024 (512 on phones; less on devices that report little memory),
+// as far as keeps the frame rate up. Far columns keep only their shape (see chunks.js), so memory stays low. The far
+// view carries on beyond it.
 // It always runs, behind the scenes: there is no slider to get wrong. (Only a ?view= in the address, used by the
 // tests, pins the distance instead.)
 const viewAuto = { on: !params.get('view'), ctl: null };
-viewAuto.ctl = makeAutoView(VIEW_STEPS, VIEW_STEPS.indexOf(32), VIEW_STEPS.indexOf((matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) ? 256 : 384));
+const MEM_GB = navigator.deviceMemory || 8; // (only some browsers say; most phones and Safari don't)
+const IS_PHONE = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const VIEW_MAX = IS_PHONE ? (MEM_GB < 4 ? 256 : 512) : MEM_GB < 4 ? 384 : MEM_GB < 8 ? 768 : 1024;
+viewAuto.ctl = makeAutoView(VIEW_STEPS, VIEW_STEPS.indexOf(32), VIEW_STEPS.indexOf(VIEW_MAX));
 
-// Graphics presets: Auto (the view distance adapts to hold 60 fps), or fixed Low / Medium / High. Low is for keeping a
+// Graphics presets: Auto (the view distance adapts to hold the frame rate, at your screen's full speed), or fixed Low / Medium / High. Low is for keeping a
 // weak PC cool and quiet: a short view (the far landscape fills in the rest), lower resolution, 30 fps, 2 workers.
 const GFX = {
   low: { name: 'Low', view: 64, pr: 0.75, lod: 1800, fps: 30, workers: 2, trees: 700 },
   medium: { name: 'Medium', view: 128, pr: 1, lod: 2400, fps: 60, workers: 3, trees: 1100 },
-  high: { name: 'High', view: 256, pr: 2, lod: 2800, fps: 60, workers: 4, trees: 1600 },
+  high: { name: 'High', view: 256, pr: 2, lod: 2800, fps: 60, workers: 6, trees: 1600 },
 };
 let gfx = 'auto'; try { gfx = localStorage.getItem('skyforge.wilds.gfx') || 'auto'; } catch (e) { /* ignore */ }
 if (!GFX[gfx]) gfx = 'auto';
 globalThis.SKYFORGE_WORKERS = GFX[gfx] ? GFX[gfx].workers : 0; // (read when the world starts its workers)
-let frameMs = 1000 / (GFX[gfx] ? GFX[gfx].fps : 60);
+let frameMs = GFX[gfx] ? 1000 / GFX[gfx].fps : 0; // (Auto: as fast as the screen refreshes)
 if (GFX[gfx] && !params.get('view')) { viewAuto.on = false; CFG.viewBlocks = GFX[gfx].view; }
 let showFps = false; try { showFps = localStorage.getItem('skyforge.wilds.fps') === '1'; } catch (e) { /* ignore */ }
 
@@ -784,7 +788,8 @@ function updateCombat(dt) {
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
   else if (fc) { talkPrompt.textContent = `Feed the ${fc.K.name.replace('Wild ', '')} berries: ${fc.trust || 0}/${trustNeed(fc)} (E / A / tap)`; talkPrompt.onclick = () => feed(p0); }
 }
-let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : isTouch ? 2400 : 2800; // (the city must show from the peaks)
+const AUTO_LOD = isTouch ? 3200 : 4200, AUTO_TREES = isTouch ? 1600 : 2400; // Auto: far castles and far forests out this far
+let LOD_RADIUS = GFX[gfx] ? GFX[gfx].lod : AUTO_LOD; // (the city must show from the peaks)
 let lodT = 0;
 
 // Edits are saved as "x,y,z,id" entries; the generated world itself never needs saving.
@@ -1445,7 +1450,7 @@ function setGfx(v) {
   try { localStorage.setItem('skyforge.wilds.gfx', gfx); } catch (e) { /* ignore */ }
   const g = GFX[gfx];
   if (g) { viewAuto.on = false; setView(g.view); LOD_RADIUS = g.lod; frameMs = 1000 / g.fps; }
-  else { viewAuto.on = !params.get('view'); LOD_RADIUS = isTouch ? 2400 : 2800; frameMs = 1000 / 60; }
+  else { viewAuto.on = !params.get('view'); LOD_RADIUS = AUTO_LOD; frameMs = 0; }
   resetResolution();
   toast(`Graphics: ${g ? g.name : 'Auto'} (background workers change next time you start)`);
 }
@@ -2950,7 +2955,7 @@ const perfFps = document.getElementById('perfFps'), perfLoad = document.getEleme
 let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0, hudT = 0, ringFor = 0;
 const clearKeep = new THREE.Color();
 const UNDER_FOG = new THREE.Color(0x07060a), tmpFog = new THREE.Color(), tmpFog2 = new THREE.Color();
-// Never more than 60 frames a second, even on faster screens: smooth enough, and kind to the fans.
+// Frame limit: none on Auto (as fast as the screen refreshes); the fixed presets hold 30 or 60.
 let nextFrame = 0;
 function frame(now) {
   if (now < nextFrame - 2) { requestAnimationFrame(frame); return; }
@@ -3026,7 +3031,7 @@ function frame(now) {
   const loadedR = Math.max(8, Math.min(CFG.viewBlocks, world.missR));
   lodT -= dt;
   if (lodT <= 0 && locals[0]) { lodT = 0.5; farStructs.update(locals[0].pos.x, locals[0].pos.z, LOD_RADIUS, loadedR, 6); }
-  if (locals[0]) farTrees.update(dt, locals[0].pos.x, locals[0].pos.z, loadedR, (GFX[gfx] || GFX.medium).trees);
+  if (locals[0]) farTrees.update(dt, locals[0].pos.x, locals[0].pos.z, loadedR, GFX[gfx] ? GFX[gfx].trees : AUTO_TREES);
 
   // Render each player's region: the far pass (sky, distant labyrinth and castles), then the world.
   renderer.setScissorTest(false);
@@ -3075,6 +3080,7 @@ function frame(now) {
     renderer.render(scene, p.camera);
     renderer.autoClear = true; scene.background = bg;
   }
+  world.freeUploaded(renderer.backend); // (shapes now on the graphics card: drop their copies in memory)
     if (exploreMap.isFull) panMap(dt);
   updateMusic(dt);
   dinos.update(dt, locals);

@@ -20,7 +20,7 @@ export class World {
     this.colEdits = new Map(); // column key -> Map("x,y,z" -> id)
     this.dirty = new Set(); // "cx,cz,sy" sections to remesh
     this.stats = { gen: 0, light: 0, mesh: 0, n: 0 };
-    const n = globalThis.SKYFORGE_WORKERS || Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)); // (at most 4: enough to stream, without spinning up the fans)
+    const n = globalThis.SKYFORGE_WORKERS || Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)); // (one per spare core, up to 8: the world streams in fast)
     this.workers = [];
     for (let i = 0; i < n; i++) {
       const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
@@ -36,6 +36,11 @@ export class World {
     this.seq = 0;
     this.jobs = [];        // distant-structure jobs, nearest first (see lod.js)
     this.missR = Infinity; // distance (blocks) to the nearest column not loaded yet
+    // Far columns keep only their shape on the graphics card: their blocks and light are dropped (most of the memory)
+    // and fetched again from a worker when someone comes within nearChunks. See update() and receive().
+    this.nearChunks = 6;
+    this.redo = new Set();   // far columns to rebuild (an edit landed there)
+    this.uploading = [];     // geometries whose copy in memory goes once the graphics card has it (freeUploaded)
   }
   // A labyrinth picture for the far distance (computed by the last worker so chunk building isn't held up).
 
@@ -45,7 +50,7 @@ export class World {
     if (y < 0) return 1;
     if (y >= H) return 0;
     const c = this.cols.get(ckey(x >> 5, z >> 5));
-    if (!c) return -1;
+    if (!c || !c.sections) return -1; // (not loaded, or far: drawn only)
     const s = c.sections[y >> 5];
     return s.ids ? s.ids[(x & 31) + C * ((z & 31) + C * (y & 31))] : s.uni;
   }
@@ -53,18 +58,18 @@ export class World {
     if (y >= H) return 0xf0;
     if (y < 0) return 0;
     const c = this.cols.get(ckey(x >> 5, z >> 5));
-    if (!c) return 0;
+    if (!c || !c.sections) return 0;
     const s = c.sections[y >> 5];
     return s.light ? s.light[(x & 31) + C * ((z & 31) + C * (y & 31))] : s.uniL;
   }
-  loaded(x, z) { return this.cols.has(ckey(x >> 5, z >> 5)); }
+  loaded(x, z) { const c = this.cols.get(ckey(x >> 5, z >> 5)); return !!(c && c.sections); }
   solidAt(x, y, z) { const id = this.get(x, y, z); return id < 0 ? 1 : id ? T_SOLID[id] : 0; }
 
   // --- streaming ---
   update(centres, radius) {
     // Request the nearest missing columns; drop far ones.
     const want = [];
-    const r2 = radius * radius;
+    const r2 = radius * radius, nearR = Math.min(radius, this.nearChunks), nearR2 = nearR * nearR;
     for (const [px, pz] of centres) {
       const ccx = Math.floor(px / C), ccz = Math.floor(pz / C);
       for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
@@ -72,12 +77,16 @@ export class World {
         if (d2 > r2) continue;
         { const ax = ccx + dx, az = ccz + dz, nx = Math.max(ax * C, Math.min(ax * C + C, 0)), nz = Math.max(az * C, Math.min(az * C + C, 0)); if (Math.hypot(nx, nz) > WORLD_R && Math.hypot(Math.max(ax * C, Math.min(ax * C + C, ISLE.x)) - ISLE.x, Math.max(az * C, Math.min(az * C + C, ISLE.z)) - ISLE.z) > ISLE.r + 60) continue; } // past the edge of the world: nothing
         const k = ckey(ccx + dx, ccz + dz);
-        if (!this.cols.has(k) && !this.pending.has(k)) want.push([d2, ccx + dx, ccz + dz, k]);
+        if (this.pending.has(k)) continue;
+        const c = this.cols.get(k);
+        if (!c) want.push([d2, ccx + dx, ccz + dz, k, true]);
+        else if (!c.sections && d2 <= nearR2) want.push([d2, ccx + dx, ccz + dz, k, false]); // coming near: fetch its blocks again
       }
     }
+    for (const k of this.redo) { const c = this.cols.get(k); this.redo.delete(k); if (c && !this.pending.has(k)) want.push([-1, c.cx, c.cz, k, false]); }
     want.sort((a, b) => a[0] - b[0]);
     let miss = Infinity;
-    for (const [px, pz] of centres) for (const [, cx, cz] of want.slice(0, 64)) miss = Math.min(miss, Math.hypot(cx * C + 16 - px, cz * C + 16 - pz) - 24);
+    for (const [px, pz] of centres) for (const [, cx, cz] of want.filter(w => w[4]).slice(0, 64)) miss = Math.min(miss, Math.hypot(cx * C + 16 - px, cz * C + 16 - pz) - 24);
     for (const [k] of this.pending) { const cx = Math.floor(k / 65536) - 32768, cz = (k % 65536) - 32768; for (const [px, pz] of centres) miss = Math.min(miss, Math.hypot(cx * C + 16 - px, cz * C + 16 - pz) - 24); }
     this.missR = Math.max(0, miss);
     for (const [, cx, cz, k] of want) {
@@ -92,11 +101,13 @@ export class World {
       if (w.busy || (want.length && i !== this.workers.length - 1)) continue;
       w.busy++; w.postMessage({ ...this.jobs.shift(), seed: this.seed });
     }
-    const far = (radius + 2) * (radius + 2);
+    const far = (radius + 2) * (radius + 2), thin = (nearR + 1.5) * (nearR + 1.5);
+    this.thin = thin; this.centres = centres;
     for (const [k, c] of this.cols) {
-      let keep = false;
-      for (const [px, pz] of centres) { const dx = c.cx - Math.floor(px / C), dz = c.cz - Math.floor(pz / C); if (dx * dx + dz * dz <= far) { keep = true; break; } }
+      let keep = false, near = false;
+      for (const [px, pz] of centres) { const dx = c.cx - Math.floor(px / C), dz = c.cz - Math.floor(pz / C), d2 = dx * dx + dz * dz; if (d2 <= far) keep = true; if (d2 <= thin) near = true; }
       if (!keep) this.unload(k, c);
+      else if (!near && c.sections) this.thinOut(c);
     }
   }
   request(w, cx, cz, k) {
@@ -121,6 +132,23 @@ export class World {
     this.cols.set(k, c);
     for (let sy = 0; sy < NSEC; sy++) this.setMesh(c, sy, m.meshes[sy]);
     this.onColumn && this.onColumn(c);
+    if (this.centres && !this.centres.some(([px, pz]) => (c.cx - Math.floor(px / C)) ** 2 + (c.cz - Math.floor(pz / C)) ** 2 <= this.thin)) this.thinOut(c);
+  }
+  // Far away: keep the column's shape (and its map summary), drop its blocks and light.
+  thinOut(c) {
+    c.sections = null;
+    for (const key of [...this.dirty]) if (key.startsWith(`${c.cx},${c.cz},`)) this.dirty.delete(key);
+  }
+  // Drop the copy in memory of shapes the graphics card now holds (a rebuilt section makes new ones anyway).
+  freeUploaded(backend) {
+    const keep = [];
+    for (const g of this.uploading) {
+      if (g.userData.gone) continue;
+      const attrs = [g.attributes.aPos, g.attributes.aData, g.index];
+      const up = a => { if (!backend.has(a)) return false; const d = backend.get(a); return !!(d.buffer || d.bufferGPU); };
+      if (attrs.every(up)) { for (const a of attrs) a.array = new a.array.constructor(0); } else keep.push(g);
+    }
+    this.uploading = keep;
   }
   unload(k, c) {
     for (let sy = 0; sy < NSEC; sy++) this.setMesh(c, sy, null);
@@ -129,7 +157,7 @@ export class World {
   }
   setMesh(c, sy, m) {
     const old = c.meshes[sy];
-    if (old) { for (const o of old) { this.scene.remove(o); o.geometry.dispose(); } }
+    if (old) { for (const o of old) { this.scene.remove(o); o.geometry.dispose(); o.geometry.userData.gone = true; } }
     c.meshes[sy] = null;
     if (!m) return;
     for (const id of m.used) this.textures.use(id);
@@ -144,6 +172,7 @@ export class World {
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(16, sy * C + 16, 16), 28);
       g.boundingBox = new THREE.Box3(new THREE.Vector3(0, sy * C, 0), new THREE.Vector3(C, sy * C + C, C));
       const mesh = new THREE.Mesh(g, mat);
+      this.uploading.push(g);
       mesh.position.set(c.cx * C, 0, c.cz * C);
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       if (mat === this.materials.trans) mesh.renderOrder = 1;
@@ -178,6 +207,15 @@ export class World {
     if (y < 0 || y >= H) return false;
     const c = this.col(x >> 5, z >> 5);
     if (!c) return false;
+    if (!c.sections) { // far: keep the edit and rebuild the column's shape with it
+      const key = `${x},${y},${z}`, ck = ckey(x >> 5, z >> 5);
+      if (this.edits.get(key) === id) return false;
+      this.edits.set(key, id);
+      if (!this.colEdits.has(ck)) this.colEdits.set(ck, new Map());
+      this.colEdits.get(ck).set(key, id);
+      this.redo.add(ck);
+      return true;
+    }
     const sec = c.sections[y >> 5];
     if (!sec.ids) { sec.ids = new Uint16Array(C * C * C).fill(sec.uni); sec.light = new Uint8Array(C * C * C).fill(sec.uniL); }
     const i = (x & 31) + C * ((z & 31) + C * (y & 31)), old = sec.ids[i];
@@ -199,7 +237,7 @@ export class World {
   // Mark the section holding (x, y, z) and any neighbour sections whose faces depend on it.
   touch(x, y, z) {
     const cx = x >> 5, cz = z >> 5, sy = y >> 5;
-    const add = (a, b, s) => { if (s >= 0 && s < NSEC && this.col(a, b)) this.dirty.add(`${a},${b},${s}`); };
+    const add = (a, b, s) => { const c = this.col(a, b); if (s >= 0 && s < NSEC && c && c.sections) this.dirty.add(`${a},${b},${s}`); };
     add(cx, cz, sy);
     const lx = x & 31, lz = z & 31, ly = y & 31;
     if (lx === 0) add(cx - 1, cz, sy); if (lx === 31) add(cx + 1, cz, sy);
@@ -210,7 +248,7 @@ export class World {
   }
   setLight(x, y, z, v) {
     if (y < 0 || y >= H) return;
-    const c = this.col(x >> 5, z >> 5); if (!c) return;
+    const c = this.col(x >> 5, z >> 5); if (!c || !c.sections) return;
     const sec = c.sections[y >> 5];
     if (!sec.light) { sec.ids = new Uint16Array(C * C * C).fill(sec.uni); sec.light = new Uint8Array(C * C * C).fill(sec.uniL); }
     const i = (x & 31) + C * ((z & 31) + C * (y & 31));
@@ -268,7 +306,7 @@ export class World {
       this.dirty.delete(key);
       const [cx, cz, sy] = key.split(',').map(Number);
       const c = this.col(cx, cz);
-      if (!c) continue;
+      if (!c || !c.sections) continue; // (far columns are only drawn)
       this.remesh(c, sy);
       if (++n >= max) break;
     }

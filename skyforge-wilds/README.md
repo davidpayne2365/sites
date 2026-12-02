@@ -18,6 +18,15 @@ Phase 0 is live: Thrain and his quests and every enemy are set aside (`js/mode.j
 - WebGPU points are always 1 pixel, so snowflakes and fountain spray are tiny camera-facing squares cut round
   (`dotGeometry` in `engine/tsl.js`).
 
+## View distance and speed (Auto graphics)
+- Real blocks out to **1024** blocks on computers, **512** on phones (less where the browser reports little memory).
+  Auto starts at 32 and steps up every ~2 smooth seconds; it steps back down when the frame rate drops.
+- **Far columns keep only their shape** (`engine/chunks.js`): beyond ~6 chunks from every player their blocks and
+  light are dropped, and fetched again from a worker as you come near. Edits that land there (online players) rebuild
+  the column. Shapes on the graphics card don't keep a copy in memory (`freeUploaded`).
+- No frame-rate cap on Auto (runs at the screen's refresh rate). Low holds 30, Medium and High 60.
+- Chunk workers: one per spare core, up to 8. Far forests to 2400 blocks (1600 on phones), far castles to 4200 (3200).
+
 ## Where things are (`js/`)
 | File | What it does |
 |---|---|
