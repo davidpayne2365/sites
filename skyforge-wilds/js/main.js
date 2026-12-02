@@ -401,7 +401,7 @@ const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
 const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `Goal done: ${g.text}. Next: ${next.text}` : 'All goals done! Keep researching the Ages.'); } });
 const jets = new Jets({ scene, solid: (x, y, z) => { const id = world.get(x, y, z); return id > 0 && !!T_SOLID[id]; } });
 // The playtest chest: in the White City plaza, just ahead of where you come back to. Opening it gives a kit for
-// trying out what's new (the jet and so on) and unlocks every Age. It refills, so take as much as you like.
+// trying out what's new (the jet and so on). It refills. What it gives doesn't count for goals and unlocks no Age.
 const PLAYTEST = { x: Math.cos(1.65) * 24, y: CITY_H, z: Math.sin(1.65) * 24, t: 0 };
 {
   const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), gold = new THREE.MeshLambertMaterial({ color: 0xe8b830 });
@@ -416,12 +416,12 @@ exploreMap.markers.push({ x: PLAYTEST.x, z: PLAYTEST.z, icon: 'P' });
 const nearPlaytest = p => Math.hypot(p.pos.x - PLAYTEST.x, p.pos.z - PLAYTEST.z) < 4 && Math.abs(p.pos.y - PLAYTEST.y) < 3;
 function openPlaytest(p) {
   if (performance.now() - PLAYTEST.t < 3000) return; PLAYTEST.t = performance.now();
-  const items = { jet: 1, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20, flight_kit: 6 };
-  for (const [k, n] of Object.entries(items)) inv.give(k, n);
-  giveBlocks([[BID['Wood Table Large'], 1], [BID.Furnace, 1], [BID.Bookshelf, 1], [BID.Glass, 20]]);
+  const items = { jet: 1, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
+  for (const [k, n] of Object.entries(items)) { inv.give(k, n); goals.gift(k, n); }
+  const blocks = [['Wood Table Large', 1], ['Furnace', 1], ['Bookshelf', 1], ['Glass', 20]];
+  giveBlocks(blocks.map(([b, n]) => [BID[b], n])); for (const [b, n] of blocks) goals.gift(b, n);
   for (const k of ['jet', 'iron_pick', 'iron_axe']) toHotbar(k);
-  if ((inv.age || 0) < 6) { inv.age = 6; inv.save(); }
-  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, bars and parts. Every Age is unlocked.');
+  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, bars and parts (just for testing: it does not count for goals or Ages).');
 }
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);

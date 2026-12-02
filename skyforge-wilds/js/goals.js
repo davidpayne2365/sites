@@ -24,15 +24,15 @@ export class Goals {
   constructor({ inv, onDone }) {
     this.inv = inv; this.onDone = onDone; this.t = 0; this.shown = '';
     let st = null; try { st = JSON.parse(localStorage.getItem(SAVE)); } catch (e) { /* none */ }
-    this.st = Object.assign({ i: 0, got: {}, made: {}, placed: {}, tamed: 0 }, st || {});
+    this.st = Object.assign({ i: 0, got: {}, made: {}, placed: {}, gift: {}, tamed: 0 }, st || {});
     const el = this.el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:50%;top:46px;transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font:600 13px system-ui;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis';
     el.hidden = true; document.body.appendChild(el);
     // What the checks read: counters, but never less than what's in your Bag (so an old save skips what it's done).
     const s = this.st;
     this.view = {
-      got: k => Math.max(s.got[k] || 0, inv.num(k)),
-      made: k => Math.max(s.made[k] || 0, inv.num(k)),
+      got: k => Math.max(s.got[k] || 0, inv.num(k) - (s.gift[k] || 0)),
+      made: k => Math.max(s.made[k] || 0, inv.num(k) - (s.gift[k] || 0)),
       placed: k => s.placed[k] || 0,
       get age() { return inv.age || 0; },
       get tamed() { return s.tamed; },
@@ -42,7 +42,9 @@ export class Goals {
   bump(kind, k, n = 1) { const m = this.st[kind]; m[k] = (m[k] || 0) + n; this.t = 0; this.save(); }
   got(k, n) { this.bump('got', k, n); }
   made(k, n) { this.bump('made', k, n); }
-  placed(name) { this.bump('placed', name); }
+  // From the playtest chest: never counts (what's in your Bag from it, or a block of it you place).
+  gift(k, n) { this.st.gift[k] = (this.st.gift[k] || 0) + n; this.save(); }
+  placed(name) { if (this.st.gift[name] > 0) { this.st.gift[name]--; this.save(); return; } this.bump('placed', name); }
   tamed() { this.st.tamed++; this.t = 0; this.save(); }
   update(dt, hidden) {
     this.t -= dt; if (this.t > 0) return; this.t = 0.5;
