@@ -1589,6 +1589,26 @@ const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).c
 // leaves, raw ore, metal bars). Blocks to build with are crafted from resources; things that do something (a workbench,
 // a furnace, a barrel, a machine) come back as themselves.
 const WOODY = /Plank|Wood|Parquet|Oak|Pine|Walnut|Veneer|Cherry|Cedar|Hinoki|Bamboo|Bookshelf|Crate|Barrel|Table|Cabinet/;
+// The resource view (Settings, Look): every block wears the look of the resource it gives, one HD picture each, so
+// you can see at a glance what breaking it gets you. Things that give themselves (machines, stations), plants, water
+// and see-through blocks keep their own look.
+const P_ = n => 'photo/' + n + '.webp', HD = n => 'ours/hd/' + n;
+const RES_LOOK = {
+  stone: { all: P_('gray_rocks') }, gravel: { all: P_('ganges_river_pebbles') }, clay: { all: P_('red_dirt_mud_01') },
+  wood: { side: P_('chinese_cedar_bark'), top: P_('rough_wood') }, sand: { all: P_('sand_01') }, dirt: { all: P_('farm_soil') },
+  snow: { all: P_('snow_02') }, wool: { all: 'blocks/wool_white' }, stick: { all: 'blocks/leaves' },
+  coal: { all: HD('ore_coal') }, raw_copper: { all: HD('ore_copper') }, raw_iron: { all: HD('ore_iron') }, raw_gold: { all: HD('ore_gold') },
+  diamond: { all: HD('ore_diamond') }, raw_titanium: { all: HD('ore_titanium') },
+  iron_ingot: { all: HD('metal_iron') }, copper_ingot: { all: HD('metal_copper') }, gold_ingot: { all: HD('metal_gold') },
+};
+let resView = false; try { resView = localStorage.getItem('skyforge.wilds.resview') === '1'; } catch (e) { /* off */ }
+function setResView(on) {
+  resView = on; try { localStorage.setItem('skyforge.wilds.resview', on ? '1' : '0'); } catch (e) { /* ignore */ }
+  textures.setSkin(on ? id => {
+    const b = blockById(id); if (!b || b.shape === 'cross' || b.shape === 'liquid' || b.render === 'trans') return null;
+    const d = dropOf(id); return d && d.item ? RES_LOOK[d.item] || null : null;
+  } : null);
+}
 const KEEP = new Set(['Wood Table Large', 'Furnace', 'Bookshelf', 'Wooden Barrel', 'Torch', 'Amber Lamp', 'Rail', 'Launch Pad'].map(n => BID[n]));
 function dropOf(id) {
   const b = blockById(id); if (!b) return 0;
@@ -2099,7 +2119,7 @@ function closeMusic() {
   vm.addEventListener('input', () => { audio.setVolumes(vm.value / 100); music.save(); });
   vs.addEventListener('input', () => { audio.setVolumes(undefined, vs.value / 100); music.save(); sfx('coin'); });
   // The pause menu's sound switches (music on = Auto, off = silent; the Albums button picks a particular one).
-  const sw = { swRaid: () => DANGER.raid, swHunger: () => DANGER.hunger, swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
+  const sw = { swResView: () => resView, swRaid: () => DANGER.raid, swHunger: () => DANGER.hunger, swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
   const sync = () => { for (const [id, get] of Object.entries(sw)) { const el = document.getElementById(id); if (el) el.checked = get(); } };
   window.__syncSound = sync; sync();
   for (const id of Object.keys(sw)) {
@@ -2107,6 +2127,7 @@ function closeMusic() {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.parentNode.addEventListener(ev, e => e.stopPropagation());
     el.addEventListener('change', () => {
       if (id === 'swMusic') music.choose(el.checked ? 'auto' : 'off');
+      else if (id === 'swResView') { setResView(el.checked); sfx('click'); }
       else if (id === 'swRaid' || id === 'swHunger') { DANGER[id === 'swRaid' ? 'raid' : 'hunger'] = el.checked; if (el.checked && id === 'swHunger') DANGER.food = Math.max(DANGER.food, 60); saveDanger(); sfx('click'); }
       else { setSoundOn({ swSfx: 'sfx', swAmb: 'ambience', swRoar: 'roar' }[id], el.checked); if (el.checked) sfx('click'); }
       sync();
@@ -2200,7 +2221,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself

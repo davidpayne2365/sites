@@ -110,7 +110,7 @@ export class BlockTextures {
   use(id) {
     if (this.ready[id] || !blockById(id) || !blockById(id).faces) return; // (retired blocks have no faces)
     this.ready[id] = 1;
-    const b = blockById(id), f = b.faces;
+    const b = blockById(id), f = (this.skin && this.skin(id)) || b.faces; // (a skin: another look, e.g. the resource view)
     const side = f.side || f.all, top = f.top || f.all, bottom = f.bottom || f.top || f.all;
     const solid = b.opaque, back = solid ? bottom : null, look = b.tint || b.holes ? { tint: b.tint, holes: b.holes } : null;
     const lay = p => this.layer(p, solid, back, look);
@@ -120,6 +120,13 @@ export class BlockTextures {
     this.lut[id * 8 + 6] = (b.anim || 0) | (b.bright ? 4 : 0) | (b.render === 'cutout' ? 8 : 0);
     this.lutDirty = true;
     b._topLayer = L[2];
+  }
+  // Swap every block's look (fn(id) -> faces, or nothing for its own); null puts the real looks back. Instant: the
+  // chunks keep their meshes, only the lookup of which picture goes on which block changes.
+  setSkin(fn) {
+    this.skin = fn;
+    for (let id = 1; id < NBLOCKS; id++) if (this.ready[id]) { this.ready[id] = 0; this.use(id); }
+    this.refreshColors();
   }
   refreshColors() {
     for (const b of BLOCKS) if (b._topLayer !== undefined) {

@@ -113,6 +113,12 @@ The goals journal runs through all seven Ages to the launch (32 goals); research
 castle treasure is back (kits for your next Age, bars, diamonds, eggs); a dino book; optional Hunters at night and
 Hunger (berries, berry pie) in Settings.
 
+## Resource view ✔
+Settings, Look: every block wears the look of the resource it gives (one HD picture per resource: stone grey rocks,
+wood cedar bark, dirt farm soil, sand, gravel river pebbles, clay red mud, snow, leaves, wool; ores drawn on the stone
+look with their colour: coal, copper, iron, gold, diamond, titanium; metal blocks as tinted plate). Machines, stations,
+plants, water and glass keep their own look. It switches instantly (no rebuild).
+
 ## Mining and dinosaur numbers (the balance) ✔
 A swing (about 3 a second) does 20 x the power of the right tool (hands 1, flint 2, copper 3, iron 4.5), up to 60% more
 with the Mining skill. Block health and the least tool:
