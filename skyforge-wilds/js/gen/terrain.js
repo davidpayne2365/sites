@@ -25,6 +25,22 @@ export const R_RING = 1700;        // ...the outer range has climbed to its full
 export const R_EDGE = 2200;        // ...the outer crest is behind you by here: steep seaward slopes come down to
 export const R_SHORE = R_EDGE + 220; // ...a coastal shelf (beaches, coves, headlands) that ends at the shore,
 export const R_WORLD = R_SHORE + 120; // ...and past it the sea (chunks are built this far from the middle)
+// The volcano island (the first of the island chain, PLAN.md phase G): out at sea, due east. A beach all round, forest
+// on the lower slopes, a steep cone of dark rock and a crater of lava at the top. Reach it by boat, jet or pterosaur.
+export const ISLE = { x: R_WORLD + 950, z: 0, r: 560, cone: 380, crater: 48 };
+export function isleDist(x, z, s) { const d = Math.hypot(x - ISLE.x, z - ISLE.z); return d + (fbm2(x / 180, z / 180, s + 131, 2) - 0.5) * 140 * sm(60, 320, d); } // (a wobbly coast, a round crater)
+export const nearIsle = (x, z, m = 0) => Math.abs(x - ISLE.x) < ISLE.r + 80 + m && Math.abs(z - ISLE.z) < ISLE.r + 80 + m;
+function isleHeight(x, z, s) {
+  if (!nearIsle(x, z)) return -Infinity;
+  const d = isleDist(x, z, s); if (d > ISLE.r) return -Infinity;
+  const beach = WATER + 2 + fbm2(x / 60, z / 60, s + 133, 2) * 5;
+  let h = WATER - 10 + (beach - (WATER - 10)) * sm(ISLE.r, ISLE.r - 90, d);
+  const c = Math.max(0, 1 - d / ISLE.cone);
+  h += Math.pow(c, 1.5) * 190 + c * (fbm2(x / 40, z / 40, s + 135, 3) - 0.5) * 24; // the cone, with gullies
+  h += sm(ISLE.cone + 120, ISLE.cone - 40, d) * fbm2(x / 90, z / 90, s + 137, 3) * 14;  // rolling forest slopes
+  h += (WATER + 118 - h) * (1 - sm(ISLE.crater - 6, ISLE.crater + 20, d));           // the crater: a flat floor (of lava) below the rim
+  return h;
+}
 // The city in the middle of the valley: an island plateau in a ring-shaped lake (see city.js).
 export const CITY_H = G + 14, CITY_WALL = 200, CITY_ISLE = 245, CITY_LAKE0 = 252, CITY_LAKE1 = 276, CITY_OUT = 340;
 export const CITY_ROAD_R = 300, CITY_CLEAR = 430;
@@ -62,6 +78,7 @@ export function rawHeight(x, z, seed) {
   const shelf = G + 5 + hills * 9 + sm(0.55, 0.8, fbm2(x / 300, z / 300, s + 97, 2)) * 22;
   h += (shelf - h) * sm(R_EDGE - 380, R_EDGE - 130, d);
   h += (WATER - 10 - h) * sm(R_SHORE - 30, R_SHORE + 50, d + (fbm2(x / 260, z / 260, s + 99, 2) - 0.5) * 160);
+  const ih = isleHeight(x, z, s); if (ih > h) h = ih;
   return Math.max(4, Math.min(H - 8, h));
 }
 

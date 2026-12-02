@@ -3,7 +3,7 @@
 // bosses wait at their quest's target. Only creatures near a player exist and think, so far-off camps cost nothing.
 import * as THREE from 'three';
 import { SURVIVAL } from '../mode.js';
-import { siteOf, groundY, mountSites, WATER } from '../gen/terrain.js';
+import { siteOf, groundY, mountSites, WATER, ISLE } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
 import { placeName, hash, hashf } from '../gen/util.js';
 import { mountName } from '../gen/mountain.js';
@@ -324,7 +324,8 @@ export class Creatures {
           for (let i = 0; i < KINDS.w_elasmo.herd; i++) camp.members.push(this.spawn('w_elasmo', x + i * 6, z, camp, null, WATER - 0.9, 0, null));
           this.camps.set(key, camp); continue;
         }
-        const kinds = g > 190 ? ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'mammoth', 'direwolf', 'allo', 'quetzal'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'mammoth', 'allo', 'raptor', 'trex', 'spino', 'smilodon', 'styraco']
+        const isle = Math.hypot(x - ISLE.x, z - ISLE.z) < ISLE.r;
+        const kinds = isle ? ['pteranodon', 'quetzal', 'compy', 'dilo', 'ankylo', 'pteranodon'] : g > 190 ? ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'mammoth', 'direwolf', 'allo', 'quetzal'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'mammoth', 'allo', 'raptor', 'trex', 'spino', 'smilodon', 'styraco']
           : ['gallimimus', 'parasaur', 'iguanodon', 'trike', 'stego', 'compy', 'pachy', 'brachio', 'diplo', 'dilo', 'raptor', 'gallimimus', 'parasaur', 'pteranodon', 'pteranodon'];
         let id = kinds[hash(cx, cz, this.seed, 0x4ea) % kinds.length];
         if (KINDS['w_' + id].temper === 'hunter' && hash(cx, cz, this.seed, 0x4eb) % 3) id = kinds[0]; // (hunters are rarer)

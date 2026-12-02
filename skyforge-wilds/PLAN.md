@@ -554,6 +554,11 @@ materials, an orbit scene, online (friends watch the launch).
 
 ## Phase G: the island chain (XL)
 
+**Progress:** the first new island ✔: a volcano island about a kilometre off the east coast (a beach, forest on the
+lower slopes, a cone of dark rock and obsidian, a crater of lava), with its own herds (pterosaurs, small hunters,
+ankylosaurs). Reach it by boat, jet or pterosaur. Still to do: its own materials (black sand, sulphur, titanium), more
+islands, docks.
+
 - **This island** stays the start: the valley, the city, the ring of mountains, the coast.
 - **New islands** beyond the sea, each its own place with its own seed: terrain shape, colours, plants, animals and
   ores.

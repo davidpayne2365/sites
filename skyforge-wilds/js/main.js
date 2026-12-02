@@ -408,7 +408,7 @@ const carts = new Carts({ scene, isRail });
 // The starship: the launch's big countdown, the sky turning to space, and the ending.
 const bigText = mkHudTop('left:50%;top:30%;transform:translateX(-50%);z-index:40;font:900 min(96px, 16vw) system-ui;white-space:nowrap;color:#fff;text-shadow:0 4px 16px #000;pointer-events:none');
 const spaceEl = mkHudTop('inset:0;z-index:30;pointer-events:none;opacity:0;background:radial-gradient(circle at 30% 20%, #fff 1px, transparent 2px) 0 0/120px 90px, radial-gradient(circle at 70% 60%, #cfe 1px, transparent 2px) 0 0/170px 130px, #02030a');
-const endEl = mkHudTop('inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(2,3,10,.92);color:#fff;font:16px system-ui;text-align:center;overflow:auto;pointer-events:auto');
+const endEl = mkHudTop('inset:0;z-index:50;align-items:center;justify-content:center;background:rgba(2,3,10,.92);color:#fff;font:16px system-ui;text-align:center;overflow:auto;pointer-events:auto');
 function mkHudTop(css) { const el = document.createElement('div'); el.style.cssText = 'position:fixed;' + css; el.hidden = true; document.body.appendChild(el); return el; }
 const starship = new Starship({ scene, hooks: {
   countdown: n => { bigText.hidden = false; bigText.textContent = n; sfx('click'); },
@@ -430,9 +430,9 @@ function showEnding() {
     <p style="margin-top:18px;opacity:.8">Skyforge Wilds. Made with three.js. Textures from Poly Haven, ambientCG and Kenney (CC0) and Minetest Game (CC BY-SA 3.0). Thank you for playing!</p>
     <p style="opacity:.8">Your world, your factory and your animals are all still here. Build another starship any time.</p>
     <button type="button" id="endKeep" style="font:700 18px system-ui;padding:12px 28px;border-radius:12px;border:0;background:#ffcf4a;color:#222;margin-top:8px">Keep playing</button></div>`;
-  endEl.hidden = false; spaceEl.hidden = true; sfx('big');
+  endEl.hidden = false; endEl.style.display = 'flex'; spaceEl.hidden = true; sfx('big');
   if (starship.sky0) { daySky.mode = starship.sky0.mode; daySky.tod = starship.sky0.tod; starship.sky0 = null; }
-  endEl.querySelector('#endKeep').onclick = () => { endEl.hidden = true; const p = locals[0], [x, y, z] = starship.st.pad; p.pos.set(x + 6, y + 1, z + 0.5); p.vel.set(0, 0, 0); startPlaying(!isTouch); };
+  endEl.querySelector('#endKeep').onclick = () => { endEl.hidden = true; endEl.style.display = 'none'; const p = locals[0], [x, y, z] = starship.st.pad; p.pos.set(x + 6, y + 1, z + 0.5); p.vel.set(0, 0, 0); startPlaying(!isTouch); };
 }
 // At the pad: load parts, or (all built) press twice to launch.
 function useStarship(p) {
@@ -2884,7 +2884,7 @@ function frame(now) {
     const { x, y, w, h } = p.vp;
     fitCamera(p);
     const cp = p.camera.position;
-    const sky = (world.light(Math.floor(cp.x), Math.floor(cp.y), Math.floor(cp.z)) >> 4) / 15;
+    const sky = world.get(Math.floor(cp.x), Math.floor(cp.y), Math.floor(cp.z)) < 0 ? 1 : (world.light(Math.floor(cp.x), Math.floor(cp.y), Math.floor(cp.z)) >> 4) / 15; // (no blocks there, out over the open sea: open sky)
     p.skyU = p.skyU === undefined ? sky : p.skyU + (sky - p.skyU) * (1 - Math.exp(-dt * 2.5));
     const u = Math.min(1, p.skyU * 1.6);
     tmpFog.copy(fogBase);

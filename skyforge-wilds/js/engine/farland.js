@@ -4,7 +4,7 @@
 // blocks, blended by height and slope, so the step from real blocks to far land is hard to see. Each ring rebuilds a
 // few rows per frame when you've moved far enough (no hitch, no fans).
 import * as THREE from 'three';
-import { groundAt, WATER, SNOW, R_EDGE, R_WORLD } from '../gen/terrain.js';
+import { groundAt, WATER, SNOW, R_EDGE, R_WORLD, ISLE, isleDist, nearIsle } from '../gen/terrain.js';
 import { fbm2 } from '../gen/util.js';
 import { texUrl } from '../blocks.js';
 
@@ -28,12 +28,12 @@ function material(uniforms, extra) {
       uniform sampler2D tG, tR, tS, tD; varying vec4 vW4; varying vec2 vAux; varying vec3 vN, vP; varying float vD;
       void main() {
         if (length(vP.xz - center) < inner - 24.0) discard;                       // the real blocks are there
-        if (length(vP.xz) > ${R_WORLD.toFixed(1)}) discard;                       // past the edge of the world: the sea
+        if (length(vP.xz) > ${R_WORLD.toFixed(1)} && length(vP.xz - vec2(${ISLE.x.toFixed(1)}, ${ISLE.z.toFixed(1)})) > ${(ISLE.r + 40).toFixed(1)}) discard; // past the land: the sea (but the volcano island)
         vec2 hd = abs(vP.xz - holeCenter); if (max(hd.x, hd.y) < holeHalf) discard; // the finer ring is there
         vec2 uv = vP.xz;                                                          // one photo per block, like the blocks
         vec3 g = mix(vec3(0.085, 0.15, 0.045), texture2D(tG, uv).rgb, 0.3) * (1.0 - 0.45 * vAux.x); // green, with the photo's grain (darker under forest)
         vec3 col = g * vW4.x + texture2D(tR, uv).rgb * vW4.y + texture2D(tS, uv).rgb * vW4.z + texture2D(tD, uv).rgb * vW4.w;
-        col = mix(col, vec3(0.05, 0.1, 0.14), vAux.y);                            // water
+        col = mix(col, vec3(0.09, 0.22, 0.34), vAux.y);                            // water
         col *= dayColor + sunColor * max(dot(normalize(vN), sunDir), 0.0);
         col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(1500.0, 9000.0, vD)));
         gl_FragColor = vec4(col, 1.0);
@@ -88,11 +88,12 @@ class Ring {
       const sand = water ? 0 : 1 - sm(WATER + 0.5, WATER + 2.5, h);
       const snow = (1 - sand) * sm(snowLine - 6, snowLine + 2, h) * (1 - sm(0.9, 1.3, slope) * (h > snowLine + 40 ? 0 : 1));
       const rock = (1 - sand - snow) * Math.max(sm(0.55, 0.85, slope), sm(snowLine - 20, snowLine - 8, h));
-      const grass = Math.max(0, 1 - sand - snow - rock);
+      let grass = Math.max(0, 1 - sand - snow - rock);
+      if (!water && nearIsle(wx, wz) && isleDist(wx, wz, this.seed) < ISLE.cone - 60) { W[v * 4] = 0; W[v * 4 + 1] = 1; W[v * 4 + 2] = 0; W[v * 4 + 3] = 0; grass = -1; } // (the volcano: bare rock)
       P[v * 3] = wx - J.cx; P[v * 3 + 1] = h - this.drop; P[v * 3 + 2] = wz - J.cz;
       const nl = Math.hypot(dx, 2 * c, dz);
       N[v * 3] = -dx / nl; N[v * 3 + 1] = 2 * c / nl; N[v * 3 + 2] = -dz / nl;
-      W[v * 4] = grass; W[v * 4 + 1] = rock; W[v * 4 + 2] = snow; W[v * 4 + 3] = sand;
+      if (grass >= 0) { W[v * 4] = grass; W[v * 4 + 1] = rock; W[v * 4 + 2] = snow; W[v * 4 + 3] = sand; }
       A[v * 2] = fbm2(wx / 260, wz / 260, this.seed + 91, 3) > 0.55 ? 1 : 0; A[v * 2 + 1] = water;
     }
     for (const k of ['position', 'normal', 'w', 'aux']) g.attributes[k].needsUpdate = true;
@@ -115,7 +116,7 @@ export class FarLand {
       fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze; varying vec3 vP; varying float vD;
         void main() {
           if (length(vP.xz) < ${(R_EDGE - 60).toFixed(1)}) discard;
-          vec3 col = vec3(0.05, 0.1, 0.14) * (dayColor + sunColor * max(sunDir.y, 0.0));
+          vec3 col = vec3(0.09, 0.22, 0.34) * (dayColor + sunColor * max(sunDir.y, 0.0));
           col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(1500.0, 12000.0, vD)));
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>

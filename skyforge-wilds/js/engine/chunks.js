@@ -1,6 +1,6 @@
 // The streamed world on the main thread: chunk columns arrive from a pool of workers (blocks, light and meshes);
 // players' edits change blocks, relight around them and remesh just the touched sections.
-import { R_WORLD } from '../gen/terrain.js';
+import { R_WORLD, ISLE } from '../gen/terrain.js';
 const WORLD_R = R_WORLD; // the bowl and its coast: chunks are built only this far from the middle
 import * as THREE from 'three';
 import { T_OPAQUE, T_EMIT, T_DIM, T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
@@ -69,7 +69,7 @@ export class World {
       for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
         const d2 = dx * dx + dz * dz;
         if (d2 > r2) continue;
-        { const ax = ccx + dx, az = ccz + dz, nx = Math.max(ax * C, Math.min(ax * C + C, 0)), nz = Math.max(az * C, Math.min(az * C + C, 0)); if (Math.hypot(nx, nz) > WORLD_R) continue; } // past the edge of the world: nothing
+        { const ax = ccx + dx, az = ccz + dz, nx = Math.max(ax * C, Math.min(ax * C + C, 0)), nz = Math.max(az * C, Math.min(az * C + C, 0)); if (Math.hypot(nx, nz) > WORLD_R && Math.hypot(Math.max(ax * C, Math.min(ax * C + C, ISLE.x)) - ISLE.x, Math.max(az * C, Math.min(az * C + C, ISLE.z)) - ISLE.z) > ISLE.r + 60) continue; } // past the edge of the world: nothing
         const k = ckey(ccx + dx, ccz + dz);
         if (!this.cols.has(k) && !this.pending.has(k)) want.push([d2, ccx + dx, ccz + dz, k]);
       }

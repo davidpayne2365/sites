@@ -3,7 +3,7 @@
 import { Vol, GROUND, H, hash, hashf, fbm2, mix } from './util.js';
 import { GEN_REMAP } from '../blocks.js';
 import { regionPlan, RS } from './maze.js';
-import { groundAt, siteOf, trailAt, WATER, SNOW, mountSites } from './terrain.js';
+import { groundAt, siteOf, trailAt, WATER, SNOW, mountSites, ISLE, isleDist, nearIsle } from './terrain.js';
 import { B, plantFor, tree, bush } from './decor.js';
 import { buildFeature } from './features.js';
 import { buildCity } from './city.js';
@@ -15,7 +15,7 @@ let ids = null;
 function init() {
   if (ids) return ids;
   ids = {
-    stone: B('Stone'), dirt: B('Dirt'), grass: B('Grass'), leaves: B('Leaves'),
+    stone: B('Stone'), dirt: B('Dirt'), grass: B('Grass'), leaves: B('Leaves'), lava: B('Lava'), obsidian: B('Obsidian'), basalt: B('aerial_rocks_04'),
     floor: mix([[B('Grass'), 80], [B('Mossy Dirt'), 8], [B('grassy_cobblestone'), 6], [B('forest_leaves_04'), 6]], 0xf100, 7),
     rock: mix([[B('rock_face_03'), 6], [B('rocky_terrain_02'), 3], [B('rock_boulder_dry'), 2]], 0xf200, 5),
     snow: mix([[B('snow_02'), 8], [B('snow_01'), 2]], 0xf300, 6), sand: B('Sand'),
@@ -78,6 +78,10 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     else if (slope >= 4 || g > snowLine - 12) { top = I.rock; sub = I.rock; }
     else if (shore) { top = fbm2(x / 14, z / 14, seed + 77, 2) > 0.6 ? I.clay : I.sand; sub = I.sand; } // (clay in patches along the water)
     else { top = I.floor; sub = I.dirt; depth = slope < 2 ? 4 : 3; }
+    // The volcano island: dark rock and obsidian up the cone, lava in the crater.
+    const di = !wet && nearIsle(x, z) ? isleDist(x, z, seed) : 1e9;
+    if (di < ISLE.crater) { top = I.lava; sub = I.obsidian; }
+    else if (di < ISLE.cone - 60 && !shore) { top = hashf(x, z, seed, 0x15e) < 0.25 ? I.obsidian : I.basalt; sub = I.basalt; }
     vol.fill(x, 0, z, x, g - 1 - depth, z, I.stone);
     vol.fill(x, g - depth, z, x, g - 2, z, sub);
     vol.set(x, g - 1, z, top);
