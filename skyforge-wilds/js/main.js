@@ -21,7 +21,7 @@ import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
-import { Inventory } from './engine/inventory.js';
+import { Inventory, SLOTS } from './engine/inventory.js';
 import { GROUND } from './gen/util.js';
 import { spawnPoint, CITY_H, siteOf, mountSites } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
@@ -878,17 +878,13 @@ document.getElementById('bagClose').addEventListener('click', e => { e.stopPropa
 document.getElementById('bagClose').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); closeBag(); });
 for (const ev of ['click', 'mousedown', 'touchstart', 'touchend']) bagEl.addEventListener(ev, e => e.stopPropagation());
 // The Homestone (slot 2): tap it (or press 2) and you're back in the White City, facing Thrain. Not a block.
-const HOMESTONE = -7;
+const HOMESTONE = -7; // (as in engine/inventory.js)
 const HOMESTONE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><radialGradient id="g" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#bff4ff"/><stop offset=".55" stop-color="#3fb6e8"/><stop offset="1" stop-color="#1a4a7a"/></radialGradient></defs><ellipse cx="16" cy="18" rx="11" ry="12" fill="url(#g)" stroke="#0e2a44" stroke-width="1.5"/><path d="M12 22v-7l4-4 4 4v7z" fill="#fff" opacity=".9"/><rect x="15" y="17" width="2" height="5" fill="#3fb6e8"/></svg>');
-function loadHotbar(slot) {
-  // Slot 1 is always your torch (it never burns out), slot 2 the Homestone; 3 to 9 hold the blocks you carry.
-  let ids = null; try { ids = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.' + slot)); } catch (e) { /* ignore */ }
-  const out = [BID.Torch, HOMESTONE, 0, 0, 0, 0, 0, 0, 0];
-  if (Array.isArray(ids)) for (let i = 2; i < HOTBAR_SIZE; i++) if (ids[i] && ids[i] !== BID.Torch && onBar(ids[i])) out[i] = ids[i];
-  for (const [k, n] of inv.stuff) if (n > 0 && ITEMS[k] && ITEMS[k].tool && !out.includes(k)) { const i = out.indexOf(0, 2); if (i >= 0) out[i] = k; } // (your tools, on the bar)
-  return out;
+function loadHotbar() {
+  // Your hotbar is the top row of your Bag (see engine/inventory.js): everyone at this screen shares it.
+  return inv.order;
 }
-function saveHotbar(p) { try { localStorage.setItem('skyforge.wilds.hotbar.v2.' + p.slot, JSON.stringify(p.favs)); } catch (e) { /* ignore */ } }
+function saveHotbar() { inv.save(); }
 function renderHotbar(p) {
   [...p.hud.bar.children].filter(el => !el.classList.contains('bagslot')).forEach((el, i) => {
     const id = p.favs[i], n = id > 0 ? inv.count(id) : 0, b = n ? blockById(id) : null;
@@ -1195,20 +1191,29 @@ function goCity(p) {
     fi.addEventListener('change', () => { const f = fi.files[0]; fi.value = ''; if (!f) return;
       if (!confirm('Load this save? It replaces your current progress and builds in this browser (export first if you want to keep them).')) return;
       importSave(f).then(() => location.reload()).catch(e => toast(e.message || 'Could not load that save')); }); }
-  // 🧱 Blocks: everything you carry; tap one to put it on your hotbar (in the slot you have selected, from 3 to 9,
-  // or the first free one).
+  // Your things: the Bag's 36 slots (4 rows of 9, the top row your hotbar), laid out like a farm game's. Tap a thing,
+  // then tap where it goes (it swaps with whatever is there). Slots 1 and 2 are always the torch and the Homestone.
   { const panel = document.getElementById('blocksPanel');
+    let picked = -1;
+    const nameOf = k => (k === HOMESTONE ? 'Homestone' : typeof k === 'string' ? ITEMS[k].name : blockById(k).name);
+    const cell = i => {
+      const k = inv.order[i], cls = ['cell', i < HOTBAR_SIZE ? 'bar' : '', i === picked ? 'picked' : '', i < 2 ? 'fixed' : ''].join(' ');
+      if (!k) return `<button type="button" class="${cls}" data-slot="${i}"></button>`;
+      const icon = k === HOMESTONE ? HOMESTONE_ICON : typeof k === 'string' ? itemIcon(k) : blockById(k).icon;
+      const it = typeof k === 'string' && ITEMS[k], n = inv.have(k);
+      const label = k === HOMESTONE || k === BID.Torch ? '' : it && it.tool ? Math.round(100 * (1 - (inv.wear.get(k) || 0) / (it.uses || 1))) + '%' : n;
+      return `<button type="button" class="${cls}" data-slot="${i}" title="${nameOf(k)}"><img src="${icon}" alt=""><b>${label}</b></button>`;
+    };
     const fill = () => {
-      const list = [...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).sort((a, b) => b[1] - a[1]);
-      const things = [...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k]);
-      panel.innerHTML = list.length || things.length ? list.map(([id, n]) => `<button type="button" data-id="${id}"><img src="${blockById(id).icon}" alt=""><span>${blockById(id).name}</span><b>×${n}</b></button>`).join('')
-        + things.map(([k, n]) => `<button type="button" data-k="${k}"><i style="font-style:normal;font-size:28px;line-height:36px">${ITEMS[k].icon}</i><span>${ITEMS[k].name}</span><b>${ITEMS[k].tool ? Math.round(100 * (1 - (inv.wear.get(k) || 0) / (ITEMS[k].uses || 1))) + '%' : '×' + n}</b></button>`).join('')
-        : '<div class="none">Nothing yet: hold attack on a block to mine it.</div>';
-      for (const el of panel.querySelectorAll('button')) {
-        const go = e => { e.preventDefault(); e.stopPropagation(); const p = locals[0], id = el.dataset.k || Number(el.dataset.id);
-          let k = p.favs.indexOf(id);
-          if (k < 0) { k = p.favIdx >= 2 ? p.favIdx : p.favs.findIndex((f, i) => i >= 2 && (!f || (typeof f === 'string' ? !inv.num(f) : !inv.count(f)))); if (k < 0) k = HOTBAR_SIZE - 1; p.favs[k] = id; saveHotbar(p); }
-          selectSlot(p, k, true); refreshHotbars(); toast(`${typeof id === 'string' ? ITEMS[id].name : blockById(id).name} in slot ${k + 1}`); };
+      const k = picked >= 0 && inv.order[picked];
+      panel.innerHTML = `<div class="slots">${Array.from({ length: SLOTS }, (_, i) => cell(i)).join('')}</div>`
+        + `<div class="slotinfo">${k ? `Moving <b>${nameOf(k)}</b>: tap the slot where it goes` : 'Tap a thing, then tap where it goes. The top row (gold) is your hotbar.'}</div>`;
+      for (const el of panel.querySelectorAll('button[data-slot]')) {
+        const go = e => { e.preventDefault(); e.stopPropagation(); const i = Number(el.dataset.slot), o = inv.order;
+          if (i < 2) { notice(i ? 'Slot 2 is always the Homestone' : 'Slot 1 is always your torch'); return; }
+          if (picked < 0) { if (o[i]) { picked = i; sfx('tap'); } }
+          else { if (i !== picked) { [o[i], o[picked]] = [o[picked], o[i]]; inv.save(); refreshHotbars(); sfx('click'); } picked = -1; }
+          fill(); };
         el.addEventListener('click', go); el.addEventListener('touchend', go);
       }
     };

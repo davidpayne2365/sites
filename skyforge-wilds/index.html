@@ -205,10 +205,14 @@
   #bag .bagcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 1100px; margin: 0 auto; }
   @media (max-width: 760px) { #bag .bagcols { grid-template-columns: 1fr; } }
   .hotbar .bagslot { display: flex; align-items: center; justify-content: center; font-size: calc(22px * var(--s)); cursor: pointer; }
-  #bag #blocksPanel { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
-  #bag #blocksPanel button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.35);
-    background: rgba(255,255,255,0.05); color: #efe4c8; font: 700 11px system-ui; cursor: pointer; }
-  #bag #blocksPanel img { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 4px; }
+  #bag .slots { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; max-width: 520px; }
+  #bag .cell { position: relative; aspect-ratio: 1; padding: 0; border-radius: 7px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); cursor: pointer; }
+  #bag .cell.bar { border-color: rgba(212,175,90,0.75); background: rgba(212,175,90,0.10); }
+  #bag .cell.picked { outline: 3px solid #7fd0ff; outline-offset: -1px; }
+  #bag .cell.fixed { opacity: 0.8; }
+  #bag .cell img { width: 72%; height: 72%; margin-top: 8%; image-rendering: pixelated; }
+  #bag .cell b { position: absolute; right: 3px; bottom: 1px; font: 800 11px system-ui; color: #fff; text-shadow: 0 1px 2px #000; }
+  #bag .slotinfo { font: 600 13px system-ui; color: #aab4c4; margin-top: 8px; }
   #bag #craftPanel { display: flex; flex-direction: column; gap: 6px; }
   #bag #craftPanel button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.45);
     background: rgba(255,255,255,0.06); color: #efe4c8; font: 700 14px system-ui; cursor: pointer; }
@@ -222,7 +226,6 @@
   #bag #craftPanel .age { font: 800 15px system-ui; color: #e8c766; text-align: center; padding: 2px 0 4px; }
   #bag #craftPanel .ic { font-size: 22px; width: 30px; text-align: center; } #bag #craftPanel img.ic { width: 30px; height: 30px; }
   #bag #craftPanel small { display: block; font: 600 12px system-ui; color: #aab4c4; }
-  #bag #blocksPanel .item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; font: 700 11px system-ui; color: #efe4c8; } #bag #blocksPanel .item i { font-style: normal; font-size: 28px; }
   .menu #barrelPanel { display: flex; flex-direction: column; gap: 6px; } .menu #barrelPanel[hidden] { display: none; }
   .menu #barrelPanel h2 { margin: 6px 0 0; font: 800 15px system-ui; color: #e8c766; }
   .menu #barrelPanel .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
@@ -230,7 +233,6 @@
     background: rgba(255,255,255,0.05); color: #efe4c8; font: 700 11px system-ui; cursor: pointer; }
   .menu #barrelPanel img { width: 32px; height: 32px; } .menu #barrelPanel i { font-style: normal; font-size: 26px; line-height: 32px; }
   .menu #barrelPanel .none { grid-column: 1 / -1; font: 600 13px system-ui; color: #aab4c4; padding: 6px; }
-  #bag #blocksPanel .none { grid-column: 1 / -1; font: 600 13px system-ui; color: #aab4c4; text-align: center; padding: 8px; }
   .card .ptitle { display: none; font-family: 'Cinzel', Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c766; text-align: center; margin: 2px 0 4px; letter-spacing: 0.08em; }
   #overlay.paused .card .ptitle { display: block; }
   #overlay.paused .card .crest, #overlay.paused .card h1, #overlay.paused .card .orn { display: none; }
@@ -413,7 +415,7 @@
 <div id="bag" hidden>
   <div class="bagtop"><h1>🎒 Bag</h1><button type="button" id="bagClose">✕ Close</button></div>
   <div class="bagcols">
-    <section><h2>Your things <small>(tap to put on your hotbar)</small></h2><div id="blocksPanel"></div></section>
+    <section><h2>Your things</h2><div id="blocksPanel"></div></section>
     <section><h2>🔨 Craft</h2><div id="craftPanel"></div></section>
   </div>
 </div>
