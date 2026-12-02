@@ -13,7 +13,7 @@ export const JET = {
   ceiling: 720,
 };
 
-function buildJet() {
+export function buildJet() {
   const g = new THREE.Group();
   const grey = new THREE.MeshLambertMaterial({ color: 0x8c96a3 }), dark = new THREE.MeshLambertMaterial({ color: 0x3b424c });
   const glass = new THREE.MeshLambertMaterial({ color: 0x6fc3ff, transparent: true, opacity: 0.75 });

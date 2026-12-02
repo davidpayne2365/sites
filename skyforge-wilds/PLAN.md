@@ -476,7 +476,7 @@ least one of each plan, and use harvesters to gather.
 - **Mine carts** (Age 3), **trains** (Age 4: locomotive, wagons, stations, signals, schedules).
 - **Boats:** raft (Age 1), sail boat (Age 2), steam boat (Age 4), motor boat (Age 5).
   **Progress:** raft (by hand), sail boat (Copper Age), motor boat (Spark Age, burns coal or charcoal) ✔: put on water,
-  RIDE gets in, steer where you look; hold MINE on a parked jet or boat to pack it up ✔. Still to do: steam boat, online.
+  RIDE gets in, steer where you look; hold MINE on a parked jet or boat to pack it up ✔ · online: others see your jet or boat ✔. Still to do: steam boat.
 - **Ground vehicles** (Age 5): a buggy and a truck (enter / exit, drive, carry items).
 
 ### E2. The jet fighter (Age 6)
@@ -513,7 +513,7 @@ least one of each plan, and use harvesters to gather.
 at the workbench, jet fuel at the furnace. Put the jet down on flat ground, RIDE / F / X gets in and out. It flies where
 you look; forward / back is the throttle. Stall below 26 m/s, crash if you hit something or land too steep or fast,
 fuel refills from your Bag. Still to do: aluminium and kerosene (the full parts chain), cockpit view and instruments,
-online (others see your jet), picking a jet back up.
+(online: others see your jet ✔ · packing it up: hold MINE on it ✔).
 
 **Done when:** you build a runway and a jet from your factory's parts, take off, fly anywhere on the island in
 cockpit or chase view, and land again.

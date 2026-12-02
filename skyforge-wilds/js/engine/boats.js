@@ -11,7 +11,7 @@ export const BOAT_KINDS = {
 };
 export const COAL_SECONDS = 60;
 
-function buildBoat(kind) {
+export function buildBoat(kind) {
   const g = new THREE.Group(), M = c => new THREE.MeshLambertMaterial({ color: c });
   const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
   if (kind === 'raft') {

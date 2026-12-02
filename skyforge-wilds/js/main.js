@@ -36,8 +36,8 @@ import { store, exportSave, importSave, applyPendingImport, backupLocal, restore
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Goals } from './goals.js';
-import { Jets, JET } from './engine/jet.js';
-import { Boats, BOAT_KINDS } from './engine/boats.js';
+import { Jets, JET, buildJet } from './engine/jet.js';
+import { Boats, BOAT_KINDS, buildBoat } from './engine/boats.js';
 import { SURVIVAL } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
@@ -774,16 +774,21 @@ const remotePlayers = {
     }
     p.target.set(s.x, s.y, s.z); p.yaw = s.yaw || 0; p.pitch = s.pitch || 0;
     if (s.name && s.name !== p.name) { p.name = s.name; if (p.tag) { scene.remove(p.tag); p.tag.material.map.dispose(); } p.tag = nameTag(s.name); scene.add(p.tag); }
+    // In a jet or a boat: show it (and hide them inside the jet).
+    const v = typeof s.v === 'string' && (s.v === 'jet' || BOAT_KINDS[s.v]) ? s.v : '';
+    if (v !== (p.v || '')) { if (p.vMesh) scene.remove(p.vMesh); p.vMesh = null; p.v = v; if (v) { p.vMesh = v === 'jet' ? buildJet() : buildBoat(v); p.vMesh.rotation.order = 'YXZ'; scene.add(p.vMesh); } p.group.visible = v !== 'jet'; }
+    p.va = Array.isArray(s.va) ? s.va : null;
     const d = s.d ?? -1; // (riding: show their dinosaur under them)
     if (d !== p.d) { p.d = d; if (p.dinoMesh) { scene.remove(p.dinoMesh); p.dinoMesh = null; } if (d >= 0 && SPECIES[d]) { p.dinoMesh = buildDino(SPECIES[d]); scene.add(p.dinoMesh); p.lift = (SPECIES[d].ht + SPECIES[d].bh * 0.6) * SPECIES[d].s - 0.6; } else p.lift = 0; }
   },
-  remove(id) { const p = this.map.get(id); if (p) { scene.remove(p.group); if (p.tag) scene.remove(p.tag); if (p.dinoMesh) scene.remove(p.dinoMesh); this.map.delete(id); } },
+  remove(id) { const p = this.map.get(id); if (p) { scene.remove(p.group); if (p.tag) scene.remove(p.tag); if (p.dinoMesh) scene.remove(p.dinoMesh); if (p.vMesh) scene.remove(p.vMesh); this.map.delete(id); } },
   update(dt) {
     const k = 1 - Math.exp(-dt * 12);
     for (const p of this.map.values()) {
       p.pos = p.pos || p.group.position.clone(); p.pos.lerp(p.target, k);
       p.group.position.set(p.pos.x, p.pos.y + (p.lift || 0), p.pos.z); p.group.rotation.y = p.yaw; p.head.rotation.x = p.pitch;
       if (p.dinoMesh) { p.dinoMesh.position.copy(p.pos); p.dinoMesh.rotation.y = p.yaw; }
+      if (p.vMesh) { p.vMesh.position.set(p.pos.x, p.pos.y + (p.v === 'jet' ? 0 : -0.05), p.pos.z); const a = p.va || [p.yaw, 0, 0]; p.vMesh.rotation.set(a[1], a[0], a[2]); }
       if (p.tag) p.tag.position.set(p.pos.x, p.pos.y + (p.lift || 0) + 2.4, p.pos.z);
     }
   },
