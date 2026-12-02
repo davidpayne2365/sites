@@ -104,6 +104,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
   });
   // Ore veins in the stone (mining: see PLAN.md, phase A).
   if (!(opts && opts.noLand)) oreVeins(vol, seed, I);
+  if (!(opts && opts.noLand)) outcrops(vol, seed, onSite, nearDoor);
   // The great city in the middle.
   buildCity(vol, seed);
   // Dwarven doors in the mountainsides, and the halls, forges and deep caverns behind them.
@@ -158,4 +159,34 @@ function oreVeins(vol, seed, I) {
           break; // (one kind of ore per cell)
         }
       }
+}
+
+// Ore on the surface too (you never have to dig): small rocky outcrops with ore showing, gravel round them (flint).
+// The valley has mostly coal and copper; the hills and mountains more iron and some gold; the high peaks a little diamond.
+const OUT = { valley: [['Coal Ore', 45], ['Copper Ore', 35], ['Iron Ore', 17], ['Gold Ore', 3]],
+  hills: [['Iron Ore', 38], ['Coal Ore', 25], ['Copper Ore', 22], ['Gold Ore', 15]],
+  peaks: [['Iron Ore', 35], ['Gold Ore', 30], ['Coal Ore', 20], ['Diamond Ore', 15]] };
+function outcrops(vol, seed, onSite, nearDoor) {
+  const C = 22, stone = B('Stone'), gravel = B('Gravel');
+  for (let cz = Math.floor((vol.z0 - 6) / C); cz <= Math.floor((vol.z1 + 6) / C); cz++)
+    for (let cx = Math.floor((vol.x0 - 6) / C); cx <= Math.floor((vol.x1 + 6) / C); cx++) {
+      if (hashf(cx, cz, seed, 0x0c1) >= 0.3) continue;
+      const ox = cx * C + 3 + hash(cx, cz, seed, 0x0c2) % (C - 6), oz = cz * C + 3 + hash(cx, cz, seed, 0x0c3) % (C - 6);
+      if (ox * ox + oz * oz < 300 * 300 || onSite(ox, oz, 8) || nearDoor(ox, oz) || coastClear(ox, oz, seed)) continue;
+      const tr = trailAt(ox, oz, seed); if (tr && tr.d < tr.half + 4) continue;
+      const g = Math.round(groundAt(ox, oz, seed)); if (g <= WATER + 1) continue;
+      const zone = g > G + 150 ? OUT.peaks : g > G + 40 ? OUT.hills : OUT.valley;
+      let pick = hash(cx, cz, seed, 0x0c4) % 100, kind = zone[0][0];
+      for (const [name, w] of zone) { if (pick < w) { kind = name; break; } pick -= w; }
+      const ore = B(kind), r = 1.4 + hashf(cx, cz, seed, 0x0c5) * 1.2, H2 = 1 + hash(cx, cz, seed, 0x0c6) % 3;
+      for (let z = oz - 4; z <= oz + 4; z++) for (let x = ox - 4; x <= ox + 4; x++) {
+        if (x < vol.x0 || x > vol.x1 || z < vol.z0 || z > vol.z1) continue;
+        const d = Math.hypot(x - ox, z - oz), gy = Math.round(groundAt(x, z, seed));
+        if (d < r) { // the mound: stone and ore, highest in the middle
+          const top = gy + Math.round(H2 * (1 - d / r));
+          for (let y = gy - 1; y <= top; y++) vol.set(x, y, z, hashf(x, y, z, seed + 0x0c7) < 0.55 ? ore : stone);
+          for (let y = top + 1; y <= top + 3; y++) vol.set(x, y, z, 0); // (no grass or flowers poking through)
+        } else if (d < r + 2.5 && hashf(x, z, seed, 0x0c8) < 0.45 && !vol.get(x, gy, z)) vol.set(x, gy - 1, z, gravel); // gravel round it
+      }
+    }
 }

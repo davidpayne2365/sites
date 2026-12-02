@@ -199,7 +199,7 @@ drops (stone → cobblestone, grass → dirt) ✔ · hotbar slots 3–9 hold blo
 leaves, coal and raw ore from ore) ✔ · 🔨 Craft list (planks, sticks, flint pickaxe / axe / shovel) ✔ · tools used by
 themselves (faster mining; ore needs a pickaxe) ✔ · 🧺 Inventory list ✔. Stations: workbench (Wood Table Large) and furnace ✔ · smelting
 (raw ore + coal / charcoal → bars, sand → glass, cobble → stone) ✔ · copper and iron tools ✔ (bronze waits for a tin ore
-texture) · gold and diamond need an iron pickaxe ✔. Still to do: barrels you can fill, stack limits, rotation, tool
+texture) · gold and diamond need an iron pickaxe ✔. Ore on the surface too (outcrops with gravel round them; no need to dig) ✔. Still to do: barrels you can fill, stack limits, rotation, tool
 wear, kiln and bricks (clay in river beds), crafting time.
 
 **Done when:** you can mine everything, carry stacks, build a house from what you mined, and it's saved.
