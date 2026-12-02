@@ -672,7 +672,12 @@ function building(T, o) {
   }
   for (let L = L0; L <= Ltop; L++) for (const id of present[L]) {
     const r = rooms[id], ctx = roomCtx(L, r);
-    if (SURVIVAL) { lightRoom(ctx); continue; } // (empty halls: lights only, no furniture, chests or guards)
+    if (SURVIVAL) { // (empty halls: lights, and treasure to find: always in the deepest room, often at dead ends)
+      lightRoom(ctx);
+      if (ctx.node === deepest) placeChest(ctx, 0, o.tier ?? 3, home);
+      else if (deadEnds.includes(ctx.node) && ctx.rng.chance(0.4)) placeChest(ctx, 0, 2);
+      continue;
+    }
     furnish(ctx);
     lightRoom(ctx);
     // Treasure.

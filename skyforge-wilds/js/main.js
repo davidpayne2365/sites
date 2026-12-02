@@ -1715,6 +1715,18 @@ function openChest(p) {
   if (treasure.open(x, y, z) < 0 || !t) { toast('An empty chest'); return; }
   skills.add('treasure', 6);
   rumble(p, 0.8, 0.8, 300);
+  if (SURVIVAL) { // Survival loot: kits for your next Age (a head start on research), rare things, sometimes an egg.
+    const KIT = ['', 'stone_tablet', 'copper_seal', 'gear_kit', 'valve_kit', 'flight_kit', 'star_kit'], tier = t.tier || 2, got = {};
+    const add = (k, n) => { if (n > 0 && ITEMS[k]) { inv.give(k, n); got[k] = (got[k] || 0) + n; } };
+    add(KIT[Math.min(6, Math.max(1, inv.age || 1))], tier >= 3 ? 2 + tier : 2);
+    add('coal', 6 + Math.floor(Math.random() * 6));
+    add(['iron_ingot', 'copper_ingot', 'gold_ingot', 'berries'][Math.floor(Math.random() * 4)], 3 + Math.floor(Math.random() * 4));
+    if (tier >= 3) { add('diamond', 1 + Math.floor(Math.random() * 2)); add('gold_ingot', 3); }
+    if (tier >= 3 || Math.random() < 0.25) { const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)]; add('egg_' + sp.id, 1); }
+    refreshHotbars(); sfx('chest');
+    toast(`${tier >= 3 ? 'A great treasure' : 'Treasure'}! ${Object.entries(got).map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()}`).join(', ')}`);
+    return;
+  }
   // Prizes: health (more from richer chests, and more with Treasure Hunting), and torches from the big hoards.
   const heal = Math.min(0.8, (0.2 + 0.1 * Math.min(t.tier || 1, 5)) * (1 + 0.5 * skills.f('treasure')));
   healPlayer(p, heal);
@@ -2125,7 +2137,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
