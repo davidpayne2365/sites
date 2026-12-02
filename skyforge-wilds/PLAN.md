@@ -475,6 +475,8 @@ least one of each plan, and use harvesters to gather.
 ### E1. On the ground and the water
 - **Mine carts** (Age 3), **trains** (Age 4: locomotive, wagons, stations, signals, schedules).
 - **Boats:** raft (Age 1), sail boat (Age 2), steam boat (Age 4), motor boat (Age 5).
+  **Progress:** raft (by hand), sail boat (Copper Age), motor boat (Spark Age, burns coal or charcoal) ✔: put on water,
+  RIDE gets in, steer where you look; hold MINE on a parked jet or boat to pack it up ✔. Still to do: steam boat, online.
 - **Ground vehicles** (Age 5): a buggy and a truck (enter / exit, drive, carry items).
 
 ### E2. The jet fighter (Age 6)
