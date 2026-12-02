@@ -309,8 +309,10 @@ arms move items between them, and power and fluids flow through networks.
 
 **Progress (first part):** Conveyor Belt, Loader Arm, Drill Rig, Smelter as real blocks with our own textures ✔ ·
 a 10-steps-a-second simulation (`js/engine/factory.js`) ✔ · items drawn riding the belts, scrolling arrows ✔ · barrels feed
-and take from it ✔ · unlocked in the Steam Age ✔ · saved in IndexedDB ✔. Still to do: power (steam engine, poles),
-splitters, underground belts, assemblers, fluids, research by machine, online sync of machines.
+and take from it ✔ · unlocked in the Steam Age ✔ · saved in IndexedDB ✔. Power: Steam Engine (coal / charcoal), Power Poles with wires,
+machines slow down evenly when short ✔ · Splitter ✔ · Assembler (any workbench recipe; parts: iron gear, copper wire,
+circuit) ✔ · machine info when you look at one, E / A / tap to fuel, load or set a recipe ✔. Still to do: underground
+belts, fluids (pump, boiler water), research by machine, the Spark Age (generator, electric machines), online sync.
 
 **Done when:** an automated line takes ore from drills to furnaces to assemblers and makes research kits on its
 own, powered by steam, and keeps going while you're away.

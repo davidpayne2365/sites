@@ -16,6 +16,9 @@ export const ITEMS = {
   stone_tablet: { name: 'Stone Tablet', icon: '🗿' },   // research kits (see AGES)
   copper_seal: { name: 'Copper Seal', icon: '🏵' },
   gear_kit: { name: 'Iron Gear Kit', icon: '⚙' },
+  iron_gear: { name: 'Iron gear', icon: '⚙' },
+  copper_wire: { name: 'Copper wire', icon: '〰' },
+  circuit: { name: 'Circuit', icon: '🟩' },
   flint_pick: { name: 'Flint pickaxe', icon: '⛏', tool: 'pick', power: 2, uses: 80 },
   flint_axe: { name: 'Flint axe', icon: '🪓', tool: 'axe', power: 2, uses: 80 },
   flint_shovel: { name: 'Flint shovel', icon: '🥄', tool: 'shovel', power: 2, uses: 80 },
@@ -55,6 +58,14 @@ export const RECIPES = [
   { at: 'workbench', age: 4, makes: { block: 'Loader Arm', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'copper_ingot', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Drill Rig', n: 1 }, needs: [{ item: 'iron_ingot', n: 6 }, { item: 'copper_ingot', n: 2 }, { block: 'Stone Bricks', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Smelter', n: 1 }, needs: [{ block: 'Furnace', n: 1 }, { item: 'iron_ingot', n: 4 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Steam Engine', n: 1 }, needs: [{ block: 'Furnace', n: 1 }, { item: 'iron_ingot', n: 6 }, { item: 'copper_ingot', n: 4 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Power Pole', n: 4 }, needs: [{ group: 'planks', n: 2 }, { item: 'copper_wire', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Splitter', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'iron_gear', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { block: 'Assembler', n: 1 }, needs: [{ item: 'iron_gear', n: 4 }, { item: 'circuit', n: 2 }, { item: 'iron_ingot', n: 4 }] },
+  // Parts (by hand at the workbench, or by an assembler)
+  { at: 'workbench', age: 4, makes: { item: 'iron_gear', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }] },
+  { at: 'workbench', age: 4, makes: { item: 'copper_wire', n: 2 }, needs: [{ item: 'copper_ingot', n: 1 }] },
+  { at: 'workbench', age: 4, makes: { item: 'circuit', n: 1 }, needs: [{ item: 'iron_ingot', n: 1 }, { item: 'copper_wire', n: 3 }] },
   // At the workbench
   { at: 'workbench', age: 2, makes: { block: 'Furnace', n: 1 }, needs: [{ group: 'cobble', n: 8 }] },
   { at: 'workbench', age: 2, makes: { item: 'copper_pick', n: 1 }, needs: [{ item: 'copper_ingot', n: 3 }, { item: 'stick', n: 2 }] },

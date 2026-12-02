@@ -304,6 +304,13 @@ BLOCKS.push(
   { name: 'Drill Rig', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/drill_top', bottom: 'ours/machine_side' } },
   { name: 'Smelter', group: 'factory', faces: { side: 'ours/smelter_front', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
 );
+// (and then power and more machines: again added last)
+BLOCKS.push(
+  { name: 'Steam Engine', group: 'factory', faces: { side: 'ours/engine_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
+  { name: 'Power Pole', group: 'factory', faces: { all: 'ours/pole' }, shape: 'cross', render: 'cutout', solid: false },
+  { name: 'Splitter', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/splitter_top', bottom: 'ours/machine_side' }, shape: 'slab' },
+  { name: 'Assembler', group: 'factory', faces: { side: 'ours/assembler_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
+);
 
 // Face index of the front for each facing (it points back toward the player who placed it).
 export const FRONT_FACE = [4, 1, 5, 0];

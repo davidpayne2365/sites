@@ -807,11 +807,12 @@ function showUseHint(p) {
   const pad = p.gamepadIndex !== null, touch = isTouch && p.slot === 0 && !pad;
   const chest = targetIsChest(p);
   const opened = chest && treasure.isOpened(p.target.x, p.target.y, p.target.z);
-  const state = chest ? (opened ? 'empty' : 'chest') : isBarrel(p) ? 'barrel' : '';
+  const mach = !chest && p.target && p.target.dist < 6 && factory.at(p.target.x, p.target.y, p.target.z);
+  const state = chest ? (opened ? 'empty' : 'chest') : isBarrel(p) ? 'barrel' : mach && factory.describe(mach) ? 'm:' + factory.describe(mach) : '';
   const key = state + (pad ? 'pad' : touch ? 'touch' : 'key');
   if (key === p.hud.hintKey) return;
   p.hud.hintKey = key;
-  const text = !state ? '' : state === 'empty' ? 'Empty chest ✓' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
+  const text = !state ? '' : state.startsWith('m:') ? state.slice(2) + (machineAt(p) ? (pad ? ' · A: ' : touch ? ' · tap: ' : ' · E: ') + ({ engine: 'add fuel', smelter: 'load from your bag', assembler: 'change recipe' })[machineAt(p).t] : '') : state === 'empty' ? 'Empty chest ✓' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
     : (pad ? 'Press A to open the treasure chest' : touch ? 'Tap here to open' : 'Press E to open the treasure chest');
   if (text) p.hud.hint.textContent = text;
   p.hud.hint.style.opacity = state ? 1 : 0;
@@ -1747,7 +1748,12 @@ function emptyBarrel(x, y, z) {
   barrels.delete(key); saveBarrels();
 }
 // The factory: belts, arms, drills and smelters (see engine/factory.js). Barrels feed it and take from it.
-const factory = new Factory({ scene, hooks: {
+// What assemblers can make: the workbench recipes made only of items and blocks (no "any planks" groups).
+const ASSEMBLY = RECIPES.filter(r => r.makes && !r.research && r.at !== 'furnace' && r.needs.every(nd => nd.item || nd.block))
+  .map(r => ({ age: r.age || 1, label: r.makes.item ? ITEMS[r.makes.item].name : r.makes.block,
+    makes: r.makes.item ? { item: r.makes.item, n: r.makes.n } : { block: BID[r.makes.block], n: r.makes.n },
+    needs: r.needs.map(nd => (nd.item ? { item: nd.item, n: nd.n } : { block: BID[nd.block], n: nd.n })) }));
+const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
   oreUnder: (x, y, z) => { const b = blockById(world.get(x, y, z)); return (b && ORE_DROPS[b.name]) || null; },
   put: (x, y, z, k) => {
     if (world.get(x, y, z) !== BARREL) return false;
@@ -1763,12 +1769,31 @@ const factory = new Factory({ scene, hooks: {
   },
 } });
 window.Game.factory = factory;
+// Looking at a machine: E / A / tap fuels a steam engine or loads a smelter from your bag, or sets an assembler's recipe.
+const machineAt = p => { const t = p.target; if (!t || t.dist > 6) return null; const e = factory.at(t.x, t.y, t.z); return e && ['engine', 'smelter', 'assembler'].includes(e.t) ? e : null; };
+function useMachine(p) {
+  const e = machineAt(p); if (!e) return false;
+  const load = (k, max, room) => { let n = 0; while (n < max && room() && inv.use(k)) { factory.accept(e.x, e.y, e.z, k); n++; } return n; };
+  if (e.t === 'engine' || e.t === 'smelter') {
+    let n = 0;
+    for (const k of ['coal', 'charcoal']) n += load(k, 10, () => e.fuel < 10);
+    if (e.t === 'smelter') for (const k of ['raw_copper', 'raw_iron', 'raw_gold']) n += load(k, 10, () => Object.values(e.ore).reduce((a, b) => a + b, 0) < 10);
+    toast(n ? `Loaded ${n} into the ${e.t === 'engine' ? 'steam engine' : 'smelter'}` : e.t === 'engine' ? 'No coal or charcoal in your bag' : 'Nothing in your bag for the smelter (raw ore, coal or charcoal)');
+  } else {
+    const list = factory.recipes.map((r, i) => [r, i]).filter(([r]) => r.age <= inv.age);
+    const at = list.findIndex(([, i]) => i === e.r), next = list[(at + 1) % list.length];
+    e.r = next ? next[1] : -1; e.in = {}; e.timer = 0; factory.saveT = 1;
+    toast(next ? `Assembler: making ${next[0].label} (${next[0].needs.map(nd => nd.n + ' ' + (nd.item ? ITEMS[nd.item].name.toLowerCase() : blockById(nd.block).name.toLowerCase())).join(', ')})` : 'No recipes yet');
+  }
+  sfx('click'); return true;
+}
 function useAction(p) {
   if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
   if (targetIsChest(p)) { openChest(p); return; }
   if (isBarrel(p)) { openBarrel(p); return; }
+  if (useMachine(p)) return;
   placeBlock(p);
 }
 // Taming: wear a wild dinosaur down (a raptor below a quarter of its health, the tyrannosaurus below a sixth), then
@@ -2117,6 +2142,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.A) && isBarrel(p)) { openBarrel(p); return; }
+    if (pressed(PAD.A) && machineAt(p)) { useMachine(p); return; }
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
