@@ -158,7 +158,7 @@
   #bRide { right: 18px; bottom: calc(256px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 10px; display: none; }
   body.touch.hasride #bRide { display: flex; }
   #bRun { right: 190px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); font-size: 11px; }
-  #bSneak, #bRide, #bBlock, #bDodge { display: none !important; }  /* (no sneaking, ride button, shield or dodge roll in the overhaul: ride by tapping the prompt by your dinosaur) */
+  #bSneak, #bBlock, #bDodge { display: none !important; }  /* (no sneaking, shield or dodge roll in the overhaul) */
   /* On touch screens the health bars go up top, out of the way of the buttons. */
   body.touch #dinoBar { bottom: auto !important; top: calc(106px + env(safe-area-inset-top, 0px)) !important; }
   body.touch #bossBar { top: calc(140px + env(safe-area-inset-top, 0px)) !important; }
@@ -492,6 +492,7 @@
           <tr class="touch-only"><td>D-pad (bottom left)</td><td>Move · slide for diagonals</td></tr>
           <tr class="touch-only"><td>Drag anywhere else</td><td>Look around</td></tr>
           <tr class="touch-only"><td>JUMP</td><td>Jump · hold while falling to glide</td></tr>
+          <tr class="touch-only"><td>RIDE</td><td>Hop on or off your dinosaur (shows once you have one)</td></tr>
           <tr class="touch-only"><td>⚔</td><td>Hold on a block: mine it · tap with a block in hand: place it · near a foe: attack</td></tr>
           
           
