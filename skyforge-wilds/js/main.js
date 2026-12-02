@@ -40,7 +40,7 @@ import { Jets, JET, buildJet } from './engine/jet.js';
 import { Boats, BOAT_KINDS, buildBoat } from './engine/boats.js';
 import { Carts, CART_KINDS, buildCart } from './engine/carts.js';
 import { Starship } from './engine/starship.js';
-import { SURVIVAL, NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP } from './mode.js';
+import { SURVIVAL, NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP, NO_MUSIC } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
 
@@ -242,6 +242,7 @@ const FAR_LAYER = 12; // (layers 1-4 are the players' avatars)
 skyDome.layers.set(FAR_LAYER);
 const daySky = new DaySky(scene);
 const music = new Music(); // the soundtrack (see the Music panel below)
+if (NO_MUSIC) { music.mode = 'off'; music.start = () => {}; music.update = () => {}; music.choose = () => {}; } // (set aside: see mode.js)
 daySky.mesh.layers.set(FAR_LAYER); daySky.mesh.visible = false;
 const weather = new Weather(scene, daySky, FAR_LAYER); // rain, storms, lightning (see weather.js)
 const farCam = new THREE.PerspectiveCamera(75, 1, 6, 16000);
@@ -2229,7 +2230,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; if (NO_DINOS) { const bb = document.getElementById('bookBtn'); if (bb) bb.hidden = true; const r = document.getElementById('swRaid'); if (r) r.closest('label').hidden = true; } window.Game.toHotbar = toHotbar; window.Game.refreshHotbars = refreshHotbars; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; if (NO_MUSIC) { const mb = document.getElementById('musicBtn'); if (mb) mb.hidden = true; const ms = document.getElementById('swMusic'); if (ms) ms.closest('label').hidden = true; } if (NO_DINOS) { const bb = document.getElementById('bookBtn'); if (bb) bb.hidden = true; const r = document.getElementById('swRaid'); if (r) r.closest('label').hidden = true; } window.Game.toHotbar = toHotbar; window.Game.refreshHotbars = refreshHotbars; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself

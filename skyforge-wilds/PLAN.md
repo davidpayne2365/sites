@@ -115,7 +115,7 @@ Hunger (berries, berry pie) in Settings.
 
 ## Set aside for now
 Every dinosaur (wild herds, your own, eggs, the dino book, the night raids), the city's people, the signposts and
-the map (the compass stays) are switched off in `js/mode.js` (NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP): the code is all
+the map (the compass stays) and the music (sound effects stay) are switched off in `js/mode.js` (NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP, NO_MUSIC): the code is all
 still there; set a flag to false to bring that part back. Your own dinosaurs stay in the save, hidden.
 
 ## Resource view ✔
