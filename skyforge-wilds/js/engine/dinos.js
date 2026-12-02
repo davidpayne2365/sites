@@ -183,7 +183,7 @@ export class Dinos {
     return out;
   }
   // Where your parked dinosaurs are (for the map).
-  marks() { return this.s.list.filter(d => !d.rider).map(d => ({ x: d.x, z: d.z, icon: '🦖' })); }
+  marks() { return this.s.list.filter(d => !d.rider).map(d => ({ x: d.x, z: d.z, icon: 'D' })); }
   update(dt, players) {
     if (this.saveT > 0 && (this.saveT -= dt) <= 0) this.save();
     const me = players[0];

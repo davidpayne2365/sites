@@ -204,7 +204,7 @@
   #bag #bagClose { font: 800 15px system-ui; padding: 8px 16px; border-radius: 999px; border: 1px solid #ffcf4a; background: rgba(255,207,74,0.18); color: #ffcf4a; cursor: pointer; }
   #bag .bagcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 1100px; margin: 0 auto; }
   @media (max-width: 760px) { #bag .bagcols { grid-template-columns: 1fr; } }
-  .hotbar .bagslot { display: flex; align-items: center; justify-content: center; font-size: calc(22px * var(--s)); cursor: pointer; }
+  .hotbar .bagslot { display: flex; align-items: center; justify-content: center; font: 800 calc(11px * var(--s)) system-ui; color: #ffcf4a; cursor: pointer; }
   #bag .slots { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; max-width: 520px; }
   #bag .cell { position: relative; aspect-ratio: 1; padding: 0; border-radius: 7px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); cursor: pointer; }
   #bag .cell.bar { border-color: rgba(212,175,90,0.75); background: rgba(212,175,90,0.10); }
@@ -236,7 +236,7 @@
   .card .ptitle { display: none; font-family: 'Cinzel', Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c766; text-align: center; margin: 2px 0 4px; letter-spacing: 0.08em; }
   #overlay.paused .card .ptitle { display: block; }
   #overlay.paused .card .crest, #overlay.paused .card h1, #overlay.paused .card .orn { display: none; }
-  #overlay .card details.controls > summary { display: none; } /* (opened from ❓ How to play) */
+  #overlay .card details.controls > summary { display: none; } /* (opened from How to play) */
   #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: radial-gradient(ellipse at center, rgba(10,14,22,0.55), rgba(10,14,22,0.85)); cursor: pointer; z-index: 10; }
   #overlay.hidden { display: none; }
@@ -397,35 +397,35 @@
 <div id="info">Loading…</div>
 <div id="toast"></div>
 <div id="fade"></div>
-<button id="mapclose" type="button" aria-label="Close map">✕</button>
+<button id="mapclose" type="button" aria-label="Close map">X</button>
 <div id="binds" hidden>
-  <div class="mhead"><h2>CONTROLS</h2><span class="mnow">Choose an action, then press the key or button you want for it</span><button type="button" class="mclose" aria-label="Close">✕</button></div>
-  <div class="mmodes"><button type="button" data-tab="keys">⌨ Keyboard</button><button type="button" data-tab="pad">🎮 Controller</button><button type="button" class="breset">Reset to defaults</button></div>
+  <div class="mhead"><h2>CONTROLS</h2><span class="mnow">Choose an action, then press the key or button you want for it</span><button type="button" class="mclose" aria-label="Close">X</button></div>
+  <div class="mmodes"><button type="button" data-tab="keys">Keyboard</button><button type="button" data-tab="pad">Controller</button><button type="button" class="breset">Reset to defaults</button></div>
   <div class="blist"></div>
   <div class="mhelp">Keys or buttons already used by another action swap with it. Esc cancels. Mouse look, arrow keys, number keys and Esc stay as they are.</div>
 </div>
 <div id="music" hidden>
-  <div class="mhead"><h2>MUSIC</h2><span class="mnow"></span><button type="button" class="mclose" aria-label="Close">✕</button></div>
-  <div class="mmodes"><button type="button" data-mode="auto">✨ Auto: fits where you are</button><button type="button" data-mode="off">Off</button><button type="button" class="mnext">Next piece ▸▸</button></div>
+  <div class="mhead"><h2>MUSIC</h2><span class="mnow"></span><button type="button" class="mclose" aria-label="Close">X</button></div>
+  <div class="mmodes"><button type="button" data-mode="auto">Auto: fits where you are</button><button type="button" data-mode="off">Off</button><button type="button" class="mnext">Next piece ▸▸</button></div>
   <div class="mgrid"></div>
   <div class="mvol"><label>Music <input type="range" id="volMusic" min="0" max="100"></label><label>Sounds <input type="range" id="volSfx" min="0" max="100"></label></div>
   <div class="mhelp">Calm music by Tsorthan Grove, The Cynic Project and RandomMind (CC0, from OpenGameArt.org). Auto fits the music to where you are; tap an album to keep playing it. N / Esc closes.</div>
 </div>
 
 <div id="bag" hidden>
-  <div class="bagtop"><h1>🎒 Bag</h1><button type="button" id="bagClose">✕ Close</button></div>
+  <div class="bagtop"><h1>Bag</h1><button type="button" id="bagClose">Close</button></div>
   <div class="bagcols">
     <section><h2>Your things</h2><div id="blocksPanel"></div></section>
-    <section><h2>🔨 Craft</h2><div id="craftPanel"></div></section>
+    <section><h2>Craft</h2><div id="craftPanel"></div></section>
   </div>
 </div>
 <div id="touch">
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
   <div class="tbtn" id="bJump">JUMP</div>
   <div class="tbtn" id="bSneak">SNEAK</div>
-  <div class="tbtn" id="bBlock">🛡</div>
-  <div class="tbtn" id="bDodge">🌀</div>
-  <div class="tbtn" id="bBreak">⚔</div>
+  <div class="tbtn" id="bBlock"></div>
+  <div class="tbtn" id="bDodge"></div>
+  <div class="tbtn" id="bBreak">MINE</div>
   <div class="tbtn" id="bMenu">MENU</div>
   <div class="tbtn" id="bRide">RIDE</div>
   <div class="tbtn" id="bRun">RUN</div>
@@ -440,18 +440,18 @@
       <path d="M19 40V30l5-6 5 6v10"/><path d="M85 40V30l5-6 5 6v10"/><circle cx="60" cy="38" r="3"/></g></svg></div>
     <h1><span class="t1">Skyforge</span><span class="t2">Wilds</span></h1>
     <div class="ptitle">Paused</div>
-    <div class="orn" aria-hidden="true"><i></i>✦<i></i></div>
-    <div class="pref iosfs" hidden>📱 For full screen on iPhone: tap Share <b>⬆</b>, then <b>Add to Home Screen</b>, and play from the new icon</div>
+    <div class="orn" aria-hidden="true"><i></i>◆<i></i></div>
+    <div class="pref iosfs" hidden>For full screen on iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>, and play from the new icon</div>
     <div class="menu">
       <button type="button" class="go" id="goText">Click to play</button>
       <div id="barrelPanel" hidden></div>
       <div class="mlist">
-        <button type="button" id="skillsBtn">📈 Skills</button>
+        <button type="button" id="skillsBtn">Skills</button>
         
-        <button type="button" id="onlineBtn">🌐 Online</button>
-        <button type="button" id="bindsBtn">🎮 Controls</button>
-        <button type="button" id="musicBtn">♪ Music</button>
-        <button type="button" id="setBtn">⚙ Settings</button>
+        <button type="button" id="onlineBtn">Online</button>
+        <button type="button" id="bindsBtn">Controls</button>
+        <button type="button" id="musicBtn">Music</button>
+        <button type="button" id="setBtn">Settings</button>
         <div id="setPanel" hidden>
       <div class="mbox"><h2>Sound</h2>
         <label class="sw"><span>Music</span><input type="checkbox" id="swMusic"></label>
@@ -460,9 +460,9 @@
         <label class="sw"><span>Boss roars</span><input type="checkbox" id="swRoar"></label>
       </div>
       <div class="mbox setting gfxrow"><h2>Graphics</h2><select id="gfxSel"><option value="auto">Auto</option><option value="low">Low (cool and quiet)</option><option value="medium">Medium</option><option value="high">High</option></select><label><input type="checkbox" id="fpsChk"> Show FPS</label><span class="perfrow"><b id="perfFps">…</b><span id="perfLoad"></span></span></div>
-      <div class="mbox"><h2>Your save</h2><button type="button" id="exportBtn" class="mlink">💾 Export save (backup file)</button><button type="button" id="importBtn" class="mlink">📂 Load a save file</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+      <div class="mbox"><h2>Your save</h2><button type="button" id="exportBtn" class="mlink">Export save (backup file)</button><button type="button" id="importBtn" class="mlink">Load a save file</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
         </div>
-        <button type="button" id="helpBtn">❓ How to play</button>
+        <button type="button" id="helpBtn">How to play</button>
       </div>
     <details class="controls"><summary>How to play</summary>
     <div class="cols">
@@ -493,7 +493,7 @@
           <tr class="touch-only"><td>Drag anywhere else</td><td>Look around</td></tr>
           <tr class="touch-only"><td>JUMP</td><td>Jump · hold while falling to glide</td></tr>
           <tr class="touch-only"><td>RIDE</td><td>Hop on or off your dinosaur (shows once you have one)</td></tr>
-          <tr class="touch-only"><td>⚔</td><td>Hold on a block: mine it · tap with a block in hand: place it · near a foe: attack</td></tr>
+          <tr class="touch-only"><td>MINE</td><td>Hold on a block: mine it · tap with a block in hand: place it · near a foe: attack</td></tr>
           
           
           
@@ -524,7 +524,7 @@
         </table>
       </div>
     </div>
-      <p class="note">Explore the Wilds and help the people of the White City: talk to them (E, A or tap) in the plaza under the white tower. They send you to far-off castles and peaks, where orc warlords hold what they've lost. Every place has its own guards: skeletons (finish them with a heavy blow or fire), giant spiders (dodge their webs), trolls (they heal unless burnt), dark mages, stone golems (hit them from behind) and more, and glowing elites carry better loot. Clear a place for its treasure; equip loot on the Gear screen (I). Every third relic Thrain gives you a dinosaur to ride and fight with (if it dies, it's gone), and you can tame wild ones: wear one down, then stand by it and press E / A / tap; others bring swords, armour, a bow and boots. Hold jump while falling to glide. Flint comes from gravel (grey pebbly ground round the rocky ore mounds, and the bottoms of lakes and rivers), now and then from stone. Break blocks by holding attack: each one gives a resource, shown on screen (stone, wood, dirt, sand, gravel, clay, snow, wool, plant fibre, sticks from leaves, ore, metal bars); gravel often gives flint too, leaves sometimes berries. Craft blocks to build with from your resources in the Bag. Ore shows above ground on rocky outcrops (coal and copper in the valley, iron and gold in the hills, diamond high up); it's underground too. Your 🎒 Bag (I, View on a controller, or the 🎒 at the end of the hotbar) has everything you carry and crafting: planks, sticks and flint tools by hand; place a workbench (Wood Table Large) for copper and iron tools and a furnace; near a furnace, smelt raw ore with coal or charcoal into bars, sand into glass. Your best tool is used by itself; ore needs a pickaxe, gold and diamond an iron one. In the Bag, tap a block, tool or item to put it on your hotbar; tools you make go there by themselves. Craft a barrel at the workbench, place it, and look at it (E / A / tap) to store things. Clay lies in patches along the water: smelt it into bricks. The Ages: craft a research table (a Bookshelf) and research the next Age with its kits (Stone Tablets for the Copper Age, Copper Seals for the Iron Age, Iron Gear Kits for the Steam Age): each unlocks new recipes. Tools wear out (see 🧺 Inventory). Placed blocks like the furnace face you. In the Steam Age the workbench makes a factory: Conveyor Belts carry items the way you faced when placing them; a Drill Rig placed on an ore block digs it out for ever; a Smelter turns raw ore plus coal into bars; a Loader Arm moves items from behind it to in front (barrels too); a Splitter shares items between front, left and right. Drills, smelters, arms and assemblers need power: a Steam Engine burning coal or charcoal, joined to them by Power Poles (wires reach 8 blocks) or touching them. Look at an engine or smelter and press E / A / tap to load it from your bag; at an Assembler, to choose what it makes (any workbench recipe: gears, wire, circuits...). Belts and arms can feed research kits straight into a research table: it researches the next Age by itself (10 Steam Valve Kits for the Spark Age). Underground Belts: an item put in one comes out of the next one ahead (up to 6 blocks), under roads and walls. In the Spark Age: a Pump beside water fills Pipes joined to it, and each pump keeps two Generators going (fuel and water: over three times a steam engine's power); Electric Smelters need no fuel and are twice as fast; Electric Drills dig faster. Online, the host's game runs the machines: everyone sees them working and can build on them. Wild dinosaurs roam in herds (16 real species): the calm ignore you, the shy run (sneak up on them), defenders fight if you come close or hit them, hunters hunt you. Tame plant-eaters by feeding them berries (from leaves and bushes; walk up and press E / A / tap); hunters by wearing them down first. Up in the mountains: woolly mammoths, woolly rhinos and dire wolves; out on the far plains, smilodons. Some plant-eater herds have a nest with an egg: walk over it to take it, then hatch it at a furnace (🔨 Craft) for a dinosaur of your own. On a touch screen, tap RUN to run (tap again to walk). To play with a friend far away: pause, 🌐 Online, Host a game, and send them the code; they pick Join and type it in. Beyond the mountains, the Great Tunnel leads to the coast: Gullhaven, a harbour town, a lighthouse, shipwrecks (drowned sailors and giant crabs: hit crabs from the side or behind), sea caves and Saltbeard's Fort, held by pirates and their captain.</p>
+      <p class="note">Explore the Wilds and help the people of the White City: talk to them (E, A or tap) in the plaza under the white tower. They send you to far-off castles and peaks, where orc warlords hold what they've lost. Every place has its own guards: skeletons (finish them with a heavy blow or fire), giant spiders (dodge their webs), trolls (they heal unless burnt), dark mages, stone golems (hit them from behind) and more, and glowing elites carry better loot. Clear a place for its treasure; equip loot on the Gear screen (I). Every third relic Thrain gives you a dinosaur to ride and fight with (if it dies, it's gone), and you can tame wild ones: wear one down, then stand by it and press E / A / tap; others bring swords, armour, a bow and boots. Hold jump while falling to glide. Flint comes from gravel (grey pebbly ground round the rocky ore mounds, and the bottoms of lakes and rivers), now and then from stone. Break blocks by holding attack: each one gives a resource, shown on screen (stone, wood, dirt, sand, gravel, clay, snow, wool, plant fibre, sticks from leaves, ore, metal bars); gravel often gives flint too, leaves sometimes berries. Craft blocks to build with from your resources in the Bag. Ore shows above ground on rocky outcrops (coal and copper in the valley, iron and gold in the hills, diamond high up); it's underground too. Your Bag (I, View on a controller, or BAG at the end of the hotbar) has everything you carry and crafting: planks, sticks and flint tools by hand; place a workbench (Wood Table Large) for copper and iron tools and a furnace; near a furnace, smelt raw ore with coal or charcoal into bars, sand into glass. Your best tool is used by itself; ore needs a pickaxe, gold and diamond an iron one. In the Bag, tap a block, tool or item to put it on your hotbar; tools you make go there by themselves. Craft a barrel at the workbench, place it, and look at it (E / A / tap) to store things. Clay lies in patches along the water: smelt it into bricks. The Ages: craft a research table (a Bookshelf) and research the next Age with its kits (Stone Tablets for the Copper Age, Copper Seals for the Iron Age, Iron Gear Kits for the Steam Age): each unlocks new recipes. Tools wear out (see Inventory). Placed blocks like the furnace face you. In the Steam Age the workbench makes a factory: Conveyor Belts carry items the way you faced when placing them; a Drill Rig placed on an ore block digs it out for ever; a Smelter turns raw ore plus coal into bars; a Loader Arm moves items from behind it to in front (barrels too); a Splitter shares items between front, left and right. Drills, smelters, arms and assemblers need power: a Steam Engine burning coal or charcoal, joined to them by Power Poles (wires reach 8 blocks) or touching them. Look at an engine or smelter and press E / A / tap to load it from your bag; at an Assembler, to choose what it makes (any workbench recipe: gears, wire, circuits...). Belts and arms can feed research kits straight into a research table: it researches the next Age by itself (10 Steam Valve Kits for the Spark Age). Underground Belts: an item put in one comes out of the next one ahead (up to 6 blocks), under roads and walls. In the Spark Age: a Pump beside water fills Pipes joined to it, and each pump keeps two Generators going (fuel and water: over three times a steam engine's power); Electric Smelters need no fuel and are twice as fast; Electric Drills dig faster. Online, the host's game runs the machines: everyone sees them working and can build on them. Wild dinosaurs roam in herds (16 real species): the calm ignore you, the shy run (sneak up on them), defenders fight if you come close or hit them, hunters hunt you. Tame plant-eaters by feeding them berries (from leaves and bushes; walk up and press E / A / tap); hunters by wearing them down first. Up in the mountains: woolly mammoths, woolly rhinos and dire wolves; out on the far plains, smilodons. Some plant-eater herds have a nest with an egg: walk over it to take it, then hatch it at a furnace (Craft) for a dinosaur of your own. On a touch screen, tap RUN to run (tap again to walk). To play with a friend far away: pause, Online, Host a game, and send them the code; they pick Join and type it in. Beyond the mountains, the Great Tunnel leads to the coast: Gullhaven, a harbour town, a lighthouse, shipwrecks (drowned sailors and giant crabs: hit crabs from the side or behind), sea caves and Saltbeard's Fort, held by pirates and their captain.</p>
       <p class="note">Credits: textures from Poly Haven, ambientCG and Kenney (CC0) and from Minetest Game by its artists (CC BY-SA 3.0); music and sounds from OpenGameArt.org (CC0); three.js. Full list in CREDITS.md.</p>
       <p class="note"> Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>

@@ -431,7 +431,7 @@ export class Creatures {
         if (K.blink && d < 6 && (c.blinkT = (c.blinkT || 0) - dt) <= 0) { // too close: the mage blinks away
           c.blinkT = 7; const a = Math.atan2(dz, dx) + Math.PI + (Math.random() - 0.5) * 1.6, nx = c.pos.x + Math.cos(a) * 10, nz = c.pos.z + Math.sin(a) * 10;
           let clear = true; for (let t = 0.05; t <= 1 && clear; t += 0.05) { const qx = c.pos.x + (nx - c.pos.x) * t, qz = c.pos.z + (nz - c.pos.z) * t; clear = !this.solid(qx, c.pos.y + 0.5, qz) && !this.solid(qx, c.pos.y + 1.5, qz) && this.solid(qx, c.pos.y - 0.5, qz); } // (only where it could walk: never through a wall)
-          if (clear) { this.floatNum(c.pos, '✦', '#ff4ad8', true); c.pos.x = nx; c.pos.z = nz; }
+          if (clear) { this.floatNum(c.pos, '+', '#ff4ad8', true); c.pos.x = nx; c.pos.z = nz; }
         }
         if (d > K.range * 0.8) { mx = dx / d; mz = dz / d; } else if (d < 8) { mx = -dx / d; mz = -dz / d; sp *= 0.7; }
         if (d < K.range && c.cd <= 0 && myTurn) c.wind = K.wind;

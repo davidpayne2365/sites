@@ -5,7 +5,7 @@ import { coastPlan, coastNear } from './gen/coast.js';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { SKIES } from './skies.js';
-import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE } from './blocks.js';
+import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE, texUrl } from './blocks.js';
 import { World } from './engine/chunks.js';
 import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
@@ -31,7 +31,7 @@ import { createOnline } from './engine/online.js';
 import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js';
 import { Factory } from './engine/factory.js';
 // Eggs: one item per species, hatched at a furnace (its warmth) into a dinosaur of your own.
-for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, icon: '🥚' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
+for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, img: 'ours/items/egg' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
 import { store, exportSave, importSave, applyPendingImport, backupLocal, restoreLocalIfLost } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
@@ -347,7 +347,7 @@ world.set = (x, y, z, id, source = 'local') => {
 };
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
-const coast = coastPlan(CFG.seed), coastMarks = coast ? [{ x: coast.ax, z: coast.az, icon: '◖', col: '#ffd27a' }, ...(coast.light ? [{ x: coast.light.x, z: coast.light.z, icon: '⛯', col: '#ffd27a' }] : []), ...(coast.town ? [{ x: coast.town.x, z: coast.town.z, icon: '⛵', col: '#ffd27a' }] : [])] : [];
+const coast = coastPlan(CFG.seed), coastMarks = coast ? [{ x: coast.ax, z: coast.az, icon: 'T', col: '#ffd27a' }, ...(coast.light ? [{ x: coast.light.x, z: coast.light.z, icon: 'L', col: '#ffd27a' }] : []), ...(coast.town ? [{ x: coast.town.x, z: coast.town.z, icon: 'H', col: '#ffd27a' }] : [])] : [];
 exploreMap.extra = () => [...dinos.marks(), ...coastMarks]; // your parked dinosaurs, the way to the coast
 
 // No distance fog on the surface, ever (underground still closes in and turns dark).
@@ -404,7 +404,7 @@ let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => (p.remote ? 0 : skills.add('stealth', dt * 0.5)),
-  egg: (p, sp) => { if (p.remote) return; inv.give('egg_' + SPECIES[sp].id); toast(`+1 🥚 ${SPECIES[sp].name} egg: hatch it at a furnace (🔨 Craft)`); sfx('chest'); },
+  egg: (p, sp) => { if (p.remote) return; inv.give('egg_' + SPECIES[sp].id); toast(`+1 ${SPECIES[sp].name} egg: hatch it at a furnace (Bag, Craft)`); sfx('chest'); },
   hurtPlayer: (p, dmg, from) => (p.remote ? online.hurtRemote(p, dmg, from) : p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => (p.remote ? 0 : healPlayer(p, f)), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => { lootDrop(c); online.foeDied(c); }, campCleared: camp => campCleared(camp), bossTargets: () => { const a = quests.targets(); for (const b of online.bossTargets()) if (!a.some(q => q.key === b.key)) a.push(b); return a; },
   busy: p => (p.remote ? p.busy : quests.dlg.open),
 } });
@@ -485,10 +485,10 @@ function onHitFx(p, c, dmg, g) {
 // Special abilities, unlocked as your skills grow, each on its own cooldown (Q / T / X / G, LB / RB / D-pad ↑ ↓, or tap
 // the bar). On foot only. They hit everything around you (or in your path) with your weapon's damage and effects.
 const ABILITIES = [
-  { id: 'whirl', name: 'Whirlwind', icon: '🌪', key: 'Q', pad: 'LB', cd: 8, ok: () => skills.lv('blade') >= 5, need: 'Blade 5', what: 'spin and hit everything around you' },
-  { id: 'dash', name: 'Dash Strike', icon: '⚡', key: 'T', pad: 'RB', cd: 6, ok: () => skills.lv('athletics') >= 8, need: 'Athletics 8', what: 'dash forward through foes' },
-  { id: 'slam', name: 'Ground Slam', icon: '💥', key: 'X', pad: 'D↑', cd: 12, ok: () => skills.lv('blade') >= 15, need: 'Blade 15', what: 'stagger everything near, even bosses' },
-  { id: 'nova', name: 'Fire Nova', icon: '🔥', key: 'G', pad: 'D↓', cd: 15, ok: () => skills.level >= 6, need: 'Level 6', what: 'set everything around you alight' },
+  { id: 'whirl', name: 'Whirlwind', icon: 'W', key: 'Q', pad: 'LB', cd: 8, ok: () => skills.lv('blade') >= 5, need: 'Blade 5', what: 'spin and hit everything around you' },
+  { id: 'dash', name: 'Dash Strike', icon: 'D', key: 'T', pad: 'RB', cd: 6, ok: () => skills.lv('athletics') >= 8, need: 'Athletics 8', what: 'dash forward through foes' },
+  { id: 'slam', name: 'Ground Slam', icon: 'S', key: 'X', pad: 'D↑', cd: 12, ok: () => skills.lv('blade') >= 15, need: 'Blade 15', what: 'stagger everything near, even bosses' },
+  { id: 'nova', name: 'Fire Nova', icon: 'N', key: 'G', pad: 'D↓', cd: 15, ok: () => skills.level >= 6, need: 'Level 6', what: 'set everything around you alight' },
 ];
 const abBar = mkHud('display:none !important;right:calc(10px + env(safe-area-inset-right, 0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;pointer-events:auto;opacity:.8'); // (tucked on the right edge; only unlocked ones show)
 abBar.innerHTML = ABILITIES.map((a, i) => `<div data-i="${i}" title="${a.name}: ${a.what}" style="position:relative;width:36px;height:36px;border-radius:10px;background:rgba(20,16,12,.6);border:1px solid rgba(255,207,74,.45);display:flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;overflow:hidden"><span>${a.icon}</span><i style="position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.7) 0deg, transparent 0deg)"></i><b style="position:absolute;bottom:1px;right:4px;font:800 10px system-ui;color:#ffcf4a;text-shadow:0 1px 2px #000"></b></div>`).join('');
@@ -518,6 +518,7 @@ function useAbility(p, i) {
   skills.add('blade', 3);
 }
 function updateAbilities(dt) {
+  if (NO_GEAR) return; // (no abilities in the overhaul)
   for (const p of locals) {
     if (p.abCd) for (let i = 0; i < 4; i++) p.abCd[i] = Math.max(0, p.abCd[i] - dt);
     if (p.dashT > 0) { // the dash hits each foe it passes through once
@@ -761,7 +762,7 @@ function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imu
 const AVATAR_LAYER = 1;
 const hudsEl = document.getElementById('huds');
 const locals = [];
-// Online play with friends far away (host or join with a room code: the pause menu's 🌐 Online).
+// Online play with friends far away (host or join with a room code: the pause menu's Online).
 const online = createOnline({ creatures, remotePlayers, world, locals, toast: m => toast(m), cfg: CFG,
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), busy: p => quests.dlg.open || !!p.dead,
   died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); }, scene, get factory() { return factory; },
@@ -813,7 +814,7 @@ function showUseHint(p) {
   const key = state + (pad ? 'pad' : touch ? 'touch' : 'key');
   if (key === p.hud.hintKey) return;
   p.hud.hintKey = key;
-  const text = !state ? '' : state.startsWith('m:') ? state.slice(2) + (machineAt(p) ? (pad ? ' · A: ' : touch ? ' · tap: ' : ' · E: ') + ({ engine: 'add fuel', gen: 'add fuel', smelter: 'load from your bag', esmelter: 'load from your bag', assembler: 'change recipe' })[machineAt(p).t] : '') : state === 'empty' ? 'Empty chest ✓' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
+  const text = !state ? '' : state.startsWith('m:') ? state.slice(2) + (machineAt(p) ? (pad ? ' · A: ' : touch ? ' · tap: ' : ' · E: ') + ({ engine: 'add fuel', gen: 'add fuel', smelter: 'load from your bag', esmelter: 'load from your bag', assembler: 'change recipe' })[machineAt(p).t] : '') : state === 'empty' ? 'Empty chest' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
     : (pad ? 'Press A to open the treasure chest' : touch ? 'Tap here to open' : 'Press E to open the treasure chest');
   if (text) p.hud.hint.textContent = text;
   p.hud.hint.style.opacity = state ? 1 : 0;
@@ -835,8 +836,8 @@ function makeHud(p) {
     }
     bar.appendChild(d);
   }
-  if (p.slot === 0) { // (the 🎒 at the end of the hotbar opens your Bag: inventory and crafting)
-    const d = document.createElement('div'); d.className = 'slot bagslot'; d.textContent = '🎒'; d.title = 'Bag (I)';
+  if (p.slot === 0) { // (BAG at the end of the hotbar opens your Bag: inventory and crafting)
+    const d = document.createElement('div'); d.className = 'slot bagslot'; d.textContent = 'BAG'; d.title = 'Bag (I)';
     d.addEventListener('click', e => { e.stopPropagation(); openBag(); });
     d.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); openBag(); }, { passive: false });
     bar.appendChild(d);
@@ -853,15 +854,13 @@ const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
 // The hotbar only ever holds torches (held to light the way).
 const onBar = id => (typeof id === 'string' ? !!ITEMS[id] : id > 0 && !!blockById(id)); // (any block, tool or item you carry)
-// An item's picture for the hotbar (its emoji, drawn as a small image).
-const itemIcons = new Map();
-const itemIcon = k => { if (!itemIcons.has(k)) itemIcons.set(k, 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><text x="16" y="25" font-size="24" text-anchor="middle">${ITEMS[k].icon}</text></svg>`)); return itemIcons.get(k); };
+const itemIcon = k => { const it = ITEMS[k]; return it.block ? blockById(BID[it.block]).icon : texUrl(it.img); }; // (an item's picture)
 // Put a tool or item on the hotbar (if it isn't there yet), in the first free slot from 3 on.
 function toHotbar(k) {
   for (const p of locals) { if (p.favs.includes(k)) continue; const i = p.favs.findIndex((f, j) => j >= 1 && (!f || (typeof f === 'string' ? !inv.num(f) : !inv.count(f)))); if (i >= 0) { p.favs[i] = k; saveHotbar(p); } }
   refreshHotbars();
 }
-// 🎒 The Bag: your things and crafting on one screen (I, View on a controller, or the 🎒 on the hotbar).
+// The Bag: your things and crafting on one screen (I, View on a controller, or BAG on the hotbar).
 const fillBag = [], bagEl = document.getElementById('bag');
 function openBag() {
   if (running) { running = false; if (document.pointerLockElement) document.exitPointerLock(); keyboardLock(false); }
@@ -956,7 +955,7 @@ exploreMap.onWaypoint = w => { placeBeam(w); sfx(w ? 'click' : 'tap'); toast(w ?
 placeBeam(exploreMap.waypoint);
 function checkArrival() {
   const w = exploreMap.waypoint; if (!w) return;
-  for (const p of locals) if (Math.hypot(p.pos.x - w.x, p.pos.z - w.z) < 4) { exploreMap.waypoint = null; try { localStorage.removeItem(exploreMap.wkey); } catch (e) { /* ignore */ } placeBeam(null); sfx('buy'); toast('You reached your marker ✓'); return; }
+  for (const p of locals) if (Math.hypot(p.pos.x - w.x, p.pos.z - w.z) < 4) { exploreMap.waypoint = null; try { localStorage.removeItem(exploreMap.wkey); } catch (e) { /* ignore */ } placeBeam(null); sfx('buy'); toast('You reached your marker'); return; }
 }
 // The compass strip: the way you face in the middle, N / E / S / W, your marker (with how far) and your friends.
 const COMPASS_SPAN = Math.PI * 1.1; // how much of the circle the strip shows (about 200 degrees)
@@ -1123,13 +1122,13 @@ function goCity(p) {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) gb.addEventListener(ev, e => e.stopPropagation());
     gb.addEventListener('click', () => loot.open()); gb.addEventListener('touchend', e => { e.preventDefault(); loot.open(); });
   }
-  // 🌐 Online: host a game (you get a room code to send) or join one with a code.
+  // Online: host a game (you get a room code to send) or join one with a code.
   const ob = document.getElementById('onlineBtn');
   if (ob) {
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(4,6,10,.72);font:600 15px system-ui;color:#eee6d2';
     box.innerHTML = `<div style="width:min(420px,92vw);padding:18px 20px;border-radius:14px;background:#141a24;border:1px solid rgba(255,207,74,.5);text-align:center">
-      <div style="font:800 20px system-ui;color:#ffcf4a;margin-bottom:6px">🌐 Play online</div>
+      <div style="font:800 20px system-ui;color:#ffcf4a;margin-bottom:6px">Play online</div>
       <div style="font-size:13px;color:#aab4c4;margin-bottom:12px">One of you hosts and sends the code; the other joins with it. The host's game runs the foes for everyone.</div>
       <label style="display:block;margin-bottom:10px">Your name <input id="onName" maxlength="16" style="font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #556;background:#0c1018;color:#fff;width:150px"></label>
       <button type="button" id="onHost" style="font:800 15px system-ui;padding:9px 18px;border-radius:999px;border:1px solid #ffcf4a;background:rgba(255,207,74,.22);color:#ffcf4a;margin:4px">Host a game</button>
@@ -1155,7 +1154,7 @@ function goCity(p) {
   }
   // The rest of the menu list: Settings (sound and graphics fold out), How to play.
   const tapBtn = (id, fn) => { const el = document.getElementById(id); if (!el) return; for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation()); el.addEventListener('click', fn); el.addEventListener('touchend', e => { e.preventDefault(); fn(); }); };
-  tapBtn('setBtn', () => { const p = document.getElementById('setPanel'); p.hidden = !p.hidden; document.getElementById('setBtn').textContent = p.hidden ? '⚙ Settings' : '⚙ Settings ▴'; });
+  tapBtn('setBtn', () => { const p = document.getElementById('setPanel'); p.hidden = !p.hidden; document.getElementById('setBtn').textContent = p.hidden ? 'Settings' : 'Settings ▴'; });
   // Settings: back up your save to a file, or load one (from a backup or another device).
   tapBtn('exportBtn', () => { exportSave().then(() => toast('Save exported')).catch(() => toast('Could not export the save')); });
   { const fi = document.getElementById('importFile');
@@ -1191,7 +1190,7 @@ function goCity(p) {
     };
     fillBag.push(fill);
   }
-  // 🔨 Craft: every recipe, what it needs and how many you have; tap to make it.
+  // Craft: every recipe, what it needs and how many you have; tap to make it.
   { const panel = document.getElementById('craftPanel');
     const GROUPS = { log: b => /Log$/.test(b.name) || b.cat === 'bark', planks: b => /Plank/.test(b.name) || b.cat === 'wood', cobble: b => /Cobblestone/.test(b.name), sand: b => b.cat === 'sand' || /Sand$/.test(b.name) };
     const FUEL = ['coal', 'charcoal'];
@@ -1226,7 +1225,7 @@ function goCity(p) {
       for (const f of fillBag) f();
     };
     // Tabs: what you can make right here, then by place; recipes more than one Age ahead stay hidden.
-    const TABS = [['can', '✅ Can make'], ['hand', '✋ Hand'], ['workbench', '🪚 Workbench'], ['furnace', '🔥 Furnace'], ['research', '📜 Research'], ['all', 'All']];
+    const TABS = [['can', 'Can make'], ['hand', 'Hand'], ['workbench', 'Workbench'], ['furnace', 'Furnace'], ['research', 'Research'], ['all', 'All']];
     let tab = 'can'; try { tab = localStorage.getItem('skyforge.wilds.crafttab') || 'can'; } catch (e) { /* ignore */ }
     const inTab = (r, here) => tab === 'all' ? true : tab === 'can' ? can(r, r.at ? here[r.at] : true) : tab === 'hand' ? !r.at && !r.research
       : tab === 'research' ? !!r.research : r.at === tab && !r.research;
@@ -1235,15 +1234,15 @@ function goCity(p) {
       const list = RECIPES.map((r, i) => [r, i]).filter(([r]) => shown(r) && (r.age || 1) <= inv.age + 1 && inTab(r, here));
       list.sort((a, b) => (locked(a[0]) - locked(b[0])) || (can(b[0], b[0].at ? here[b[0].at] : true) - can(a[0], a[0].at ? here[a[0].at] : true)));
       const need = nd => { const h = have(nd); return `${nd.n} ${label(nd)} ${h >= nd.n ? `(${h})` : `<em>(${h})</em>`}`; };
-      panel.innerHTML = `<div class="age">⏳ ${AGES[inv.age]}</div><div class="tabs">${TABS.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>`
+      panel.innerHTML = `<div class="age">${AGES[inv.age]}</div><div class="tabs">${TABS.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>`
         + (list.length ? '' : `<div class="none">${tab === 'can' ? 'Nothing you can make right here. Try another tab, or stand by a workbench or furnace.' : 'Nothing here yet.'}</div>`)
         + list.map(([r, i]) => {
           const ok = can(r, r.at ? here[r.at] : true), x5 = ok && r.makes && !(r.makes.item && ITEMS[r.makes.item].tool) ? `<i data-x5="${i}">×5</i>` : '';
-          if (r.hatch !== undefined) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><span class="ic">🥚</span><span>Hatch a ${SPECIES[r.hatch].name} egg<small>${here.furnace ? 'you have ' + inv.num(r.needs[0].item) : `<b>${AT.furnace}</b> (its warmth)`}</small></span></button>`;
-          if (r.research) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><span class="ic">📜</span><span>Research the ${AGES[r.research]}<small>${locked(r) ? '🔒 ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(need).join(' · ')}</small></span></button>`;
-          const icon = r.makes.item ? `<span class="ic">${ITEMS[r.makes.item].icon}</span>` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
+          if (r.hatch !== undefined) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><img class="ic" src="${texUrl('ours/items/egg')}" alt=""><span>Hatch a ${SPECIES[r.hatch].name} egg<small>${here.furnace ? 'you have ' + inv.num(r.needs[0].item) : `<b>${AT.furnace}</b> (its warmth)`}</small></span></button>`;
+          if (r.research) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><img class="ic" src="${texUrl('ours/items/stone_tablet')}" alt=""><span>Research the ${AGES[r.research]}<small>${locked(r) ? 'Needs the ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(need).join(' · ')}</small></span></button>`;
+          const icon = r.makes.item ? `<img class="ic" src="${itemIcon(r.makes.item)}" alt="">` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
           const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);
-          const needs = locked(r) ? `🔒 ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(need).join(' · ');
+          const needs = locked(r) ? `Needs the ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(need).join(' · ');
           return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span>${x5}</button>`;
         }).join('');
       for (const el of panel.querySelectorAll('button[data-tab]')) { const go = e => { e.preventDefault(); e.stopPropagation(); tab = el.dataset.tab; try { localStorage.setItem('skyforge.wilds.crafttab', tab); } catch (err) { /* ignore */ } fill(); }; el.addEventListener('click', go); }
@@ -1479,7 +1478,7 @@ function updateMining(p, dt) {
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
   if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
-  { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (🔨 Craft on the pause menu)'); return; } }
+  { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (in your Bag)'); return; } }
   const key = `${t.x},${t.y},${t.z}`;
   if (!p.mine || p.mine.key !== key) p.mine = { key, t: 0, tick: 0, need: hardness(t.id) / toolPower(p, t.id) / (1 + 0.6 * skills.f('mining')) };
   const m = p.mine; m.t += dt;
@@ -1492,9 +1491,9 @@ function updateMining(p, dt) {
     if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
     if (factory.at(t.x, t.y, t.z)) online.factoryAct({ t: 'fr', x: t.x, y: t.y, z: t.z });
     for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else if (k) giveBlocks([[k, 1]]); }
-    // What you got, on screen: "+1 🪨 Stone (24)".
+    // What you got, on screen: "+1 Stone (24)".
     const got = [];
-    const gain = k => { inv.give(k); got.push(`+1 ${ITEMS[k].icon} ${ITEMS[k].name} (${inv.num(k)})`); };
+    const gain = k => { inv.give(k); got.push(`+1 ${ITEMS[k].name} (${inv.num(k)})`); };
     if (drop && drop.item) gain(drop.item);
     else if (drop) { giveBlocks([[drop, 1]]); got.push(`+1 ${blockById(drop).name}`); }
     if ((/Gravel/.test(name) && Math.random() < 0.5) || (drop && drop.item === 'stone' && Math.random() < 0.08)) gain('flint'); // (flint: from gravel, now and then from stone)
@@ -1504,7 +1503,7 @@ function updateMining(p, dt) {
   }
   stop();
 }
-// Placing: holding a block (slot 3 to 9), right-click / LT / the 🛡 button (or E) puts one against the face you look at.
+// Placing: holding a block (slot 3 to 9), right-click / LT / a quick tap on MINE (or E) puts one against the face you look at.
 const holdingBlock = p => !!(p.selected && p.selected !== BID.Torch && inv.count(p.selected));
 function placeBlock(p) {
   if (!holdingBlock(p) || !p.target) return false;
@@ -1595,7 +1594,7 @@ function openChest(p) {
   const what = t.tier === 6 ? 'Supply crate' : t.tier >= 5 ? 'THE CASTLE HOARD' : t.tier >= 4 ? 'LEGENDARY TREASURE' : t.tier >= 3 ? 'A great treasure' : t.tier >= 2 ? 'Treasure' : 'A small treasure';
   const bl = blocks.slice(0, 3).map(([id, n]) => `${n} ${blockById(id).name}${n > 1 && id === BID.Torch ? 'es' : ''}`).join(', ') + (blocks.length > 3 ? ` +${blocks.length - 3} more` : '');
   toast(`${what}! +${Math.round(heal * 100)}% health${bl ? ' · ' + bl : ''}`);
-  exploreMap.markers.push({ x: x + 0.5, z: z + 0.5, icon: '✦' });
+  exploreMap.markers.push({ x: x + 0.5, z: z + 0.5, icon: '+' });
 }
 // Riding: F / X / RIDE next to one of your dinosaurs gets on; again gets off, and it stays right there.
 function toggleMount(p) {
@@ -1605,13 +1604,13 @@ function toggleMount(p) {
   }
   const d = dinos.nearest(p.pos, 5);
   if (!d) {
-    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find 🦖 on your map (M / D-pad ←)' : `No dinosaur yet: Thrain gives you one every third relic`);
+    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find D on your map (M / D-pad ←)' : `No dinosaur yet: Thrain gives you one every third relic`);
     return;
   }
   const sp = SPECIES[d.sp];
   d.rider = p; p.dino = d; p.mount = 'dino'; p.sneakToggle = false;
   p.pos.set(d.x, d.y + 0.05, d.z); p.yaw = d.yaw; p.vel.set(0, 0, 0);
-  toast(`${d.name} the ${sp.name}${p.gamepadIndex !== null ? ' · RT bite · X get off' : isTouch ? ' · ⚔ bite · RIDE get off' : ' · click to bite · F get off'}`);
+  toast(`${d.name} the ${sp.name}${p.gamepadIndex !== null ? ' · RT bite · X get off' : isTouch ? ' · MINE to bite · RIDE to get off' : ' · click to bite · F get off'}`);
 }
 
 // The creature's roar: once a night, somewhere out in the labyrinth, if you're down in the maze to hear it.
@@ -1720,7 +1719,7 @@ function renderMusic() {
   el.querySelector('.mnow').textContent = now;
   el.querySelectorAll('.mmodes button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === music.mode));
   el.querySelector('.mgrid').innerHTML = TRACKS.map(t => `<button type="button" class="malb${music.mode === 'track' && music.trackId === t.id ? ' on' : ''}${playing === t.id ? ' playing' : ''}" data-id="${t.id}">
-    <img src="${music.coverOf(t.id)}" alt=""><span class="mt">${t.title}</span><span class="mm">${t.mood}</span><span class="eq">♪ playing</span></button>`).join('');
+    <img src="${music.coverOf(t.id)}" alt=""><span class="mt">${t.title}</span><span class="mm">${t.mood}</span><span class="eq">playing</span></button>`).join('');
 }
 function openMusic() {
   if (musicUI.open) { closeMusic(); return; }
@@ -1794,14 +1793,14 @@ function drawBarrel() {
   if (!barrelAt) { el.hidden = true; return; }
   const box = barrels.get(barrelAt) || { b: [], s: [] };
   const cell = (side, kind, k, n) => {
-    const icon = kind === 'b' ? `<img src="${blockById(k).icon}" alt="">` : `<i>${ITEMS[k].icon}</i>`, name = kind === 'b' ? blockById(k).name : ITEMS[k].name;
+    const icon = kind === 'b' ? `<img src="${blockById(k).icon}" alt="">` : `<img src="${itemIcon(k)}" alt="">`, name = kind === 'b' ? blockById(k).name : ITEMS[k].name;
     return `<button type="button" data-side="${side}" data-kind="${kind}" data-k="${k}">${icon}<span>${name}</span><b>×${n}</b></button>`;
   };
   const mine = [...[...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).map(([id, n]) => cell('bag', 'b', id, n)),
     ...[...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k] && !ITEMS[k].tool).map(([k, n]) => cell('bag', 's', k, n))];
   const its = [...box.b.filter(([id]) => blockById(id)).map(([id, n]) => cell('barrel', 'b', id, n)), ...box.s.filter(([k]) => ITEMS[k]).map(([k, n]) => cell('barrel', 's', k, n))];
-  el.innerHTML = `<h2>🛢 In the barrel</h2><div class="grid">${its.join('') || '<div class="none">Empty: tap something in your bag to put it in.</div>'}</div>
-    <h2>🎒 In your bag</h2><div class="grid">${mine.join('') || '<div class="none">Nothing to store.</div>'}</div>`;
+  el.innerHTML = `<h2>In the barrel</h2><div class="grid">${its.join('') || '<div class="none">Empty: tap something in your bag to put it in.</div>'}</div>
+    <h2>In your bag</h2><div class="grid">${mine.join('') || '<div class="none">Nothing to store.</div>'}</div>`;
   el.hidden = false;
   for (const b of el.querySelectorAll('button')) {
     const go = e => { e.preventDefault(); e.stopPropagation(); moveBarrel(b.dataset.side, b.dataset.kind, b.dataset.kind === 'b' ? Number(b.dataset.k) : b.dataset.k); };
@@ -1917,7 +1916,7 @@ const trustNeed = c => Math.max(1, Math.round(c.maxHp / 80));
 function feed(p) {
   const c = feedable(p); if (!c) return false;
   if (!inv.use('berries')) { notice(`It eats berries: pick some from leaves and bushes`); return true; }
-  c.trust = (c.trust || 0) + 1; c.angry = 0; c.flee = null; creatures.floatNum(c.pos, '♥', '#ff7aa8', true); sfx('click');
+  c.trust = (c.trust || 0) + 1; c.angry = 0; c.flee = null; creatures.floatNum(c.pos, '+trust', '#ff7aa8', true); sfx('click');
   if (c.trust >= trustNeed(c)) adoptWild(c);
   return true;
 }
@@ -2660,7 +2659,7 @@ function frame(now) {
       perfFps.textContent = `${fps} fps`;
       perfFps.className = fps >= 50 ? 'good' : fps >= 30 ? 'ok' : 'bad';
       const building = world.pending.size, far = farStructs.pending;
-      perfLoad.textContent = world.missR < CFG.viewBlocks || building ? `loading the world… (${building} chunks building)` : far ? `loading distant castles… (${far} to go)` : '✓ everything in view is loaded';
+      perfLoad.textContent = world.missR < CFG.viewBlocks || building ? `loading the world… (${building} chunks building)` : far ? `loading distant castles… (${far} to go)` : 'everything in view is loaded';
     }
     // Automatic view distance (the resolution is never lowered): as far as keeps a steady 60 fps.
     if (viewAuto.on && !document.hidden) {
@@ -2669,7 +2668,7 @@ function frame(now) {
       if (ni !== i) setView(VIEW_STEPS[ni]);
     }
     const lines = [`${fps} fps   ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}`];
-    for (const p of locals) lines.push(`P${p.slot + 1} WALK ${p.gamepadIndex !== null ? '🎮' : '⌨'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
+    for (const p of locals) lines.push(`P${p.slot + 1} WALK ${p.gamepadIndex !== null ? 'pad' : 'keys'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
     const st = world.stats, n = Math.max(1, st.n);
     lines.push(`chunks ${world.cols.size} (+${world.pending.size})  gen ${(st.gen / n).toFixed(0)} light ${(st.light / n).toFixed(0)} mesh ${(st.mesh / n).toFixed(0)} ms   sky ${skyStatus}`);
     lines.push(`chests opened ${treasure.opened.size}  view ${CFG.viewBlocks}  far castles ${farStructs.count}  time ${(daySky.tod * 24).toFixed(1)}h`);

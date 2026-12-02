@@ -175,9 +175,9 @@ export class Quests {
     this.objT -= dt; if (this.objT > 0 || !players[0]) return; this.objT = 0.3;
     const p = players[0], s = this.state, n0 = this.npcs[0], k = `${Math.min(s.step + 1, this.steps.length)}/${this.steps.length}`;
     let text = null;
-    if (s.phase === 'go') { const t = this.steps[s.step]; text = `⚔ ${k} ${t.item}: ${t.place}, ${this.where(t, p)}`; }
+    if (s.phase === 'go') { const t = this.steps[s.step]; text = ` ${k} ${t.item}: ${t.place}, ${this.where(t, p)}`; }
     else if (s.phase === 'got') text = `↩ ${k} Take ${this.steps[s.step].item} to Thrain in the White City, ${this.where(n0, p)}`;
-    else if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) text = `⚔ The Mountain King: the Skyforge, ${this.where({ x: g.inside[0], z: g.inside[2] }, p)}`; }
+    else if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) text = ` The Mountain King: the Skyforge, ${this.where({ x: g.inside[0], z: g.inside[2] }, p)}`; }
     else if (s.phase === 'final-got') text = `↩ Take the Skyforge Hammer to Thrain, ${this.where(n0, p)}`;
     else if (s.phase === 'offer' || s.phase === 'final-offer') text = `! Thrain has a quest for you: the White City plaza, ${this.where(n0, p)}`;
     this.obj.hidden = true; void text; // (no objective line: the green compass marker shows where to go)

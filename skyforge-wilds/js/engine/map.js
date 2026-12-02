@@ -111,7 +111,7 @@ export class ExploreMap {
     if (m) { for (let i = 0; i < C * C; i++) if (m.s[i] & 1) { m.t[i] = c.topId[i]; m.y[i] = c.topY[i]; } this.touchRegion(k); }
     for (const mk of c.marks) {
       let x, z, icon, label;
-      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = { tunnel: '◖', lighthouse: '⛯', wreck: '⚓', cave: '◒', fort: '☠', harbour: '⛵' }[mk[5]] || /^Deep /.test(mk[4]) ? '✧' : '♜'; label = mk[4]; }
+      if (mk[0] === 'castle') { x = mk[1]; z = mk[3]; icon = { tunnel: 'T', lighthouse: 'L', wreck: 'W', cave: 'V', fort: 'F', harbour: 'H' }[mk[5]] || /^Deep /.test(mk[4]) ? '*' : 'C'; label = mk[4]; }
       else continue;
       const key = `${Math.round(x)},${Math.round(z)}`, have = this.marks.get(key);
       // The real name replaces the rumour (keeping whether you've found it).
@@ -135,10 +135,10 @@ export class ExploreMap {
       this.scanned.add(k);
       const plan = regionPlan(rx, rz, this.seed);
       const add = (x, z, icon, label) => { const key = `${Math.round(x)},${Math.round(z)}`; if (!this.marks.has(key)) this.marks.set(key, { k: key, x, z, icon, label, found: false }); };
-      if (!this.mountsAdded) { this.mountsAdded = true; for (const m of mountSites(this.seed)) add(m.x, m.z, '⌂', mountName(m)); }
+      if (!this.mountsAdded) { this.mountsAdded = true; for (const m of mountSites(this.seed)) add(m.x, m.z, '^', mountName(m)); }
       const site = siteOf(rx, rz, this.seed);
       for (const c of site ? [site.c] : []) { // only places that are really built
-        if (c.kind === 'castle' || c.kind === 'ruins') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, '♜', id.name); }
+        if (c.kind === 'castle' || c.kind === 'ruins') { const id = castleIdentity(c); add((c.bx0 + c.bx1 + 1) / 2, (c.bz0 + c.bz1 + 1) / 2, 'C', id.name); }
       }
     }
   }
@@ -166,7 +166,7 @@ export class ExploreMap {
       this.dirty.add(k); this.touchRegion(k);
     }
     // Landmarks within sight (castles tower over the walls) become known.
-    for (const m of this.marks.values()) if (!m.found && Math.hypot(m.x - x, m.z - z) < (m.icon === '☁' ? 160 : m.icon === '♜' ? 90 : 30)) { m.found = true; this.marksDirty = true; }
+    for (const m of this.marks.values()) if (!m.found && Math.hypot(m.x - x, m.z - z) < (m.icon === 'S' ? 160 : m.icon === 'C' ? 90 : 30)) { m.found = true; this.marksDirty = true; }
   }
 
   // --- drawing ---
@@ -407,21 +407,21 @@ export class ExploreMap {
     for (const m of this.marks.values()) {
       // Above ground: the surface's castles; underground: the cavern castles. Stairways down and the dungeon, cave
       // and mine entrances show on both.
-      if (m.icon === '✧' ? !under : (m.icon === '♜' || m.icon === '☁') && under) continue;
+      if (m.icon === '*' ? !under : (m.icon === 'C' || m.icon === 'S') && under) continue;
       const d = Math.hypot(m.x - player.pos.x, m.z - player.pos.z);
-      if (m.found) { drawIcon(m.x, m.z, m.icon, m.icon === '☁' ? '#bfe3ff' : m.icon === '♜' ? '#ffd9a0' : '#e9c38a'); places.push({ x: m.x, z: m.z, label: m.label, found: true, big: m.icon !== '◒' && m.icon !== '⛏' && m.icon !== '⚱' }); }
+      if (m.found) { drawIcon(m.x, m.z, m.icon, m.icon === 'S' ? '#bfe3ff' : m.icon === 'C' ? '#ffd9a0' : '#e9c38a'); places.push({ x: m.x, z: m.z, label: m.label, found: true, big: m.icon !== 'V' && m.icon !== 'M' && m.icon !== 'U' }); }
       else {
         // Castles show from anywhere; dungeon, cave and mine entrances only within 600 blocks (less clutter).
-        if (d > 600 && m.icon !== '♜' && m.icon !== '☁') continue;
+        if (d > 600 && m.icon !== 'C' && m.icon !== 'S') continue;
         drawIcon(m.x, m.z, m.icon, 'rgba(170,180,200,0.6)');
-        places.push({ x: m.x, z: m.z, label: m.label, found: false, big: m.icon === '♜' || m.icon === '☁' });
+        places.push({ x: m.x, z: m.z, label: m.label, found: false, big: m.icon === 'C' || m.icon === 'S' });
         if (!nearest || d < nearest.d) nearest = { d, m };
       }
     }
-    for (const k of this.treasure.opened) { const [x, y, z] = k.split(',').map(Number); if ((y < 60) === under) drawIcon(x + 0.5, z + 0.5, '✦', '#ffd24a'); }
+    for (const k of this.treasure.opened) { const [x, y, z] = k.split(',').map(Number); if ((y < 60) === under) drawIcon(x + 0.5, z + 0.5, '+', '#ffd24a'); }
     for (const m of this.markers) drawIcon(m.x, m.z, m.icon, '#ffd24a');
     if (this.extra) for (const m of this.extra()) drawIcon(m.x, m.z, m.icon, m.col || '#7dff8a');
-    drawIcon(home.x, home.z, '⛲', '#8fd3ff');
+    drawIcon(home.x, home.z, 'O', '#8fd3ff');
     places.push({ x: home.x, z: home.z, label: 'The Courtyard', found: true, big: true });
     this.places = full ? places : null;
     // The full map names every place under its symbol. Labels that would overlap are left out (the most important
@@ -487,7 +487,7 @@ export class ExploreMap {
       let found = 0, regions = new Set();
       for (const m of this.marks.values()) if (m.found) found++;
       for (const k of this.cols.keys()) { const [cx, cz] = k.split(',').map(Number); regions.add(Math.floor(cx / 6) + ',' + Math.floor(cz / 6)); }
-      const key = document.body.classList.contains('touch') ? 'Tap a place: put your marker there · drag to move · pinch to zoom · ✕ to close'
+      const key = document.body.classList.contains('touch') ? 'Tap a place: put your marker there · drag to move · pinch to zoom · X to close'
         : this.lastPad ? 'Sticks: move the crosshair · A: put your marker there · LT / RT: zoom · Y: centre on you · X: surface / underground · B: close'
         : 'Click a place, or Enter at the crosshair: put your marker there · drag or arrows: move · wheel or + / −: zoom · C: centre on you · Esc: close';
       const dir = nearest ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((Math.atan2(nearest.m.x - player.pos.x, -(nearest.m.z - player.pos.z)) / (Math.PI * 2)) * 8 + 8)) % 8] : '';

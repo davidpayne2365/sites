@@ -190,7 +190,7 @@ export class Loot {
   }
   render() {
     if (!this.panel) return;
-    const label = { weapon: 'Weapon', armour: 'Armour', charm: 'Charm' }, icon = { sword: '🗡', axe: '🪓', dagger: '🔪', hammer: '🔨', spear: '🔱', leather: '🧥', chain: '⛓', plate: '🛡', ring: '💍', amulet: '📿', talisman: '🧿' };
+    const label = { weapon: 'Weapon', armour: 'Armour', charm: 'Charm' }, icon = { sword: 'S', axe: 'X', dagger: 'K', hammer: 'H', spear: 'T', leather: 'C', chain: 'A', plate: 'D', ring: 'R', amulet: 'A', talisman: 'O' };
     const list = this.items(); this.sel = Math.max(0, Math.min(this.sel, list.length - 1));
     const S = this.stats(), sum = this.hooks.summary ? this.hooks.summary() : {}, it = list[this.sel], worn = this.eq[this.slot];
     // Before → after for the highlighted item (against what you wear in that slot).
@@ -198,7 +198,7 @@ export class Loot {
       return `<div style="display:flex;justify-content:space-between"><span>${name}</span><span>${fmt(a)} → <b style="color:${col}">${fmt(b)}</b></span></div>`; };
     let card = '<div style="opacity:.6;font-size:13px">Nothing here yet: loot drops from foes, bosses and chests.</div>';
     if (it) {
-      const R = RARITY[it.rarity], same = it === worn, fx = it.fx.map(f => `<div style="color:${R.col};font-size:12px">✦ ${fxText(f)}</div>`).join('');
+      const R = RARITY[it.rarity], same = it === worn, fx = it.fx.map(f => `<div style="color:${R.col};font-size:12px">* ${fxText(f)}</div>`).join('');
       let rows = '';
       if (it.slot === 'weapon') rows = diff('Damage', worn ? worn.dmg : 12, it.dmg) + diff('Speed', worn ? worn.speed : 1, it.speed, v => v.toFixed(2));
       if (it.slot === 'armour') rows = diff('Harm taken off', worn ? worn.armor * 100 : 0, it.armor * 100, v => Math.round(v) + '%');
@@ -217,7 +217,7 @@ export class Loot {
         <div style="font-size:11px;opacity:.7">${statText(x)}${x.fx.length ? ' · ' + x.fx.length + ' effect' + (x.fx.length > 1 ? 's' : '') : ''}</div></div>${isW ? '<span style="font-size:11px;color:#ffcf4a">EQUIPPED</span>' : ''}</div>`; }).join('');
     const fxAll = Object.entries(S.fx).map(([k, v]) => fxText({ k, v })).join(' · ');
     this.panel.innerHTML = `<div style="position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));background:#1c1712;color:#f6eedd;font:14px/1.35 system-ui"><div style="max-width:1100px;margin:0 auto">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:18px;flex:1">Equipment</b><span style="font-size:12px;opacity:.85">Bag ${this.bag.length}/24</span><button type="button" data-a="close" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">✕</button></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><b style="font-size:18px;flex:1">Equipment</b><span style="font-size:12px;opacity:.85">Bag ${this.bag.length}/24</span><button type="button" data-a="close" aria-label="Close" style="width:40px;height:40px;border:0;border-radius:10px;background:#ffcf4a;color:#2a1e0c;font:800 20px system-ui">X</button></div>
       <div style="display:flex;flex-wrap:wrap;gap:14px">
         <div style="flex:1 1 230px;min-width:0;background:#241d16;border-radius:12px;padding:10px">
           <div style="font-size:12px;opacity:.7">CHARACTER</div>
@@ -225,7 +225,7 @@ export class Loot {
           <div style="font-size:13px;display:grid;grid-template-columns:1fr auto;gap:2px 10px">
             <span>Damage</span><b>${Math.round(S.dmg * (1 + (sum.blade || 0)))}</b><span>Attack speed</span><b>${S.speed.toFixed(2)}</b>
             <span>Harm taken off</span><b>${Math.round(S.armor * 100)}%</b><span>Health</span><b>${Math.round(sum.hp || 0)}</b></div>
-          ${fxAll ? `<div style="font-size:11px;opacity:.85;margin-top:6px;color:#ffcf4a">✦ ${fxAll}</div>` : ''}
+          ${fxAll ? `<div style="font-size:11px;opacity:.85;margin-top:6px;color:#ffcf4a">* ${fxAll}</div>` : ''}
         </div>
         <div style="flex:2 1 320px;min-width:0">
           <div style="display:flex;gap:6px">${tabs}</div>
