@@ -1472,6 +1472,14 @@ function dropOf(id) {
 const crackMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
 const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), crackMat); crack.visible = false; crack.renderOrder = 3; scene.add(crack);
 let touchMine = false;
+// Block health: dirt 60, wood about 150, stone 250, metal 500, obsidian 800 (a bare-handed swing does 50).
+const blockHp = id => Math.round(Math.min(800, Math.max(30, hardRaw(id) * 100)));
+const blockDmg = new Map(); // "x,y,z" -> { id, hp, max, at }: damaged blocks (kept 10 minutes)
+setInterval(() => { const old = performance.now() - 600000; for (const [k, d] of blockDmg) if (d.at < old) blockDmg.delete(k); }, 60000);
+const blockHud = mkHud('left:50%;top:calc(50% + 26px);transform:translateX(-50%);width:170px;text-align:center;color:#fff;font:700 12px system-ui;text-shadow:0 1px 2px #000');
+blockHud.innerHTML = '<div></div><div style="height:6px;border-radius:4px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:2px"><div style="height:100%;background:linear-gradient(#ffd06a,#d08a2a)"></div></div>'; blockHud.hidden = true;
+let blockHudT = 0;
+function showBlockHp(name, hp, max) { blockHud.firstChild.textContent = `${name} ${hp} / ${max}`; blockHud.lastChild.firstChild.style.width = (100 * hp / max) + '%'; blockHud.hidden = false; clearTimeout(blockHudT); blockHudT = setTimeout(() => { blockHud.hidden = true; }, 700); }
 function updateMining(p, dt) {
   const held = !!(p.mineMouse || p.padMine || (p.slot === 0 && touchMine)), t = p.target;
   if (held && !t && running && !p.dino) notice('Too far away: get closer');
@@ -1479,13 +1487,18 @@ function updateMining(p, dt) {
   if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
   { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (in your Bag)'); return; } }
+  // Block health (as in the survival games): each swing (about 3 a second) does damage, more with a better tool; the
+  // damage stays on the block if you stop.
   const key = `${t.x},${t.y},${t.z}`;
-  if (!p.mine || p.mine.key !== key) p.mine = { key, t: 0, tick: 0, need: hardness(t.id) / toolPower(p, t.id) / (1 + 0.6 * skills.f('mining')) };
-  const m = p.mine; m.t += dt;
-  if ((m.tick -= dt) <= 0) { m.tick = 0.28; sfx('tap'); }
-  const f = Math.min(1, m.t / m.need);
-  if (p.slot === 0) { crack.visible = true; crack.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); crack.scale.setScalar(1 - 0.05 * f); crackMat.opacity = 0.12 + 0.5 * f; }
-  if (m.t < m.need) return;
+  let d = blockDmg.get(key); if (!d || d.id !== t.id) { d = { id: t.id, max: blockHp(t.id) }; d.hp = d.max; }
+  p.mine = { key };
+  if ((p.swingT = (p.swingT || 0) - dt) <= 0) {
+    p.swingT = 0.3; d.hp -= Math.round(50 * toolPower(p, t.id) * (1 + 0.6 * skills.f('mining'))); d.at = performance.now(); blockDmg.set(key, d); sfx('tap');
+  }
+  const f = Math.min(1, 1 - d.hp / d.max);
+  if (p.slot === 0) { crack.visible = true; crack.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); crack.scale.setScalar(1 - 0.05 * f); crackMat.opacity = 0.12 + 0.5 * f; showBlockHp(blockById(t.id).name, Math.max(0, d.hp), d.max); }
+  if (d.hp > 0) return;
+  blockDmg.delete(key);
   const drop = dropOf(t.id), name = blockById(t.id).name;
   if (world.set(t.x, t.y, t.z, 0, 'local')) {
     if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
