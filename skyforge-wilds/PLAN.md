@@ -195,8 +195,10 @@ sand, tungsten ore. Later: machine faces, conveyor belts (animated), pipes, wire
 
 **Progress:** ore veins (coal, copper, iron, gold, diamond) ✔ · mining by holding attack, hardness by material ✔ ·
 drops (stone → cobblestone, grass → dirt) ✔ · hotbar slots 3–9 hold blocks ✔ · placing (right click / LT / 🛡 / E) ✔ ·
-🧱 Blocks list on the pause menu ✔ · Mining and Building skills ✔. Still to do: items that aren't blocks (flint, sticks,
-raw ore), stack limits and a 40-slot inventory, chests you can fill, rotation, tool tiers (with Phase B).
+🧱 Blocks list on the pause menu ✔ · Mining and Building skills ✔. Items that aren't blocks (flint from gravel, sticks from
+leaves, coal and raw ore from ore) ✔ · 🔨 Craft list (planks, sticks, flint pickaxe / axe / shovel) ✔ · tools used by
+themselves (faster mining; ore needs a pickaxe) ✔ · 🧺 Inventory list ✔. Still to do: stack limits and a 40-slot
+inventory, chests you can fill, rotation, tool durability, then smelting and stations (Phase B).
 
 **Done when:** you can mine everything, carry stacks, build a house from what you mined, and it's saved.
 

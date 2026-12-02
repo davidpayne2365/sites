@@ -28,6 +28,7 @@ import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { createOnline } from './engine/online.js';
+import { ITEMS, ORE_DROPS, RECIPES } from './items.js';
 import { store, exportSave, importSave, applyPendingImport } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
@@ -1158,7 +1159,9 @@ function goCity(p) {
   { const panel = document.getElementById('blocksPanel');
     const fill = () => {
       const list = [...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).sort((a, b) => b[1] - a[1]);
-      panel.innerHTML = list.length ? list.map(([id, n]) => `<button type="button" data-id="${id}"><img src="${blockById(id).icon}" alt=""><span>${blockById(id).name}</span><b>×${n}</b></button>`).join('')
+      const things = [...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k]);
+      panel.innerHTML = list.length || things.length ? list.map(([id, n]) => `<button type="button" data-id="${id}"><img src="${blockById(id).icon}" alt=""><span>${blockById(id).name}</span><b>×${n}</b></button>`).join('')
+        + things.map(([k, n]) => `<div class="item"><i>${ITEMS[k].icon}</i><span>${ITEMS[k].name}</span><b>${ITEMS[k].tool ? 'tool' : '×' + n}</b></div>`).join('')
         : '<div class="none">Nothing yet: hold attack on a block to mine it.</div>';
       for (const el of panel.querySelectorAll('button')) {
         const go = e => { e.preventDefault(); e.stopPropagation(); const p = locals[0], id = Number(el.dataset.id);
@@ -1168,7 +1171,36 @@ function goCity(p) {
         el.addEventListener('click', go); el.addEventListener('touchend', go);
       }
     };
-    tapBtn('blocksBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('blocksBtn').textContent = panel.hidden ? '🧱 Blocks' : '🧱 Blocks ▴'; });
+    tapBtn('blocksBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('blocksBtn').textContent = panel.hidden ? '🧺 Inventory' : '🧺 Inventory ▴'; });
+  }
+  // 🔨 Craft: every recipe, what it needs and how many you have; tap to make it.
+  { const panel = document.getElementById('craftPanel');
+    const GROUPS = { log: b => /Log$/.test(b.name) || b.cat === 'bark', planks: b => /Plank/.test(b.name) || b.cat === 'wood', cobble: b => /Cobblestone/.test(b.name) };
+    const groupIds = g => [...inv.blocks.keys()].filter(id => id !== BID.Torch && blockById(id) && GROUPS[g](blockById(id)));
+    const have = nd => nd.item ? inv.num(nd.item) : nd.block ? inv.count(BID[nd.block]) : groupIds(nd.group).reduce((s, id) => s + inv.count(id), 0);
+    const label = nd => nd.item ? ITEMS[nd.item].name.toLowerCase() : nd.block ? nd.block.toLowerCase() : { log: 'logs (any wood)', planks: 'planks (any)', cobble: 'cobblestone' }[nd.group];
+    const owned = r => r.makes.item && ITEMS[r.makes.item].tool && inv.num(r.makes.item) > 0;
+    const can = r => !owned(r) && r.needs.every(nd => have(nd) >= nd.n);
+    const craft = r => {
+      if (!can(r)) return;
+      for (const nd of r.needs) {
+        if (nd.item) inv.use(nd.item, nd.n);
+        else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
+      }
+      if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
+      sfx('click'); skills.add('building', 1); refreshHotbars();
+      toast(`Made ${r.makes.n > 1 ? r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); fill();
+    };
+    const fill = () => {
+      panel.innerHTML = RECIPES.map((r, i) => {
+        const icon = r.makes.item ? `<span class="ic">${ITEMS[r.makes.item].icon}</span>` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
+        const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);
+        const needs = owned(r) ? 'you have one' : r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ');
+        return `<button type="button" data-i="${i}" class="${can(r) ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span></button>`;
+      }).join('');
+      for (const el of panel.querySelectorAll('button')) { const go = e => { e.preventDefault(); e.stopPropagation(); craft(RECIPES[Number(el.dataset.i)]); }; el.addEventListener('click', go); el.addEventListener('touchend', go); }
+    };
+    tapBtn('craftBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('craftBtn').textContent = panel.hidden ? '🔨 Craft' : '🔨 Craft ▴'; });
   }
   tapBtn('helpBtn', () => { const d = overlay.querySelector('details.controls'); d.open = !d.open; if (d.open) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
@@ -1339,13 +1371,27 @@ function hardness(id) {
   if (/Block$|Steel|Iron|Copper|Bronze|Gold|Tin|Diamond/.test(n)) return 5;
   return 2.5;
 }
-const toolPower = () => 1; // (bare hands, until tools are crafted)
+// Which tool a block wants (a pick for stone, ore and metal, an axe for wood, a shovel for soil), and the best one you
+// carry for it (bare hands: 1).
+function toolKind(id) {
+  const b = blockById(id); if (!b) return null;
+  if (b.shape === 'cross' || /Leaves|Foliage|Hedge/.test(b.name)) return null;
+  if (/Log$|Plank|Wood|Tree|Bookshelf|Crate/.test(b.name) || b.cat === 'wood' || b.cat === 'bark') return 'axe';
+  if (/Dirt|Grass|Sand|Gravel|Clay|Snow|Soil|Mud/.test(b.name) || ['grass', 'terrain', 'sand', 'gravel', 'snow'].includes(b.cat)) return 'shovel';
+  return 'pick';
+}
+function toolPower(p, id) {
+  const kind = toolKind(id); let best = 1;
+  if (kind) for (const [k, n] of inv.stuff) if (n > 0 && ITEMS[k] && ITEMS[k].tool === kind) best = Math.max(best, ITEMS[k].power);
+  return best;
+}
 const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).chest) || (!quests.unlocked && sealedSet.has(`${x},${y},${z}`));
 // What a broken block gives you: itself, mostly. Stone breaks into cobblestone, grass into dirt; plants and leaves into
 // nothing yet (sticks and seeds come with crafting).
 function dropOf(id) {
   const b = blockById(id); if (!b) return 0;
   if (b.variantOf) return b.variantOf;
+  if (ORE_DROPS[b.name]) return { item: ORE_DROPS[b.name] };
   if (id === BID.Stone) return BID.Cobblestone;
   if (b.name === 'Grass' || b.name === 'Snowy Grass' || b.name === 'Dry Grass') return BID.Dirt;
   if (b.shape === 'cross' || b.shape === 'liquid' || /Leaves|Foliage|Hedge/.test(b.name)) return 0;
@@ -1359,16 +1405,21 @@ function updateMining(p, dt) {
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
   if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 8)) return stop();
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
+  if (/Ore$/.test(blockById(t.id).name) && toolPower(p, t.id) < 2) { stop(); notice('Too hard for bare hands: craft a flint pickaxe (🔨 Craft on the pause menu)'); return; }
   const key = `${t.x},${t.y},${t.z}`;
-  if (!p.mine || p.mine.key !== key) p.mine = { key, t: 0, tick: 0, need: hardness(t.id) / toolPower(p) / (1 + 0.6 * skills.f('mining')) };
+  if (!p.mine || p.mine.key !== key) p.mine = { key, t: 0, tick: 0, need: hardness(t.id) / toolPower(p, t.id) / (1 + 0.6 * skills.f('mining')) };
   const m = p.mine; m.t += dt;
   if ((m.tick -= dt) <= 0) { m.tick = 0.28; sfx('tap'); }
   const f = Math.min(1, m.t / m.need);
   if (p.slot === 0) { crack.visible = true; crack.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); crack.scale.setScalar(1 - 0.05 * f); crackMat.opacity = 0.12 + 0.5 * f; }
   if (m.t < m.need) return;
-  const drop = dropOf(t.id);
+  const drop = dropOf(t.id), name = blockById(t.id).name;
   if (world.set(t.x, t.y, t.z, 0, 'local')) {
-    if (drop) giveBlocks([[drop, 1]]);
+    if (drop && drop.item) { inv.give(drop.item); toast(`+1 ${ITEMS[drop.item].icon} ${ITEMS[drop.item].name}`); }
+    else if (drop) giveBlocks([[drop, 1]]);
+    // Now and then: flint from gravel, sticks from leaves.
+    if (/Gravel/.test(name) && Math.random() < 0.3) { inv.give('flint'); toast('+1 🪨 Flint'); }
+    if ((/Leaves|Foliage|Hedge/.test(name)) && Math.random() < 0.35) { inv.give('stick'); toast('+1 🥢 Stick'); }
     skills.add('mining', hardness(t.id)); sfx('break');
   }
   stop();
