@@ -21,7 +21,6 @@ export const SKILLS = [
   ['exploration', 'Exploration', 'discovering places', 'counts toward your level'],
   ['treasure', 'Treasure Hunting', 'opening chests', 'chests heal you more'],
 ];
-const NAME = Object.fromEntries(SKILLS.map(([id, n]) => [id, n]));
 const SAVE = 'skyforge.wilds.skills.v1';
 
 export class Skills {

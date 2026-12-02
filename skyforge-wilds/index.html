@@ -390,6 +390,7 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
+<style>#bag .have{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}#bag .hv{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font:600 13px system-ui;color:#eee}#bag .hv img{width:22px;height:22px;image-rendering:pixelated}#bag .hv span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bag .hv b{color:#ffcf4a}</style>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -413,9 +414,9 @@
 </div>
 
 <div id="bag" hidden>
-  <div class="bagtop"><h1>Bag</h1><button type="button" id="bagClose">Close</button></div>
+  <div class="bagtop"><h1>Craft</h1><button type="button" id="bagClose">Close</button></div>
   <div class="bagcols">
-    <section><h2>Your things</h2><div id="blocksPanel"></div></section>
+    <section><h2>Collected</h2><div id="blocksPanel"></div></section>
     <section><h2>Craft</h2><div id="craftPanel"></div></section>
   </div>
 </div>
@@ -490,7 +491,7 @@
           <tr class="desk-only"><td>E</td><td>Talk to Thrain · open a treasure chest</td></tr>
           
           <tr class="desk-only"><td>K</td><td>Skills</td></tr>
-          <tr class="desk-only"><td>I</td><td>Bag: everything you carry and crafting (tap a thing to put it on your hotbar) · O: equipment</td></tr>
+          <tr class="desk-only"><td>I</td><td>Craft: everything you've collected (a running total) and crafting</td></tr>
           <tr class="desk-only"><td>Tab</td><td>Mini map on / off</td></tr>
           <tr class="desk-only"><td>M</td><td>Map: corner → full screen (drag, wheel zoom) → off</td></tr>
           <tr class="desk-only"><td>F</td><td>Get on your dinosaur (stand next to it) · F again to get off: it waits right there</td></tr>
@@ -521,19 +522,19 @@
           <tr><td>A</td><td>Jump · hold while falling to glide · near someone or something: talk, ride your dinosaur, tame a weak wild dinosaur, open a chest</td></tr>
           
           <tr><td>X</td><td>Get on or off your dinosaur (stand next to it)</td></tr>
-          <tr><td>Y</td><td>Skills</td></tr>
+          <tr><td>Y</td><td>Craft (in it: LB Skills, B or Y closes)</td></tr>
           <tr><td>RT / LT</td><td>RT: hold on a block to mine it, near a foe attack · LT: holding a block, place it</td></tr>
           
-          <tr><td>LB / RB</td><td>Along your hotbar (in the Bag: your things / crafting)</td></tr>
+          <tr><td>LB / RB</td><td>Along your hotbar (it fills itself with what you can hold or put down)</td></tr>
           
           <tr><td>D-pad ←</td><td>Map (sticks move, LT / RT zoom, Y centre on you, A place a marker, B or ← close)</td></tr>
           <tr><td>D-pad →</td><td>Torch on / off (lights up around you)</td></tr>
-          <tr><td>View</td><td>Tap: your Bag (A picks up and puts down, LT / RT crafting tabs, B closes) · hold: split screen layout (two players)</td></tr>
+          <tr><td>View</td><td>Tap: Craft (same as Y) · hold: split screen layout (two players)</td></tr>
           <tr><td>Menu (Start)</td><td>Pause · Start, A or B again plays on</td></tr>
         </table>
       </div>
     </div>
-      <p class="note">Break blocks to collect resources, open your Bag to craft, and work your way up through the Ages: Flint, Copper, Iron, Steam, Spark, Sky and Star. The last goal: research the Star Age, place a Launch Pad, load it with starship parts and launch to the stars. The goal line under the compass always tells you what to do next, all the way to the stars. Bare hands break soil, plants and wood; stone needs a flint pickaxe, iron ore a copper one, gold, diamond and titanium an iron one. Not sure what a block gives? Settings, Look, Resource view dresses every block in the look of its resource (grey rock for stone, bark for wood, soil, sand, pebbles, red clay, and a clear look for each ore). Want a challenge? Settings has Hunger (eat berries or berry pie: select it and press PLACE / right click). Ride it again to collect what it gathered. Only it has titanium (for the starship), sulphur (cheap rocket fuel) and black sand (dark glass). In the Sky Age you build a jet fighter: put it on flat ground, get in with RIDE / F / X, push forward to speed up, back to slow down, and it flies where you look. Too slow and it stalls. Land slow and level. Jet fuel is made at the furnace. Boats: craft a raft by hand (a sail boat and a motor boat come later), face the water and place it, then RIDE / F / X. Hold MINE on a parked jet, boat or cart to pack it back into your Bag. Rails (Iron Age) run the way you face when you place them; put a mine cart or locomotive on a rail, get in, and drive forward or back: it follows bends and slopes.</p>
+      <p class="note">Break blocks to collect resources, press Y (or I, or CRAFT) to craft from what you've collected: there's nothing to carry or sort, and work your way up through the Ages: Flint, Copper, Iron, Steam, Spark, Sky and Star. The last goal: research the Star Age, place a Launch Pad, load it with starship parts and launch to the stars. The goal line under the compass always tells you what to do next, all the way to the stars. Bare hands break soil, plants and wood; stone needs a flint pickaxe, iron ore a copper one, gold, diamond and titanium an iron one. Not sure what a block gives? Settings, Look, Resource view dresses every block in the look of its resource (grey rock for stone, bark for wood, soil, sand, pebbles, red clay, and a clear look for each ore). Want a challenge? Settings has Hunger (eat berries or berry pie: select it and press PLACE / right click). Ride it again to collect what it gathered. Only it has titanium (for the starship), sulphur (cheap rocket fuel) and black sand (dark glass). In the Sky Age you build a jet fighter: put it on flat ground, get in with RIDE / F / X, push forward to speed up, back to slow down, and it flies where you look. Too slow and it stalls. Land slow and level. Jet fuel is made at the furnace. Boats: craft a raft by hand (a sail boat and a motor boat come later), face the water and place it, then RIDE / F / X. Hold MINE on a parked jet, boat or cart to pack it back up. Rails (Iron Age) run the way you face when you place them; put a mine cart or locomotive on a rail, get in, and drive forward or back: it follows bends and slopes.</p>
       <p class="note">Credits: textures from Poly Haven, ambientCG and Kenney (CC0) and from Minetest Game by its artists (CC BY-SA 3.0); music and sounds from OpenGameArt.org (CC0); three.js. Full list in CREDITS.md.</p>
       <p class="note"> Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>

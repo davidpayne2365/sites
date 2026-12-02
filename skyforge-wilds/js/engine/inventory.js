@@ -9,10 +9,13 @@ export const TORCH_TIME = 180;
 // you carry has one slot (with its count); new kinds go into the first empty slot, top row first; slot 1 is always
 // your torch.
 export const SLOTS = 36;
+// No inventory to manage: what you collect is a running total (the list on the Craft screen), and the hotbar fills
+// itself with what you can hold or put down (your torch, then blocks, vehicles and food, the newest first).
+const PLACE_ITEMS = new Set(['jet', 'raft', 'sail_boat', 'motor_boat', 'mine_cart', 'locomotive']), FOOD_ITEMS = new Set(['berry_pie', 'berries']);
 export class Inventory {
   constructor() {
     this.blocks = new Map(); this.items = new Set(); this.stuff = new Map(); this.wear = new Map(); this.age = 1; this.torchT = TORCH_TIME; // (stuff: flint, sticks, tools...)
-    this.order = new Array(SLOTS).fill(0);
+    this.order = new Array(SLOTS).fill(0); this.recent = new Map();
     this.load();
     this.tidy();
   }
@@ -26,6 +29,7 @@ export class Inventory {
     for (const [k, n] of s.wear || []) if (typeof k === 'string' && n > 0) this.wear.set(k, n);
     this.age = Math.max(1, Math.min(9, s.age | 0 || 1));
     this.torchT = s.torchT > 0 ? s.torchT : TORCH_TIME;
+    for (const [k, t] of s.recent || []) this.recent.set(k, t);
     this.blocks.set(BID.Torch, 1); // (your torch never burns out now: you always have just the one)
     let order = s.order; // (or, from before the Bag had a layout, your old hotbar)
     if (!Array.isArray(order)) try { order = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.0')); } catch (e) { order = null; }
@@ -33,22 +37,23 @@ export class Inventory {
   }
   save() {
     this.tidy();
-    try { localStorage.setItem(SAVE, JSON.stringify({ blocks: [...this.blocks], items: [...this.items], stuff: [...this.stuff], wear: [...this.wear], age: this.age, order: this.order, torchT: this.torchT })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(SAVE, JSON.stringify({ blocks: [...this.blocks], items: [...this.items], stuff: [...this.stuff], wear: [...this.wear], age: this.age, order: this.order, recent: [...this.recent], torchT: this.torchT })); } catch (e) { /* ignore */ }
   }
   count(id) { return this.blocks.get(id) || 0; }
-  add(id, n = 1) { if (!id || n <= 0) return; this.blocks.set(id, this.count(id) + n); this.save(); }
+  add(id, n = 1) { if (!id || n <= 0) return; if (!this.count(id)) this.touch(id); this.blocks.set(id, this.count(id) + n); this.save(); }
   take(id) { const n = this.count(id); if (n <= 0) return false; if (n === 1) this.blocks.delete(id); else this.blocks.set(id, n - 1); this.save(); return true; }
   has(item) { return this.items.has(item); }
   have(k) { return typeof k === 'string' ? this.num(k) : this.count(k); }
   // Keep the layout right: torch and Homestone first, empty slots for what's gone, a slot for anything new.
   tidy() {
-    const o = this.order; o[0] = BID.Torch;
-    for (let i = 1; i < SLOTS; i++) if (o[i] && (o[i] === BID.Torch || o[i] < 0 || !this.have(o[i]) || o.indexOf(o[i]) !== i)) o[i] = 0;
-    const add = k => { if (!o.includes(k)) { const i = o.indexOf(0, 1); if (i >= 0) o[i] = k; } };
-    for (const [id, n] of this.blocks) if (n > 0 && id !== BID.Torch) add(id);
-    for (const [k, n] of this.stuff) if (n > 0) add(k);
+    const o = this.order, r = k => this.recent.get(k) || 0;
+    const hold = [...[...this.blocks].filter(([id, n]) => n > 0 && id !== BID.Torch).map(([id]) => id), ...[...this.stuff].filter(([k, n]) => n > 0 && PLACE_ITEMS.has(k)).map(([k]) => k)].sort((a, b) => r(b) - r(a));
+    const food = [...this.stuff].filter(([k, n]) => n > 0 && FOOD_ITEMS.has(k)).map(([k]) => k);
+    const list = [BID.Torch, ...hold, ...food].slice(0, SLOTS);
+    for (let i = 0; i < SLOTS; i++) o[i] = list[i] || 0;
   }
+  touch(k) { this.recent.set(k, Date.now()); } // (newest first on the hotbar)
   num(k) { return this.stuff.get(k) || 0; }
-  give(k, n = 1) { if (n > 0) { this.stuff.set(k, this.num(k) + n); this.save(); } }
+  give(k, n = 1) { if (n > 0) { if (!this.num(k) && PLACE_ITEMS.has(k)) this.touch(k); this.stuff.set(k, this.num(k) + n); this.save(); } }
   use(k, n = 1) { const h = this.num(k); if (h < n) return false; if (h === n) this.stuff.delete(k); else this.stuff.set(k, h - n); this.save(); return true; }
 }

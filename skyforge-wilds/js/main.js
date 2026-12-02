@@ -21,7 +21,7 @@ import { Gates } from './engine/gates.js';
 import { makeAutoView, stepAutoView } from './engine/autoview.js';
 import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, setPad, resetBinds, mapCode, mapPad, padIndex, keyLabel } from './engine/binds.js';
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
-import { Inventory, SLOTS } from './engine/inventory.js';
+import { Inventory } from './engine/inventory.js';
 import { GROUND } from './gen/util.js';
 import { spawnPoint, CITY_H, siteOf, mountSites, WATER, ISLE } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
@@ -980,7 +980,7 @@ function makeHud(p) {
     bar.appendChild(d);
   }
   if (p.slot === 0) { // (BAG at the end of the hotbar opens your Bag: inventory and crafting)
-    const d = document.createElement('div'); d.className = 'slot bagslot'; d.textContent = 'BAG'; d.title = 'Bag (I)';
+    const d = document.createElement('div'); d.className = 'slot bagslot'; d.textContent = 'CRAFT'; d.title = 'Craft (I, Y on a controller)';
     d.addEventListener('click', e => { e.stopPropagation(); openBag(); });
     d.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); openBag(); }, { passive: false });
     bar.appendChild(d);
@@ -999,10 +999,7 @@ const HOTBAR_SIZE = 9;
 const onBar = id => (typeof id === 'string' ? !!ITEMS[id] : id > 0 && !!blockById(id)); // (any block, tool or item you carry)
 const itemIcon = k => { const it = ITEMS[k]; return it.block ? blockById(BID[it.block]).icon : texUrl(it.img); }; // (an item's picture)
 // Put a tool or item on the hotbar (if it isn't there yet), in the first free slot from 3 on.
-function toHotbar(k) {
-  for (const p of locals) { if (p.favs.includes(k)) continue; const i = p.favs.findIndex((f, j) => j >= 1 && (!f || (typeof f === 'string' ? !inv.num(f) : !inv.count(f)))); if (i >= 0) { p.favs[i] = k; saveHotbar(p); } }
-  refreshHotbars();
-}
+function toHotbar(k) { inv.touch(k); inv.tidy(); refreshHotbars(); } // (to the front of the hotbar: it fills itself)
 // The Bag: your things and crafting on one screen (I, View on a controller, or BAG on the hotbar).
 const fillBag = [], bagEl = document.getElementById('bag');
 function openBag() {
@@ -1051,7 +1048,7 @@ function selectBlock(p, id, quiet) {
   p.hud.name.style.opacity = 1;
   clearTimeout(p.hud.nameTimer); p.hud.nameTimer = setTimeout(() => { p.hud.name.style.opacity = 0; }, 1200);
 }
-function refreshHotbars() { for (const p of locals) { renderHotbar(p); const f = p.favs[p.favIdx]; p.selected = f && (typeof f === 'string' ? inv.num(f) : inv.count(f)) ? f : 0; } }
+function refreshHotbars() { for (const p of locals) { { const i = p.selected ? p.favs.indexOf(p.selected) : -1; if (i >= 0 && i < HOTBAR_SIZE) p.favIdx = i; } renderHotbar(p); const f = p.favs[p.favIdx]; p.selected = f && (typeof f === 'string' ? inv.num(f) : inv.count(f)) ? f : 0; } }
 // New blocks go into an empty hotbar slot if they aren't on the bar already.
 function giveBlocks(list) {
   for (const [id, n] of list) {
@@ -1309,29 +1306,14 @@ function goCity(p) {
       importSave(f).then(() => location.reload()).catch(e => toast(e.message || 'Could not load that save')); }); }
   // Your things: the Bag's 36 slots (4 rows of 9, the top row your hotbar), laid out like a farm game's. Tap a thing,
   // then tap where it goes (it swaps with whatever is there). Slot 1 is always your torch.
+  // Collected: a running total of everything you've gathered and made (nothing to sort or carry: crafting takes from it).
   { const panel = document.getElementById('blocksPanel');
-    let picked = -1;
-    const nameOf = k => (typeof k === 'string' ? ITEMS[k].name : blockById(k).name);
-    const cell = i => {
-      const k = inv.order[i], cls = ['cell', i < HOTBAR_SIZE ? 'bar' : '', i === picked ? 'picked' : '', i < 1 ? 'fixed' : ''].join(' ');
-      if (!k) return `<button type="button" class="${cls}" data-slot="${i}"></button>`;
-      const icon = typeof k === 'string' ? itemIcon(k) : blockById(k).icon;
-      const it = typeof k === 'string' && ITEMS[k], n = inv.have(k);
-      const label = k === BID.Torch ? '' : it && it.tool ? Math.round(100 * (1 - (inv.wear.get(k) || 0) / (it.uses || 1))) + '%' : n;
-      return `<button type="button" class="${cls}" data-slot="${i}" title="${nameOf(k)}"><img src="${icon}" alt=""><b>${label}</b></button>`;
-    };
     const fill = () => {
-      const k = picked >= 0 && inv.order[picked];
-      panel.innerHTML = `<div class="slots">${Array.from({ length: SLOTS }, (_, i) => cell(i)).join('')}</div>`
-        + `<div class="slotinfo">${k ? `Moving <b>${nameOf(k)}</b>: tap the slot where it goes` : 'Tap a thing, then tap where it goes. The top row (gold) is your hotbar.'}</div>`;
-      for (const el of panel.querySelectorAll('button[data-slot]')) {
-        const go = e => { e.preventDefault(); e.stopPropagation(); const i = Number(el.dataset.slot), o = inv.order;
-          if (i < 1) { notice('Slot 1 is always your torch'); return; }
-          if (picked < 0) { if (o[i]) { picked = i; sfx('tap'); } }
-          else { if (i !== picked) { [o[i], o[picked]] = [o[picked], o[i]]; inv.save(); refreshHotbars(); sfx('click'); } picked = -1; }
-          fill(); };
-        el.addEventListener('click', go); // (click only: a drag to scroll isn't a tap)
-      }
+      const rows = [...[...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k]).map(([k, n]) => ({ name: ITEMS[k].name, icon: itemIcon(k), n, tool: ITEMS[k].tool, k })),
+        ...[...inv.blocks].filter(([id, n]) => n > 0 && id !== BID.Torch && blockById(id)).map(([id, n]) => ({ name: blockById(id).name, icon: blockById(id).icon, n }))]
+        .sort((a, b) => (a.tool ? 1 : 0) - (b.tool ? 1 : 0) || a.name.localeCompare(b.name));
+      panel.innerHTML = rows.length ? `<div class="have">${rows.map(r => `<div class="hv"><img src="${r.icon}" alt=""><span>${r.name}</span><b>${r.tool ? Math.round(100 * (1 - (inv.wear.get(r.k) || 0) / (ITEMS[r.k].uses || 1))) + '%' : r.n}</b></div>`).join('')}</div>`
+        : '<div class="slotinfo">Nothing yet: break blocks to collect resources.</div>';
     };
     fillBag.push(fill);
   }
