@@ -53,6 +53,9 @@ export const SPECIES = [
     skin: 0x9a8a78, belly: 0xe0d8c8, mark: 0x7a3a2a, hp: 120, speed: 1.5, jump: 10, bite: 14, reach: 2.6, swim: 0.8, fly: 16 },
   { id: 'quetzal', name: 'Quetzalcoatlus', quad: true, s: 1.5, ht: 0.7, len: 0.9, w: 0.5, bh: 0.5, neck: 0.9, up: 0.6, head: 0.8, tail: 0.15, crest: true, wings: 3.2,
     skin: 0x7a8a96, belly: 0xd8dce0, mark: 0xb04a30, hp: 220, speed: 1.8, jump: 10, bite: 20, reach: 3.4, swim: 0.8, fly: 20 },
+  // A swimming reptile (a plesiosaur): lives in deep water, fast there, slow on land (swimmer: floats at the surface).
+  { id: 'elasmo', name: 'Elasmosaurus', quad: true, s: 1.6, ht: 0.25, len: 1.6, w: 0.8, bh: 0.6, neck: 1.9, up: 0.12, head: 0.35, tail: 0.7, swimmer: true,
+    skin: 0x4a6a7a, belly: 0xc8d8d8, mark: 0x2a3a4a, hp: 300, speed: 0.5, jump: 6, bite: 24, reach: 3.6, swim: 2.4 },
 ];
 // Reward k (0, 1, 2...) is the next species along, three of each, the Tyrannosaurus last.
 export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));

@@ -23,7 +23,7 @@ import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, 
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
 import { Inventory, SLOTS } from './engine/inventory.js';
 import { GROUND } from './gen/util.js';
-import { spawnPoint, CITY_H, siteOf, mountSites } from './gen/terrain.js';
+import { spawnPoint, CITY_H, siteOf, mountSites, WATER } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
@@ -2503,6 +2503,7 @@ function updatePlayer(p, dt) {
       v.y = Math.max(-3, v.y - CFG.gravity * 0.22 * dt);
       if (jump) v.y = Math.min(4.2, v.y + 28 * dt);
       if (jump && !headWet && p.hitWall) v.y = CFG.jumpVelocity;
+      if (mount && mount.swimmer) v.y = (WATER - 1.1 - p.pos.y) * 4 + (jump ? 4 : 0); // (a swimmer carries you along the surface)
     } else {
       v.y = Math.max(-60, v.y - CFG.gravity * dt);
       if (jump && p.onGround) { v.y = (mount ? mount.jump : inv.has('boots') ? 11.6 : CFG.jumpVelocity) * (mount ? 1 + 0.12 * skills.f('riding') : 1 + 0.22 * skills.f('acrobatics')); p.onGround = false; if (!mount) skills.add('acrobatics', 1); }

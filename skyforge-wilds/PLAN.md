@@ -463,7 +463,8 @@ taming plant-eaters by feeding berries (trust grows with size) ✔ · hunters by
 host online ✔ · Ice Age mammals (Woolly Mammoth, Woolly Rhinoceros, Smilodon, Dire Wolf: tusks, trunk, sabre
 teeth, ears, humps) ✔ · nests with eggs by plant-eater herds, hatched at a furnace ✔. Pterosaurs ✔ (Pteranodon and Quetzalcoatlus:
 tame with berries, ride, JUMP takes off, fly where you look, touch down to land). Babies ✔ (eggs hatch into a baby that follows you and
-grows up in about 15 minutes, berries speed it up, rideable once grown). Still to do: swimmers (new movement), roles (harvesting,
+grows up in about 15 minutes, berries speed it up, rideable once grown). Swimmers ✔ (Elasmosaurus: pairs float in deep water,
+tame with berries, ride it along the surface, fast in water, slow on land). Still to do: more swimmers (Mosasaurus), roles (harvesting,
 carrying), saddles by Age, a food web (hunters chasing herds).
 
 **Done when:** the valley, hills and coast are full of animals going about their lives; you can tame and ride at

@@ -45,12 +45,12 @@ const WILD = [ // [species, temper, health, harm, speed, diet, herd size]
   ['dilo', 'hunter', 120, 12, 6.0, 'meat', 2], ['raptor', 'hunter', 70, 10, 7.6, 'meat', 3], ['allo', 'hunter', 460, 30, 5.2, 'meat', 1],
   ['spino', 'hunter', 640, 40, 4.6, 'meat', 1], ['trex', 'hunter', 1100, 42, 4.3, 'meat', 1],
   ['mammoth', 'defend', 820, 36, 3.4, 'plant', 3], ['rhino', 'defend', 430, 30, 4.4, 'plant', 2], ['smilodon', 'hunter', 170, 18, 7.4, 'meat', 1], ['direwolf', 'hunter', 100, 11, 7.2, 'meat', 3],
-  ['pteranodon', 'shy', 90, 8, 6.0, 'plant', 3], ['quetzal', 'shy', 180, 14, 5.2, 'plant', 2], // (pterosaurs ate fish; here they take berries)
+  ['pteranodon', 'shy', 90, 8, 6.0, 'plant', 3], ['quetzal', 'shy', 180, 14, 5.2, 'plant', 2], ['elasmo', 'calm', 300, 20, 3.6, 'plant', 2], // (pterosaurs ate fish; here they take berries)
 ];
 for (const [id, temper, hp, dmg, speed, diet, herd] of WILD) {
   const i = SPECIES.findIndex(s => s.id === id), sp = SPECIES[i]; if (i < 0) continue;
   KINDS['w_' + id] = { name: 'Wild ' + sp.name, hp, dmg, speed, reach: 1.4 + sp.s * 1.1, wind: 0.75, cd: 2.0, size: sp.s, dino: i, temper, diet, herd,
-    aggro: temper === 'hunter' ? 26 : temper === 'shy' ? 16 : 18, barY: (sp.ht + sp.bh) * 1.1 + 0.3, leap: ['raptor', 'compy', 'smilodon', 'direwolf'].includes(id), boss: id === 'trex' };
+    aggro: temper === 'hunter' ? 26 : temper === 'shy' ? 16 : 18, barY: (sp.ht + sp.bh) * 1.1 + 0.3, leap: ['raptor', 'compy', 'smilodon', 'direwolf'].includes(id), boss: id === 'trex', swimmer: !!sp.swimmer };
 }
 
 // --- Bodies -----------------------------------------------------------------------------------------------------
@@ -317,9 +317,15 @@ export class Creatures {
         const t = this.cleared.get(key); if (t && now - t < 8 * 60000) continue;
         const x = cx * C + 20 + hash(cx, cz, this.seed, 0x4e8) % (C - 40), z = cz * C + 20 + hash(cx, cz, this.seed, 0x4e9) % (C - 40);
         const dc = Math.hypot(x, z); if (dc < 330 || players.some(q => Math.hypot(x - q.pos.x, z - q.pos.z) < 40)) continue;
-        const g = groundY(Math.floor(x), Math.floor(z), this.seed); if (g <= WATER + 1) continue;
-        const kinds = g > 190 ? ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'mammoth', 'direwolf', 'allo'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'mammoth', 'allo', 'raptor', 'trex', 'spino', 'smilodon', 'styraco']
-          : ['gallimimus', 'parasaur', 'iguanodon', 'trike', 'stego', 'compy', 'pachy', 'brachio', 'diplo', 'dilo', 'raptor', 'gallimimus', 'parasaur'];
+        const g = groundY(Math.floor(x), Math.floor(z), this.seed);
+        if (g <= WATER + 1) { // water: now and then a pair of swimmers, if it's deep enough
+          if (g > WATER - 4 || hashf(cx, cz, this.seed, 0x4ed) > 0.5) continue;
+          const camp = { key, members: [], herd: true, theme: 'wild', x, z };
+          for (let i = 0; i < KINDS.w_elasmo.herd; i++) camp.members.push(this.spawn('w_elasmo', x + i * 6, z, camp, null, WATER - 0.9, 0, null));
+          this.camps.set(key, camp); continue;
+        }
+        const kinds = g > 190 ? ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'mammoth', 'direwolf', 'allo', 'quetzal'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'mammoth', 'allo', 'raptor', 'trex', 'spino', 'smilodon', 'styraco']
+          : ['gallimimus', 'parasaur', 'iguanodon', 'trike', 'stego', 'compy', 'pachy', 'brachio', 'diplo', 'dilo', 'raptor', 'gallimimus', 'parasaur', 'pteranodon', 'pteranodon'];
         let id = kinds[hash(cx, cz, this.seed, 0x4ea) % kinds.length];
         if (KINDS['w_' + id].temper === 'hunter' && hash(cx, cz, this.seed, 0x4eb) % 3) id = kinds[0]; // (hunters are rarer)
         const K = KINDS['w_' + id], camp = { key, members: [], herd: true, theme: 'wild', x, z };
@@ -458,6 +464,7 @@ export class Creatures {
     // Walk: blocked by walls, steps up single blocks, jumps when stuck, falls.
     const h = 1.6 * K.size, step = (ax, az) => {
       const nx = c.pos.x + ax, nz = c.pos.z + az, y = c.pos.y;
+      if (K.swimmer) { if (groundY(Math.floor(nx), Math.floor(nz), this.seed) <= WATER - 2 && !this.solid(nx, y + 0.5, nz)) { c.pos.x = nx; c.pos.z = nz; } return; } // (swimmers: deep water only)
       if (!this.solid(nx, y + 0.1, nz) && !this.solid(nx, y + Math.min(h, 1.9), nz)) { c.pos.x = nx; c.pos.z = nz; return; }
       if (c.ground && !this.solid(nx, y + 1.1, nz) && !this.solid(nx, y + 2.1, nz) && !this.solid(c.pos.x, y + 2.1, c.pos.z)) { c.pos.y = Math.floor(y) + 1.01; c.pos.x = nx; c.pos.z = nz; return; }
       if (c.ground && (mx || mz)) c.vel.y = 7.5;
@@ -468,6 +475,7 @@ export class Creatures {
     if (c.vel.y <= 0 && this.solid(c.pos.x, ny, c.pos.z)) { c.pos.y = Math.floor(ny) + 1; c.vel.y = 0; c.ground = true; }
     else if (c.vel.y > 0 && this.solid(c.pos.x, ny + h, c.pos.z)) c.vel.y = 0;
     else { c.pos.y = ny; c.ground = false; }
+    if (K.swimmer && groundY(Math.floor(c.pos.x), Math.floor(c.pos.z), this.seed) <= WATER - 2) { c.pos.y = WATER - 0.9 + Math.sin(c.phase * 0.5) * 0.05; c.vel.y = 0; c.ground = true; }
     if (c.pos.y < -20) { c.pos.copy(c.home); c.vel.set(0, 0, 0); }
     c.root.rotation.y = c.yaw;
     pose(c.root, c.phase, mx || mz ? 1 : 0, c.atk, c.wind > 0 ? 1 - c.wind / K.wind : 0);
