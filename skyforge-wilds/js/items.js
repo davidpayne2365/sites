@@ -89,9 +89,9 @@ export const RECIPES = [
   { at: 'workbench', makes: { item: 'stone_tablet', n: 1 }, needs: [{ item: 'stone', n: 4 }, { item: 'flint', n: 2 }, { item: 'stick', n: 2 }] },
   { at: 'research', research: 2, needs: [{ item: 'stone_tablet', n: 3 }] },
   { at: 'workbench', age: 2, makes: { item: 'copper_seal', n: 1 }, needs: [{ item: 'copper_ingot', n: 2 }, { block: 'Brick', n: 2 }] },
-  { at: 'research', age: 2, research: 3, needs: [{ item: 'copper_seal', n: 4 }] },
+  { at: 'research', age: 2, research: 3, needs: [{ item: 'copper_seal', n: 8 }] },
   { at: 'workbench', age: 3, makes: { item: 'gear_kit', n: 1 }, needs: [{ item: 'iron_ingot', n: 3 }, { item: 'gold_ingot', n: 1 }] },
-  { at: 'research', age: 3, research: 4, needs: [{ item: 'gear_kit', n: 5 }] },
+  { at: 'research', age: 3, research: 4, needs: [{ item: 'gear_kit', n: 15 }] },
   // The Steam Age: the factory (engine/factory.js)
   { at: 'workbench', age: 4, makes: { block: 'Conveyor Belt', n: 4 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'wood', n: 2 }] },
   { at: 'workbench', age: 4, makes: { block: 'Loader Arm', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }, { item: 'copper_ingot', n: 2 }] },
@@ -108,9 +108,9 @@ export const RECIPES = [
   { at: 'workbench', age: 5, makes: { block: 'Electric Smelter', n: 1 }, needs: [{ block: 'Smelter', n: 1 }, { item: 'circuit', n: 2 }, { item: 'copper_wire', n: 6 }] },
   { at: 'workbench', age: 5, makes: { block: 'Electric Drill', n: 1 }, needs: [{ block: 'Drill Rig', n: 1 }, { item: 'circuit', n: 3 }, { item: 'iron_gear', n: 4 }] },
   { at: 'workbench', age: 4, makes: { item: 'valve_kit', n: 1 }, needs: [{ item: 'iron_gear', n: 2 }, { item: 'copper_wire', n: 2 }, { item: 'circuit', n: 1 }] },
-  { at: 'research', age: 4, research: 5, needs: [{ item: 'valve_kit', n: 10 }] },
+  { at: 'research', age: 4, research: 5, needs: [{ item: 'valve_kit', n: 30 }] },
   { at: 'workbench', age: 5, makes: { item: 'flight_kit', n: 1 }, needs: [{ item: 'circuit', n: 2 }, { item: 'iron_ingot', n: 2 }, { block: 'Glass', n: 1 }] },
-  { at: 'research', age: 5, research: 6, needs: [{ item: 'flight_kit', n: 6 }] },
+  { at: 'research', age: 5, research: 6, needs: [{ item: 'flight_kit', n: 40 }] },
   // The jet fighter (Sky Age)
   { at: 'workbench', age: 6, makes: { item: 'jet_engine', n: 1 }, needs: [{ item: 'iron_ingot', n: 8 }, { item: 'iron_gear', n: 4 }, { item: 'circuit', n: 2 }] },
   { at: 'workbench', age: 6, makes: { item: 'airframe', n: 1 }, needs: [{ item: 'iron_ingot', n: 12 }, { block: 'Glass', n: 4 }, { item: 'copper_wire', n: 6 }] },
@@ -118,7 +118,7 @@ export const RECIPES = [
   { at: 'furnace', age: 6, makes: { item: 'jet_fuel', n: 1 }, needs: [{ group: 'fuel', n: 3 }] },
   // The starship (Star Age): a Launch Pad, then six stages of parts loaded at it.
   { at: 'workbench', age: 6, makes: { item: 'star_kit', n: 1 }, needs: [{ item: 'circuit', n: 4 }, { item: 'gold_ingot', n: 2 }, { item: 'diamond', n: 1 }] },
-  { at: 'research', age: 6, research: 7, needs: [{ item: 'star_kit', n: 8 }] },
+  { at: 'research', age: 6, research: 7, needs: [{ item: 'star_kit', n: 50 }] },
   { at: 'workbench', age: 7, makes: { block: 'Launch Pad', n: 1 }, needs: [{ item: 'stone', n: 20 }, { item: 'iron_ingot', n: 10 }] },
   { at: 'workbench', age: 7, makes: { item: 'hull_plate', n: 1 }, needs: [{ item: 'titanium_ingot', n: 2 }, { item: 'iron_ingot', n: 3 }] },
   { at: 'workbench', age: 7, makes: { item: 'rocket_engine', n: 1 }, needs: [{ item: 'titanium_ingot', n: 4 }, { item: 'iron_gear', n: 6 }, { item: 'circuit', n: 2 }] },

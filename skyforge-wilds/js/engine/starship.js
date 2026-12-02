@@ -10,7 +10,7 @@ export const STAGES = [
   { item: 'guidance', n: 1, name: 'Guidance computer' },
   { item: 'life_support', n: 2, name: 'Life support' },
   { item: 'heat_shield', n: 4, name: 'Heat shield' },
-  { item: 'rocket_fuel', n: 20, name: 'Fuel' },
+  { item: 'rocket_fuel', n: 40, name: 'Fuel' },
 ];
 const H = 22; // the rocket's height
 

@@ -23,7 +23,7 @@ import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, 
 import { Music, TRACKS, audio, sfx, soundOn, setSoundOn } from './engine/music.js';
 import { Inventory, SLOTS } from './engine/inventory.js';
 import { GROUND } from './gen/util.js';
-import { spawnPoint, CITY_H, siteOf, mountSites, WATER } from './gen/terrain.js';
+import { spawnPoint, CITY_H, siteOf, mountSites, WATER, ISLE } from './gen/terrain.js';
 import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
@@ -401,7 +401,7 @@ const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
   dialogOpened: () => { if (document.pointerLockElement) { questRelock = true; paletteUnlock = true; document.exitPointerLock(); } },
   dialogClosed: () => { if (questRelock) { questRelock = false; paletteUnlock = false; relocking = true; requestLock(); } },
 } });
-const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `Goal done: ${g.text}. Next: ${next.text}` : 'All goals done! Keep researching the Ages.'); } });
+const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `Goal done: ${g.text}. Next: ${next.text}` : 'Every goal done: you reached the stars! Build, tame and explore as you like.'); } });
 const jets = new Jets({ scene, solid: (x, y, z) => { const id = world.get(x, y, z); return id > 0 && !!T_SOLID[id]; } });
 const isRail = (x, y, z) => { const id = world.get(x, y, z); return id === BID.Rail || id === BID['Rail EW']; };
 const carts = new Carts({ scene, isRail });
@@ -421,6 +421,7 @@ const starship = new Starship({ scene, hooks: {
   done: () => showEnding(),
 } });
 function showEnding() {
+  goals.did('launch');
   const s = goals.st, sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0), mins = Math.round((s.time || 0) / 60);
   const line = (k, v) => `<div style="display:flex;justify-content:space-between;gap:24px;max-width:320px;margin:4px auto"><span>${k}</span><b>${v}</b></div>`;
   endEl.innerHTML = `<div style="padding:24px;max-width:520px">
@@ -441,6 +442,7 @@ function useStarship(p) {
     starship.armT = performance.now(); toast('Ready for launch! Press again to launch the starship.'); sfx('click'); return;
   }
   const msg = starship.load(inv); refreshHotbars(); if (msg) toast(msg); sfx('click');
+  if (starship.stage() < 0) goals.did('ship');
 }
 const boats = new Boats({ scene, solid: jets.solid, water: (x, y, z) => isWater(world.get(x, y, z)) });
 // The playtest chest: in the White City plaza, just ahead of where you come back to. Opening it gives a kit for
@@ -700,6 +702,7 @@ function updateCombat(dt) {
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
   if (SURVIVAL) goals.update(dt, !running || !bagEl.hidden);
+  if (locals[0] && Math.hypot(locals[0].pos.x - ISLE.x, locals[0].pos.z - ISLE.z) < ISLE.r) goals.did('isle');
   const p0 = locals[0]; if (!p0) return;
   // Your health: a thin bar sitting right on top of your item slots, as wide as they are.
   hpBar.hidden = false;
