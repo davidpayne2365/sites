@@ -1316,7 +1316,7 @@ function goCity(p) {
           else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
           else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
         }
-        if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw, true); sfx('big'); toast(`It hatched! ${d.name} the baby ${SPECIES[d.sp].name} follows you around. It grows up in about ${Math.round(GROW / 60)} minutes (berries make it grow faster), then you can ride it.`); break; }
+        if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw, true); inBook(SPECIES[d.sp]); sfx('big'); toast(`It hatched! ${d.name} the baby ${SPECIES[d.sp].name} follows you around. It grows up in about ${Math.round(GROW / 60)} minutes (berries make it grow faster), then you can ride it.`); break; }
         if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 7 ? ' Build a Launch Pad at the workbench, place it, then load it with starship parts.' : r.research >= 6 ? ' Jet engines, airframes and the jet fighter are unlocked at the workbench, jet fuel at the furnace.' : r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
         if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
         goals.made(r.makes.item || r.makes.block, r.makes.n);
@@ -1356,6 +1356,10 @@ function goCity(p) {
     fillBag.push(fill);
   }
   tapBtn('helpBtn', () => { const d = overlay.querySelector('details.controls'); d.open = !d.open; if (d.open) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+  { // The dino book: every species, the ones you've tamed (or hatched), and where to look for the rest.
+    const bb = document.getElementById('bookBtn');
+    if (bb) { for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) bb.addEventListener(ev, e => e.stopPropagation()); bb.addEventListener('click', openBook); }
+  }
   const sb = document.getElementById('skillsBtn');
   if (sb) {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) sb.addEventListener(ev, e => e.stopPropagation());
@@ -2137,7 +2141,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -2210,8 +2214,31 @@ function feed(p) {
   if (c.trust >= trustNeed(c)) adoptWild(c);
   return true;
 }
+// The dino book (see openBook): a species counts once you've tamed or hatched one.
+const bookEl = mkHudTop('inset:0;z-index:45;overflow:auto;background:#0a0c12;color:#fff;font:15px system-ui;padding:20px 16px;pointer-events:auto');
+const ISLE_KINDS = ['pteranodon', 'quetzal', 'compy', 'dilo', 'ankylo'], HIGH_KINDS = ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'direwolf', 'allo', 'quetzal'];
+function inBook(sp) {
+  const st = goals.st; st.species = st.species || {};
+  if (st.species[sp.id]) return;
+  st.species[sp.id] = 1; goals.save();
+  const n = Object.keys(st.species).length; toast(`New in your dino book: the ${sp.name}! (${n} of ${SPECIES.length})`);
+}
+function openBook() {
+  const st = goals.st; st.species = st.species || {};
+  for (const d of dinos.list) st.species[SPECIES[d.sp].id] = 1; // (ones you had before the book)
+  const where = sp => sp.swimmer ? 'in deep water' : [ISLE_KINDS.includes(sp.id) && 'on the volcano island', HIGH_KINDS.includes(sp.id) && 'high in the mountains', !HIGH_KINDS.includes(sp.id) && !ISLE_KINDS.includes(sp.id) && 'in the valley'].filter(Boolean).join(' or ');
+  const n = SPECIES.filter(sp => st.species[sp.id]).length;
+  bookEl.innerHTML = `<div style="max-width:640px;margin:0 auto"><div style="font:900 28px system-ui;color:#ffcf4a">Dino book: ${n} of ${SPECIES.length}</div>
+    <p style="opacity:.8">Tame them with berries, or hatch their eggs (from nests by the herds, and castle treasure).</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:12px 0">${SPECIES.map(sp => st.species[sp.id]
+      ? `<div style="padding:8px 10px;border-radius:10px;background:#1f3a24"><b>${sp.name}</b><br><small>${HUNTERS.has(sp.id) ? 'hunter' : sp.fly ? 'flyer' : sp.swimmer ? 'swimmer' : 'plant-eater'} · ${jobName(sp)}</small></div>`
+      : `<div style="padding:8px 10px;border-radius:10px;background:#22252c;opacity:.75"><b>?</b><br><small>Look ${where(sp)}</small></div>`).join('')}</div>
+    <button type="button" id="bookClose" style="font:700 17px system-ui;padding:10px 26px;border-radius:12px;border:0;background:#ffcf4a;color:#222">Close</button></div>`;
+  bookEl.hidden = false;
+  bookEl.querySelector('#bookClose').onclick = () => { bookEl.hidden = true; };
+}
 function adoptWild(c) {
-  const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw);
+  const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw); inBook(SPECIES[d.sp]);
   creatures.removeBody(c); c.hp = 0; c.dead = 9; creatures.list = creatures.list.filter(x => x !== c); if (c.camp) c.camp.members = c.camp.members.filter(x => x !== c);
   toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big'); goals.tamed();
 }
@@ -2223,7 +2250,7 @@ function updateTame(p, dt) {
   c.stun = Math.max(c.stun, 0.3); c.wind = 0; // (it holds still while you calm it)
   if ((T.t += dt) < 2) return;
   p.tame = null;
-  const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw);
+  const d = dinos.adopt(c.K.dino, c.pos.x, c.pos.y, c.pos.z, c.yaw); inBook(SPECIES[d.sp]);
   creatures.removeBody(c); c.hp = 0; c.dead = 9; creatures.list = creatures.list.filter(x => x !== c);
   toast(`You tamed a ${SPECIES[d.sp].name}! ${d.name} is yours now (F / X / RIDE to ride)`); sfx('big'); goals.tamed();
 }
@@ -2704,7 +2731,7 @@ function fitCamera(p) {
 // between buttons, sliders, boxes and lists; A presses, left / right moves a slider or changes a choice, the right
 // stick scrolls, B goes back, Menu plays. Physical buttons are used here, whatever the game's remapping.
 const padNav = { el: null, sig: '', back: null, shown: false, dir: '', hold: 0, prev: new Map() };
-function navRoot() { if (!bagEl.hidden) return bagEl; return running ? null : bindsUI.open ? bindsUI.el : musicUI.open ? musicUI.el : overlay.querySelector('.card'); }
+function navRoot() { if (!bookEl.hidden) return bookEl; if (!bagEl.hidden) return bagEl; return running ? null : bindsUI.open ? bindsUI.el : musicUI.open ? musicUI.el : overlay.querySelector('.card'); }
 function navItems(root) {
   return [...root.querySelectorAll('button, input, select, summary')].filter(e => !e.disabled && e.getClientRects().length && e.offsetParent !== null);
 }
