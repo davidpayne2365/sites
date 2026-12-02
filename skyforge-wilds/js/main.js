@@ -1440,30 +1440,32 @@ function wearTool(id) {
   else { inv.wear.set(k, used); if (used === Math.floor(ITEMS[k].uses * 0.9)) toast(`Your ${ITEMS[k].name.toLowerCase()} is nearly worn out`); inv.save(); }
 }
 const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).chest) || (!quests.unlocked && sealedSet.has(`${x},${y},${z}`));
-// What a broken block gives you: itself, mostly. Stone breaks into cobblestone, grass into dirt; plants and leaves into
-// nothing yet (sticks and seeds come with crafting).
-// Every block gives its basic material, so all of the world is something to build with: stone from bricks, rock,
-// concrete, tiles and roofs; logs from trunks and bark; planks from wood; dirt from soil; sand; gravel; bars from metal.
-// Ores give raw ore; plants and leaves give nothing (leaves sometimes sticks or berries). Blocks you can craft
-// (furnaces, workbenches, machines, bricks, slabs, glass...) give themselves back.
-const CRAFTED = new Set([...RECIPES.filter(r => r.makes && r.makes.block).map(r => BID[r.makes.block]), BID.Cobblestone, BID.Planks, BID.Log, BID.Dirt, BID.Sand, BID.Gravel, BID.Clay, BID.Torch]); CRAFTED.delete(BID.Stone); // (natural stone still breaks into cobblestone)
+// What a broken block gives you: a resource (stone, wood, dirt, sand, gravel, clay, snow, wool, plant fibre, sticks from
+// leaves, raw ore, metal bars). Blocks to build with are crafted from resources; things that do something (a workbench,
+// a furnace, a barrel, a machine) come back as themselves.
 const WOODY = /Plank|Wood|Parquet|Oak|Pine|Walnut|Veneer|Cherry|Cedar|Hinoki|Bamboo|Bookshelf|Crate|Barrel|Table|Cabinet/;
+const KEEP = new Set(['Wood Table Large', 'Furnace', 'Bookshelf', 'Wooden Barrel', 'Torch', 'Amber Lamp'].map(n => BID[n]));
 function dropOf(id) {
   const b = blockById(id); if (!b) return 0;
   if (b.variantOf) return dropOf(b.variantOf);
-  if (CRAFTED.has(id)) return id;
-  const n = b.name, c = b.cat;
-  if (ORE_DROPS[n]) return { item: ORE_DROPS[n] };
-  if (b.shape === 'cross' || b.shape === 'liquid' || /Leaves|Foliage|Hedge|Needles/.test(n)) return 0;
-  if (/Glass|Ice|Snow|Wool|Fabric|Obsidian|Lamp|Light|Lantern|Crystal|Shroom|Glow/.test(n) && !/Snowy Grass/.test(n)) return id; // (these stay what they are)
-  if (c === 'metal' || /Steel|Iron|Metal|Copper|Bronze|Gold|Tin Block|Rust/.test(n)) return { item: /Gold/.test(n) ? 'gold_ingot' : /Copper|Bronze/.test(n) ? 'copper_ingot' : 'iron_ingot' };
-  if (c === 'bark' || /Log$|Bark|Tree/.test(n)) return BID.Log;
-  if (c === 'wood' || ((c === 'floor' || c === 'tiles' || !c) && WOODY.test(n))) return BID.Planks;
-  if (c === 'sand' || /Sand$|^Sand|Beach/.test(n)) return BID.Sand;
-  if (c === 'gravel' || /Gravel/.test(n)) return BID.Gravel;
-  if (/Stone|Wall|Brick|Rock|Cobble|Marble|Granite|Slate|Concrete|Tile|Plaster|Boulder/.test(n)) return BID.Cobblestone;
-  if (c === 'grass' || c === 'terrain' || c === 'snow' || /Dirt|Grass|Mud|Soil|Moss|Ground|Forest Floor/.test(n)) return BID.Dirt;
-  return BID.Cobblestone; // (stone of every kind: rock, bricks, walls, concrete, tiles, plaster, roofs)
+  if (KEEP.has(id) || factory.typeOf(id)) return id; // (things that do something: a workbench, a furnace, a machine)
+  const n = b.name, c = b.cat, r = k => ({ item: k });
+  if (ORE_DROPS[n]) return r(ORE_DROPS[n]);
+  if (b.shape === 'liquid') return 0;
+  if (/Leaves|Foliage|Hedge|Needles/.test(n)) return r('stick');
+  if (b.shape === 'cross') return r('fiber');
+  if (/Snow|Ice/.test(n) && !/Snowy Grass/.test(n)) return r('snow');
+  if (/Wool|Fabric|Carpet/.test(n)) return r('wool');
+  if (/Glass/.test(n)) return r('sand');
+  if (c === 'metal' || /Steel|Iron|Metal|Copper|Bronze|Gold|Tin Block|Rust/.test(n)) return r(/Gold/.test(n) ? 'gold_ingot' : /Copper|Bronze/.test(n) ? 'copper_ingot' : 'iron_ingot');
+  if (n === 'Clay' || /Clay Block/.test(n)) return r('clay');
+  if (c === 'bark' || /Log$|Bark|Tree/.test(n)) return r('wood');
+  if (c === 'wood' || ((c === 'floor' || c === 'tiles' || !c) && WOODY.test(n))) return r('wood');
+  if (c === 'sand' || /Sand$|^Sand|Beach/.test(n)) return r('sand');
+  if (c === 'gravel' || /Gravel/.test(n)) return r('gravel');
+  if (/Stone|Wall|Brick|Rock|Cobble|Marble|Granite|Slate|Concrete|Tile|Plaster|Boulder|Obsidian|Lamp|Light|Crystal|Glow/.test(n)) return r('stone');
+  if (c === 'grass' || c === 'terrain' || c === 'snow' || /Dirt|Grass|Mud|Soil|Moss|Ground|Forest Floor/.test(n)) return r('dirt');
+  return r('stone'); // (stone of every kind: rock, bricks, walls, concrete, tiles, plaster, roofs)
 }
 const crackMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
 const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), crackMat); crack.visible = false; crack.renderOrder = 3; scene.add(crack);
@@ -1486,12 +1488,14 @@ function updateMining(p, dt) {
     if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
     if (factory.at(t.x, t.y, t.z)) online.factoryAct({ t: 'fr', x: t.x, y: t.y, z: t.z });
     for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else if (k) giveBlocks([[k, 1]]); }
-    if (drop && drop.item) { inv.give(drop.item); toast(`+1 ${ITEMS[drop.item].icon} ${ITEMS[drop.item].name}`); }
-    else if (drop) giveBlocks([[drop, 1]]);
-    // Now and then: flint from gravel, sticks from leaves.
-    if ((/Gravel/.test(name) && Math.random() < 0.5) || (drop === BID.Cobblestone && Math.random() < 0.08)) { inv.give('flint'); toast('+1 🪨 Flint'); } // (flint: from gravel, now and then from stone)
-    if ((/Leaves|Foliage|Hedge/.test(name)) && Math.random() < 0.35) { inv.give('stick'); toast('+1 🥢 Stick'); }
-    if ((/Leaves|Foliage|Hedge|Bush/.test(name)) && Math.random() < 0.3) { inv.give('berries'); toast('+1 🫐 Berries'); }
+    // What you got, on screen: "+1 🪨 Stone (24)".
+    const got = [];
+    const gain = k => { inv.give(k); got.push(`+1 ${ITEMS[k].icon} ${ITEMS[k].name} (${inv.num(k)})`); };
+    if (drop && drop.item) gain(drop.item);
+    else if (drop) { giveBlocks([[drop, 1]]); got.push(`+1 ${blockById(drop).name}`); }
+    if ((/Gravel/.test(name) && Math.random() < 0.5) || (drop && drop.item === 'stone' && Math.random() < 0.08)) gain('flint'); // (flint: from gravel, now and then from stone)
+    if (/Leaves|Foliage|Hedge|Bush/.test(name) && Math.random() < 0.3) gain('berries');
+    if (got.length) toast(got.join(' · '));
     skills.add('mining', hardness(t.id)); sfx('break'); wearTool(t.id);
   }
   stop();
@@ -1844,6 +1848,8 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
   },
 } });
 window.Game.factory = factory; window.Game.dropOf = dropOf;
+// Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
+{ let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
 // once there are enough.
 function feedResearch(k) {
