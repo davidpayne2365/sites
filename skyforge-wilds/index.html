@@ -53,6 +53,11 @@
   .phud .hotbar::-webkit-scrollbar { display: none; }
   .phud .hotbar.allbar { left: 8px; right: 8px; transform: none; max-width: none; flex-wrap: wrap; justify-content: center; overflow: visible; }
   .phud .hotbar.allbar .slot { width: calc(40px * var(--s)); height: calc(40px * var(--s)); }
+  body.touch .phud .hotbar.allbar { gap: 3px; padding: 4px; }
+  body.touch .phud .hotbar.allbar .slot { width: 36px; height: 36px; }
+  /* The touch controls sit in a frame that ends just above the hotbar (however many rows it has), so they never cover it. */
+  body.touch #touch.lift { position: fixed; left: 0; right: 0; top: 0; bottom: var(--hbx, 0px); transform: translateZ(0); pointer-events: none; }
+  body.touch #touch.lift > * { pointer-events: auto; }
   .slot { position: relative; width: calc(44px * var(--s)); height: calc(44px * var(--s)); flex: 0 0 auto; border-radius: calc(6px * var(--s));
     border: calc(2px * var(--s)) solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.25); cursor: pointer; }
   .slot img { width: 100%; height: 100%; image-rendering: pixelated; border-radius: calc(4px * var(--s)); display: block; }

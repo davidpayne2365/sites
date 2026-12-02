@@ -1027,7 +1027,13 @@ function syncSlots(p) {
   for (let i = slots.length; i < n; i++) bar.insertBefore(makeSlot(p, i), bar.querySelector('.bagslot'));
   for (let i = slots.length - 1; i >= n; i--) slots[i].remove();
   const r = bar.getBoundingClientRect(); if (r.height) p.hud.name.style.bottom = (innerHeight - r.top + 8) + 'px';
+  if (isTouch && p.slot === 0 && r.height) { // (lift the touch controls clear of the hotbar: they were placed for one short row)
+    const land = matchMedia('(orientation: landscape) and (max-height: 520px)').matches, base = land ? 0 : 70;
+    document.documentElement.style.setProperty('--hbx', Math.max(0, Math.round(innerHeight - r.top + 6 - base)) + 'px');
+    const tc = document.getElementById('touch'); if (tc) tc.classList.add('lift');
+  }
 }
+addEventListener('resize', () => { if (JUST_BUILD) setTimeout(refreshHotbars, 50); });
 function renderHotbar(p) {
   if (JUST_BUILD) { p.hbStart = 0; syncSlots(p); }
   [...p.hud.bar.children].filter(el => !el.classList.contains('bagslot')).forEach((el, i) => {
