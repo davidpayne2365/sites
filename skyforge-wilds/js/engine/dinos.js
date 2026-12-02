@@ -59,6 +59,7 @@ export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));
 const NAMES = ['Fang', 'Ember', 'Bramble', 'Thunder', 'Pebble', 'Moss', 'Rook', 'Scarlet', 'Ash', 'Talon', 'Juniper', 'Boulder', 'Sable', 'Flint',
   'Cinder', 'Willow', 'Storm', 'Rust', 'Briar', 'Echo', 'Onyx', 'Clover', 'Blaze', 'Fern', 'Slate', 'Hazel', 'Titan', 'Rex'];
 const SAVE = 'skyforge.wilds.dinos.v1';
+export const GROW = 900; // seconds for a hatchling to grow up (berries speed it up)
 
 const geo = new Map();
 const box = (w, h, d) => { const k = `${w},${h},${d}`; if (!geo.has(k)) geo.set(k, new THREE.BoxGeometry(w, h, d)); return geo.get(k); };
@@ -137,7 +138,7 @@ function label(d, sp) {
   const cv = d.cv || (d.cv = document.createElement('canvas')); cv.width = 384; cv.height = 64;
   const g = cv.getContext('2d'); g.clearRect(0, 0, 384, 64);
   g.font = '700 24px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff';
-  const t = `${d.name} the ${sp.name}`; g.strokeText(t, 192, 26); g.fillText(t, 192, 26);
+  const t = d.grow < 1 ? `${d.name} the baby ${sp.name} (${Math.floor(d.grow * 100)}%)` : `${d.name} the ${sp.name}`; g.strokeText(t, 192, 26); g.fillText(t, 192, 26);
   g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(112, 38, 160, 12); g.fillStyle = d.hp / sp.hp > 0.35 ? '#5fd35a' : '#ff8a2a'; g.fillRect(114, 40, 156 * d.hp / sp.hp, 8);
 }
 
@@ -152,7 +153,7 @@ export class Dinos {
     for (const d of this.s.list) { const r = Math.hypot(d.x, d.z); if (r < 22.5 && d.y > 60 && d.y < 95) { const k = 23.5 / (r || 1); d.x = r ? d.x * k : 23.5; d.z *= k; moved = true; } }
     if (moved) this.save();
   }
-  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, wild: this.s.wild || 0, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw }) => ({ id, sp, name, hp, x, y, z, yaw })) })); } catch (e) { /* ignore */ } }
+  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, wild: this.s.wild || 0, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw, grow }) => ({ id, sp, name, hp, x, y, z, yaw, grow })) })); } catch (e) { /* ignore */ } }
   get list() { return this.s.list; }
   sp(d) { return SPECIES[d.sp]; }
   // Reward k (counting from 0), standing at (x, y, z).
@@ -162,9 +163,11 @@ export class Dinos {
     return d;
   }
   // A wild one you've tamed (it starts at half health).
-  adopt(sp, x, y, z, yaw) {
+  // baby: hatched from an egg (it grows up over GROW seconds, follows you around, and can be ridden once grown).
+  adopt(sp, x, y, z, yaw, baby = false) {
     const n = this.s.wild = (this.s.wild || 0) + 1;
-    const d = { id: 1000 + n, sp, name: NAMES[(n * 7 + 3) % NAMES.length], hp: SPECIES[sp].hp * 0.5, x, y, z, yaw };
+    const d = { id: 1000 + n, sp, name: NAMES[(n * 7 + 3) % NAMES.length], hp: SPECIES[sp].hp * (baby ? 1 : 0.5), x, y, z, yaw };
+    if (baby) d.grow = 0;
     this.s.list.push(d); this.save(); return d;
   }
   nearest(pos, r) {
@@ -211,9 +214,25 @@ export class Dinos {
       }
       const u = m.userData, r = d.rider;
       d.t = (d.t || 0) + dt;
+      // Babies: grow, and toddle after you.
+      let walk = 0;
+      if (d.grow !== undefined) {
+        d.grow = Math.min(1, d.grow + dt / GROW); this.saveT = this.saveT || 5;
+        m.scale.setScalar(0.35 + 0.65 * d.grow);
+        if (d.grow >= 1) { delete d.grow; m.scale.setScalar(1); d.shownGrow = -1; this.save(); if (this.hooks.grown) this.hooks.grown(d, sp); }
+        else if (me && !r) {
+          const dx = me.pos.x - d.x, dz = me.pos.z - d.z, dd = Math.hypot(dx, dz);
+          if (dd > 3.5 && dd < 40) {
+            const st = Math.min(dd - 3.5, (dd > 12 ? 6.5 : 3.5) * dt); walk = st / dt;
+            const nx = d.x + dx / dd * st, nz = d.z + dz / dd * st, gy = this.hooks.ground ? this.hooks.ground(nx, d.y, nz) : me.pos.y;
+            if (gy !== null && Math.abs(gy - d.y) < 1.6) { d.x = nx; d.z = nz; d.y = gy; } else if (dd > 30) { d.x = me.pos.x - dx / dd * 3; d.z = me.pos.z - dz / dd * 3; d.y = me.pos.y; }
+            d.yaw = Math.atan2(-dx, -dz);
+          }
+        }
+      }
       // Heal slowly once out of the fight.
       if ((d.hurtT = Math.max(0, (d.hurtT || 0) - dt)) === 0 && d.hp < sp.hp) { d.hp = Math.min(sp.hp, d.hp + sp.hp * 0.02 * dt); this.saveT = this.saveT || 3; }
-      let speed = 0;
+      let speed = walk;
       if (r) { d.x = r.pos.x; d.y = r.pos.y; d.z = r.pos.z; d.yaw = r.yaw; speed = Math.hypot(r.vel.x, r.vel.z); }
       else if (this.hooks.defend && (d.defT = (d.defT || 0) - dt) <= 0) { // parked: bite back at a foe in reach
         d.defT = 1.8; const yaw = this.hooks.defend(d, sp); if (yaw !== null && yaw !== undefined) { d.yaw = yaw; d.biteT = 1; }
@@ -234,8 +253,8 @@ export class Dinos {
       const tag = u.tag, near = me && Math.hypot(me.pos.x - d.x, me.pos.z - d.z) < 40;
       tag.visible = !r && !!near;
       if (tag.visible) {
-        tag.position.set(d.x, d.y + (sp.ht + sp.bh) * sp.s + 1.4, d.z);
-        if (Math.abs(d.shownHp - d.hp) > 0.5) { d.shownHp = d.hp; label(d, sp); tag.material.map.needsUpdate = true; }
+        tag.position.set(d.x, d.y + (sp.ht + sp.bh) * sp.s * m.scale.y + 1.4, d.z);
+        if (Math.abs(d.shownHp - d.hp) > 0.5 || (d.grow !== undefined && Math.floor(d.grow * 100) !== d.shownGrow)) { d.shownHp = d.hp; d.shownGrow = d.grow === undefined ? undefined : Math.floor(d.grow * 100); label(d, sp); tag.material.map.needsUpdate = true; }
       }
     }
     // The fallen topple over and sink away.

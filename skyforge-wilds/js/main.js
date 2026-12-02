@@ -9,7 +9,7 @@ import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE, texUrl } from '
 import { World } from './engine/chunks.js';
 import { BlockTextures } from './engine/textures.js';
 import { Treasure } from './engine/treasure.js';
-import { Dinos, SPECIES, buildDino } from './engine/dinos.js';
+import { Dinos, SPECIES, buildDino, GROW } from './engine/dinos.js';
 import { FarTrees } from './engine/fartrees.js';
 import { Weather } from './engine/weather.js';
 import { Townsfolk } from './engine/townsfolk.js';
@@ -418,12 +418,12 @@ exploreMap.markers.push({ x: PLAYTEST.x, z: PLAYTEST.z, icon: 'P' });
 const nearPlaytest = p => Math.hypot(p.pos.x - PLAYTEST.x, p.pos.z - PLAYTEST.z) < 4 && Math.abs(p.pos.y - PLAYTEST.y) < 3;
 function openPlaytest(p) {
   if (performance.now() - PLAYTEST.t < 3000) return; PLAYTEST.t = performance.now();
-  const items = { jet: 1, raft: 1, sail_boat: 1, motor_boat: 1, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
+  const items = { jet: 1, raft: 1, sail_boat: 1, motor_boat: 1, egg_pteranodon: 1, egg_trike: 1, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
   for (const [k, n] of Object.entries(items)) { inv.give(k, n); goals.gift(k, n); }
   const blocks = [['Wood Table Large', 1], ['Furnace', 1], ['Bookshelf', 1], ['Glass', 20]];
   giveBlocks(blocks.map(([b, n]) => [BID[b], n])); for (const [b, n] of blocks) goals.gift(b, n);
   for (const k of ['jet', 'iron_pick', 'iron_axe']) toHotbar(k);
-  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, boats, bars and parts (just for testing: it does not count for goals or Ages).');
+  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, boats, eggs, bars and parts (just for testing: it does not count for goals or Ages).');
 }
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
@@ -449,6 +449,8 @@ const townsfolk = new Townsfolk({ scene, world, seed: CFG.seed, hooks: {
 } });
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
 const dinos = new Dinos(scene, {
+  ground: (x, y, z) => { const g = jets.groundY(x, y + 1.5, z, 4); return isFinite(g) ? g : null; },
+  grown: d => { toast(`${d.name} has grown up! You can ride it now.`); sfx('big'); },
   // A parked dinosaur bites the nearest foe in reach (returns which way it turned, or null).
   defend: (d, sp) => {
     let best = null, bd = sp.reach * (0.8 + 0.2 * sp.s) + 0.5;
@@ -685,7 +687,7 @@ function updateCombat(dt) {
   else if (!p0.dino && !p0.jet && nearPlaytest(p0)) { talkPrompt.textContent = 'Open the playtest chest (E / A / tap)'; talkPrompt.onclick = () => openPlaytest(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !p0.boat && !dinos.nearest(p0.pos, 4) && boats.nearest(p0.pos, 4.5)) { talkPrompt.textContent = `Get in the ${boats.nearest(p0.pos, 4.5).K.name.toLowerCase()} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !p0.boat && !dinos.nearest(p0.pos, 5) && jets.nearest(p0.pos, 8)) { talkPrompt.textContent = 'Get in the jet (F / X / A / tap)'; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
-  else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
+  else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = d.grow !== undefined ? `Feed ${d.name} berries (F / X / A / tap)` : `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
@@ -1262,7 +1264,7 @@ function goCity(p) {
           else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
           else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
         }
-        if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw); sfx('big'); toast(`It hatched! ${d.name} the ${SPECIES[d.sp].name} is yours (it grew up fast)`); break; }
+        if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw, true); sfx('big'); toast(`It hatched! ${d.name} the baby ${SPECIES[d.sp].name} follows you around. It grows up in about ${Math.round(GROW / 60)} minutes (berries make it grow faster), then you can ride it.`); break; }
         if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 6 ? ' Jet engines, airframes and the jet fighter are unlocked at the workbench, jet fuel at the furnace.' : r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
         if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
         goals.made(r.makes.item || r.makes.block, r.makes.n);
@@ -1762,6 +1764,12 @@ function flyJet(p, dt, mz) {
   p.target = null;
   p.netT += dt; if (p.netT > 0.1) { p.netT = 0; net.onLocalPlayer({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch }, p.slot); }
 }
+// A baby dinosaur can't be ridden yet: berries help it grow (each one: a tenth of the way).
+function feedBaby(d) {
+  const pct = () => Math.floor(d.grow * 100);
+  if (!inv.use('berries')) { notice(`${d.name} is still a baby (${pct()}% grown): it grows by itself, or feed it berries`); return; }
+  d.grow = Math.min(0.999, d.grow + 0.1); refreshHotbars(); sfx('coin'); toast(`${d.name} loved the berries! ${pct()}% grown`);
+}
 // Riding: F / X / RIDE next to one of your dinosaurs gets on; again gets off, and it stays right there.
 function toggleMount(p) {
   if (p.jet) { exitJet(p); return; }
@@ -1777,6 +1785,7 @@ function toggleMount(p) {
     notice(dinos.list.length ? 'Your dinosaur is somewhere else: find D on your map (M / D-pad ←)' : `No dinosaur yet: Thrain gives you one every third relic`);
     return;
   }
+  if (d.grow !== undefined) { feedBaby(d); return; }
   const sp = SPECIES[d.sp];
   d.rider = p; p.dino = d; p.mount = 'dino'; p.sneakToggle = false; p.flying = false;
   p.pos.set(d.x, d.y + 0.05, d.z); p.yaw = d.yaw; p.vel.set(0, 0, 0);
@@ -2021,7 +2030,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.SPECIES = SPECIES; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself

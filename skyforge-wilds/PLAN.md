@@ -462,7 +462,8 @@ Diplodocus, Allosaurus, Styracosaurus) spread by where they live ✔ · tempers:
 taming plant-eaters by feeding berries (trust grows with size) ✔ · hunters by wearing them down ✔ · herds run by the
 host online ✔ · Ice Age mammals (Woolly Mammoth, Woolly Rhinoceros, Smilodon, Dire Wolf: tusks, trunk, sabre
 teeth, ears, humps) ✔ · nests with eggs by plant-eater herds, hatched at a furnace ✔. Pterosaurs ✔ (Pteranodon and Quetzalcoatlus:
-tame with berries, ride, JUMP takes off, fly where you look, touch down to land). Still to do: swimmers (new movement), babies that grow, roles (harvesting,
+tame with berries, ride, JUMP takes off, fly where you look, touch down to land). Babies ✔ (eggs hatch into a baby that follows you and
+grows up in about 15 minutes, berries speed it up, rideable once grown). Still to do: swimmers (new movement), roles (harvesting,
 carrying), saddles by Age, a food web (hunters chasing herds).
 
 **Done when:** the valley, hills and coast are full of animals going about their lives; you can tame and ride at
