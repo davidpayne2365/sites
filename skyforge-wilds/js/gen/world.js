@@ -21,7 +21,7 @@ function init() {
     snow: mix([[B('snow_02'), 8], [B('snow_01'), 2]], 0xf300, 6), sand: B('Sand'),
     bed: mix([[B('Gravel'), 5], [B('Sand'), 3], [B('gravel_stones'), 2]], 0xf400, 3), water: B('Water Source'),
     path: mix([[B('cobblestone_floor_08'), 6], [B('grassy_cobblestone'), 2], [B('Gravel'), 2]], 0xf500, 3),
-    tunnel: B('stone_brick_wall_001'), lamp: B('Amber Lamp'),
+    tunnel: B('stone_brick_wall_001'), lamp: B('Amber Lamp'), clay: B('Clay'),
   };
   // Labyrinth wall themes: stone with moss, mixed per block, mossier toward the ground.
   const T = (base, moss, top) => ({ base: mix(base, 11, 5), moss: mix(moss, 12, 4), top: Array.isArray(top) ? mix(top, 13, 3) : null });
@@ -76,7 +76,7 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     else if (wet) { top = I.bed; sub = I.sand; }
     else if (g >= snowLine && (slope < 6 || g > snowLine + 40)) { top = I.snow; sub = I.rock; depth = 2; }
     else if (slope >= 4 || g > snowLine - 12) { top = I.rock; sub = I.rock; }
-    else if (shore) { top = I.sand; sub = I.sand; }
+    else if (shore) { top = fbm2(x / 14, z / 14, seed + 77, 2) > 0.6 ? I.clay : I.sand; sub = I.sand; } // (clay in patches along the water)
     else { top = I.floor; sub = I.dirt; depth = slope < 2 ? 4 : 3; }
     vol.fill(x, 0, z, x, g - 1 - depth, z, I.stone);
     vol.fill(x, g - depth, z, x, g - 2, z, sub);

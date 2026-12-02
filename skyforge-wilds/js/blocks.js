@@ -333,7 +333,7 @@ const PHOTO_SWAP = {
   'Desert Stone': 'photo:rock_pitted_mossy', 'Sandstone Block': 'photo:white_sandstone_bricks', 'Sandstone Bricks': 'photo:red_sandstone_wall',
   'Silver Sandstone': 'photo:large_sandstone_blocks', 'Silver Sandstone Bricks': 'photo:large_sandstone_blocks',
   'Obsidian Block': 'photo:rock_wall_13', 'Obsidian Bricks': 'photo:dark_brick_wall', Obsidian: 'photo:rock_wall_13', Gravel: 'photo:gravel',
-  'Desert Sand': 'photo:sand_01', 'Silver Sand': 'photo:coast_sand_01', Snow: 'photo:snow_02', Clay: 'photo:red_sandstone_wall',
+  'Desert Sand': 'photo:sand_01', 'Silver Sand': 'photo:coast_sand_01', Snow: 'photo:snow_02',
   'Jungle Log': 'photo:bark_brown_01', 'Aspen Log': 'photo:bark_platanus', 'Acacia Log': 'photo:pine_bark', 'Pine Log': 'photo:pine_bark',
   'Pine Planks': 'photo:dark_planks', 'Acacia Planks': 'photo:oak_wood_planks', 'Jungle Planks': 'photo:brown_planks_05', 'Aspen Planks': 'photo:oak_wood_planks', Leaves: 'Moss Hedge', 'Jungle Leaves': 'Dark Foliage', 'Pine Needles': 'Dark Foliage',
   'Aspen Leaves': 'Bright Foliage', 'Acacia Leaves': 'Bright Foliage',

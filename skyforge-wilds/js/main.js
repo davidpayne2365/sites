@@ -805,11 +805,11 @@ function showUseHint(p) {
   const pad = p.gamepadIndex !== null, touch = isTouch && p.slot === 0 && !pad;
   const chest = targetIsChest(p);
   const opened = chest && treasure.isOpened(p.target.x, p.target.y, p.target.z);
-  const state = chest ? (opened ? 'empty' : 'chest') : '';
+  const state = chest ? (opened ? 'empty' : 'chest') : isBarrel(p) ? 'barrel' : '';
   const key = state + (pad ? 'pad' : touch ? 'touch' : 'key');
   if (key === p.hud.hintKey) return;
   p.hud.hintKey = key;
-  const text = !state ? '' : state === 'empty' ? 'Empty chest ✓'
+  const text = !state ? '' : state === 'empty' ? 'Empty chest ✓' : state === 'barrel' ? (pad ? 'Press A to open the barrel' : touch ? 'Tap here to open the barrel' : 'Press E to open the barrel')
     : (pad ? 'Press A to open the treasure chest' : touch ? 'Tap here to open' : 'Press E to open the treasure chest');
   if (text) p.hud.hint.textContent = text;
   p.hud.hint.style.opacity = state ? 1 : 0;
@@ -1424,6 +1424,7 @@ function updateMining(p, dt) {
   if (m.t < m.need) return;
   const drop = dropOf(t.id), name = blockById(t.id).name;
   if (world.set(t.x, t.y, t.z, 0, 'local')) {
+    if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
     if (drop && drop.item) { inv.give(drop.item); toast(`+1 ${ITEMS[drop.item].icon} ${ITEMS[drop.item].name}`); }
     else if (drop) giveBlocks([[drop, 1]]);
     // Now and then: flint from gravel, sticks from leaves.
@@ -1673,11 +1674,63 @@ function updateMusic(dt) {
   if (musicUI.open && musicT <= 0) { musicT = 1; renderMusic(); }
 }
 
+// --- Barrels: storage you craft and place. Look at one and press E / A / tap: the menu opens with its contents at the
+// top; tap anything to move all of it between the barrel and your bag. Breaking a barrel gives you what was in it. ---
+const BARREL = BID['Wooden Barrel'], BARRELS_KEY = 'skyforge.wilds.barrels.v1';
+const barrels = new Map(Object.entries((await store.get(BARRELS_KEY)) || {})); // "x,y,z" -> { b: [[block id, n]], s: [[item, n]] }
+const saveBarrels = () => store.set(BARRELS_KEY, Object.fromEntries(barrels));
+const isBarrel = p => !!(p.target && p.target.id === BARREL && p.target.dist < 6);
+let barrelAt = null;
+function openBarrel(p) {
+  barrelAt = `${p.target.x},${p.target.y},${p.target.z}`;
+  if (running) pause();
+  drawBarrel();
+}
+function drawBarrel() {
+  const el = document.getElementById('barrelPanel');
+  if (!barrelAt) { el.hidden = true; return; }
+  const box = barrels.get(barrelAt) || { b: [], s: [] };
+  const cell = (side, kind, k, n) => {
+    const icon = kind === 'b' ? `<img src="${blockById(k).icon}" alt="">` : `<i>${ITEMS[k].icon}</i>`, name = kind === 'b' ? blockById(k).name : ITEMS[k].name;
+    return `<button type="button" data-side="${side}" data-kind="${kind}" data-k="${k}">${icon}<span>${name}</span><b>×${n}</b></button>`;
+  };
+  const mine = [...[...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).map(([id, n]) => cell('bag', 'b', id, n)),
+    ...[...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k] && !ITEMS[k].tool).map(([k, n]) => cell('bag', 's', k, n))];
+  const its = [...box.b.filter(([id]) => blockById(id)).map(([id, n]) => cell('barrel', 'b', id, n)), ...box.s.filter(([k]) => ITEMS[k]).map(([k, n]) => cell('barrel', 's', k, n))];
+  el.innerHTML = `<h2>🛢 In the barrel</h2><div class="grid">${its.join('') || '<div class="none">Empty: tap something in your bag to put it in.</div>'}</div>
+    <h2>🎒 In your bag</h2><div class="grid">${mine.join('') || '<div class="none">Nothing to store.</div>'}</div>`;
+  el.hidden = false;
+  for (const b of el.querySelectorAll('button')) {
+    const go = e => { e.preventDefault(); e.stopPropagation(); moveBarrel(b.dataset.side, b.dataset.kind, b.dataset.kind === 'b' ? Number(b.dataset.k) : b.dataset.k); };
+    b.addEventListener('click', go); b.addEventListener('touchend', go);
+  }
+}
+function moveBarrel(side, kind, k) {
+  const box = barrels.get(barrelAt) || { b: [], s: [] }; barrels.set(barrelAt, box);
+  const list = box[kind], i = list.findIndex(e => e[0] === k);
+  if (side === 'bag') { // into the barrel: all of it
+    const n = kind === 'b' ? inv.count(k) : inv.num(k); if (!n) return;
+    if (kind === 'b') { inv.blocks.delete(k); inv.save(); } else inv.use(k, n);
+    if (i >= 0) list[i][1] += n; else list.push([k, n]);
+  } else { // out of the barrel
+    if (i < 0) return; const n = list[i][1]; list.splice(i, 1);
+    if (kind === 'b') giveBlocks([[k, n]]); else inv.give(k, n);
+  }
+  saveBarrels(); refreshHotbars(); sfx('click'); drawBarrel();
+}
+// A barrel broken: what was in it comes back to you.
+function emptyBarrel(x, y, z) {
+  const key = `${x},${y},${z}`, box = barrels.get(key); if (!box) return;
+  for (const [id, n] of box.b) giveBlocks([[id, n]]);
+  for (const [k, n] of box.s) inv.give(k, n);
+  barrels.delete(key); saveBarrels();
+}
 function useAction(p) {
   if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
   if (targetIsChest(p)) { openChest(p); return; }
+  if (isBarrel(p)) { openBarrel(p); return; }
   placeBlock(p);
 }
 // Taming: wear a wild dinosaur down (a raptor below a quarter of its health, the tyrannosaurus below a sixth), then
@@ -1801,6 +1854,7 @@ function keyboardLock(on) {
   try { if (on) { const r = kb.lock(['Escape']); if (r && r.catch) r.catch(() => {}); } else kb.unlock(); } catch (e) { /* not allowed */ }
 }
 function startPlaying(withMouse) {
+  barrelAt = null; document.getElementById('barrelPanel').hidden = true;
   music.start(); // a tap or click: browsers let sound start now
   overlay.classList.add('hidden');
   running = true;
@@ -2024,6 +2078,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
+    if (pressed(PAD.A) && isBarrel(p)) { openBarrel(p); return; }
     if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];

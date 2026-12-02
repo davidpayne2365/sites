@@ -53,4 +53,5 @@ export const RECIPES = [
   { at: 'furnace', makes: { item: 'gold_ingot', n: 1 }, needs: [{ item: 'raw_gold', n: 1 }, { group: 'fuel', n: 1 }] },
   { at: 'furnace', makes: { block: 'Glass', n: 1 }, needs: [{ group: 'sand', n: 1 }, { group: 'fuel', n: 1 }] },
   { at: 'furnace', makes: { block: 'Stone', n: 1 }, needs: [{ group: 'cobble', n: 1 }, { group: 'fuel', n: 1 }] },
+  { at: 'furnace', makes: { block: 'Brick', n: 2 }, needs: [{ block: 'Clay', n: 1 }, { group: 'fuel', n: 1 }] },
 ];
