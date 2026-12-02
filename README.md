@@ -51,6 +51,8 @@ Each folder was its own small GitHub repo. The old repos still exist and can be 
 
 - `skyforge-wilds`: Skyforge Labyrinth turned into a ringed valley (towering mountains, rivers, forests, castles on plateaus, auto-trim building). Preview: https://skyforge-wilds.davidpayne2365.workers.dev, uploaded by hand from branch `ccr-a53dba3d-41k0h8` (not on `main` yet).
 
+- `skyforge-wilds` on WebGPU (WebGL 2 fallback; add `?webgl=1` to compare): https://skyforge-wilds-webgpu.davidpayne2365.workers.dev, its own Worker `skyforge-wilds-webgpu`, uploaded by hand from branch `ccr-b9731efe-cgh0hj` (not on `main` yet; the live `skyforge-wilds` is unchanged).
+
 ## How they deploy
 
 - Live host: Cloudflare Workers (account `davidpayne2365`). Each folder is uploaded as its own Worker named after the folder.
