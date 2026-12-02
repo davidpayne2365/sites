@@ -158,7 +158,7 @@
   #bRide { right: 18px; bottom: calc(256px + env(safe-area-inset-bottom, 0px)); width: 64px; height: 64px; font-size: 10px; display: none; }
   body.touch.hasride #bRide { display: flex; }
   #bRun { right: 190px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); font-size: 11px; }
-  #bSneak { display: none !important; }  /* (no sneaking in the overhaul) */
+  #bSneak, #bRide, #bBlock, #bDodge { display: none !important; }  /* (no sneaking, ride button, shield or dodge roll in the overhaul: ride by tapping the prompt by your dinosaur) */
   /* On touch screens the health bars go up top, out of the way of the buttons. */
   body.touch #dinoBar { bottom: auto !important; top: calc(106px + env(safe-area-inset-top, 0px)) !important; }
   body.touch #bossBar { top: calc(140px + env(safe-area-inset-top, 0px)) !important; }
@@ -473,10 +473,11 @@
           <tr class="desk-only"><td>Mouse</td><td>Look (no need to hold a button)</td></tr>
           <tr class="desk-only"><td>← →</td><td>Turn left / right · ↑ ↓ move</td></tr>
           <tr class="desk-only"><td>Space</td><td>Jump · hold while falling to glide · swim up</td></tr>
+          <tr class="desk-only"><td>Right click</td><td>Holding a block: place it</td></tr>
           <tr class="desk-only"><td>Left click</td><td>Hold on a block: mine it (it goes on your hotbar) · near a foe: attack</td></tr>
-          <tr class="desk-only"><td>Right click</td><td>Holding a block (slots 3–9): place it · otherwise hold to block</td></tr>
+          
                     
-          <tr class="desk-only"><td>R</td><td>Dodge roll: you slip through blows for a moment, and your next hit is stronger</td></tr>
+          
           <tr class="desk-only"><td>E</td><td>Talk to Thrain · open a treasure chest</td></tr>
           
           <tr class="desk-only"><td>K</td><td>Skills</td></tr>
@@ -491,12 +492,12 @@
           <tr class="touch-only"><td>D-pad (bottom left)</td><td>Move · slide for diagonals</td></tr>
           <tr class="touch-only"><td>Drag anywhere else</td><td>Look around</td></tr>
           <tr class="touch-only"><td>JUMP</td><td>Jump · hold while falling to glide</td></tr>
-          <tr class="touch-only"><td>⚔</td><td>Hold on a block: mine it · near a foe: attack</td></tr>
+          <tr class="touch-only"><td>⚔</td><td>Hold on a block: mine it · tap with a block in hand: place it · near a foe: attack</td></tr>
           
-          <tr class="touch-only"><td>🌀</td><td>Dodge roll</td></tr>
-          <tr class="touch-only"><td>🛡</td><td>Holding a block (slots 3–9): place it · otherwise hold to block</td></tr>
           
-          <tr class="touch-only"><td>RIDE</td><td>Get on or off your dinosaur (shows once you have one)</td></tr>
+          
+          
+          
           <tr class="touch-only"><td>Messages</td><td>Tap "Talk to Thrain" or a chest's message to use it</td></tr>
           <tr class="touch-only"><td>Corner map</td><td>Tap for the full map · drag to move · pinch to zoom</td></tr>
           <tr class="touch-only"><td>MENU</td><td>Pause: skills, back to start, graphics, music</td></tr>
@@ -508,11 +509,11 @@
           <tr><td>Left stick</td><td>Move · click it in (L3): sprint (until you stop)</td></tr>
           <tr><td>Right stick</td><td>Look around</td></tr>
           <tr><td>A</td><td>Jump · hold while falling to glide · near someone or something: talk, ride your dinosaur, tame a weak wild dinosaur, open a chest</td></tr>
-          <tr><td>B</td><td>Dodge roll · in water: hold to sink · in menus: back</td></tr>
+          
           <tr><td>X</td><td>Get on or off your dinosaur (stand next to it)</td></tr>
           <tr><td>Y</td><td>Skills</td></tr>
-          <tr><td>RT</td><td>Hold on a block: mine it · near a foe: attack · LT: holding a block (slots 3–9), place it</td></tr>
-          <tr><td>LT</td><td>Block (hold) · time it just as a blow lands to stagger the foe</td></tr>
+          <tr><td>RT / LT</td><td>RT: hold on a block to mine it, near a foe attack · LT: holding a block, place it</td></tr>
+          
           <tr><td>LB / RB</td><td>Along your hotbar (in the Bag: your things / crafting)</td></tr>
           
           <tr><td>D-pad ←</td><td>Map (sticks move, LT / RT zoom, Y centre on you, A place a marker, B or ← close)</td></tr>

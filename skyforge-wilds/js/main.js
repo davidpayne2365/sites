@@ -465,15 +465,6 @@ talkPrompt.hidden = true;
 for (const ev of ['mousedown', 'touchstart']) talkPrompt.addEventListener(ev, e => e.stopPropagation());
 const swingGeo = new THREE.RingGeometry(0.9, 1.25, 18, 1, Math.PI * 0.15, Math.PI * 0.7);
 // Being hit: armour takes some of it; at zero you're carried back to the summit (nothing is lost).
-// The dodge roll: a quick burst the way you're moving (backwards if you're standing still), with half a second where
-// blows pass through you. A blow that misses you that way leaves a gap: your next hit is half as strong again.
-function dodge(p) {
-  if (!p || !(p.hp > 0) || p.mount || p.swimming || !p.onGround || (p.dodgeCd || 0) > 0 || p.blocking) return false;
-  let x = p.wishX || 0, z = p.wishZ || 0; const l = Math.hypot(x, z);
-  if (l > 0.1) { x /= l; z /= l; } else { const f = new THREE.Vector3(); p.camera.getWorldDirection(f); const m = Math.hypot(f.x, f.z) || 1; x = -f.x / m; z = -f.z / m; }
-  p.dodgeV = { x: x * 13, z: z * 13 }; p.dodgeT = 0.3; p.iframes = 0.45; p.dodgeCd = 0.9; p.sneakToggle = false;
-  sfx('tap'); return true;
-}
 // Weapon effects, on each foe a blow lands on.
 const zaps = [];
 function onHitFx(p, c, dmg, g) {
@@ -618,7 +609,7 @@ function updateCombat(dt) {
     p.atkCd = Math.max(0, (p.atkCd || 0) - dt); p.webT = Math.max(0, (p.webT || 0) - dt);
     if (p.burnT > 0) { p.burnT -= dt; if (p.hp > 0) hurtPlayer(p, 5 * dt, null); } // on fire p.comboT = Math.max(0, (p.comboT || 0) - dt);
     p.dodgeT = Math.max(0, (p.dodgeT || 0) - dt); p.iframes = Math.max(0, (p.iframes || 0) - dt); p.dodgeCd = Math.max(0, (p.dodgeCd || 0) - dt); p.slipT = Math.max(0, (p.slipT || 0) - dt);
-    { const b = !!(p.blockMouse || p.blockPad || (p.slot === 0 && touchBlock)) && p.hp > 0; if (b && !p.blocking) p.blockT = 0; p.blocking = b; p.blockT = (p.blockT || 0) + dt; }
+    { const b = false; /* (no blocking in the overhaul) */ if (b && !p.blocking) p.blockT = 0; p.blocking = b; p.blockT = (p.blockT || 0) + dt; }
     p.hurtT = Math.max(0, (p.hurtT || 0) - dt);
     if (!p.hurtT && p.hp > 0 && p.hp < max) { const heal = Math.min(max - p.hp, 8 * (1 + 1.5 * skills.f('vitality')) * (1 + (loot.stats().fx.regen || 0)) * dt); p.hp += heal; skills.add('vitality', heal * 0.08); }
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
@@ -2102,7 +2093,6 @@ addEventListener('keydown', e => {
   if (e.code === 'Tab') { exploreMap.mode = exploreMap.mode ? 0 : 1; exploreMap.close(exploreMap.mode); return; } // mini map on / off
   if (e.code === 'KeyV') toggleSplit();
   if (e.code === 'KeyF') toggleMount(locals[0]);
-  if (e.code === 'KeyR' && !e.repeat) dodge(locals[0]);
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
@@ -2117,12 +2107,12 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
   if (!running || isTouch) return;
   const p = locals[0];
-  if (document.pointerLockElement === canvas) { if (e.button === 0) { breakBlock(p); p.mineMouse = true; } if (e.button === 2) { if (!placeBlock(p) && !holdingBlock(p)) p.blockMouse = true; } return; }
+  if (document.pointerLockElement === canvas) { if (e.button === 0) { breakBlock(p); p.mineMouse = true; } if (e.button === 2) placeBlock(p); return; }
   if (!pointerLockFailed) { requestLock(); return; }
   // Fallback (no pointer lock): drag to look, click to act
   dragging = true; dragMoved = 0; lastX = e.clientX; lastY = e.clientY;
   if (e.button === 0) p.mineMouse = true;
-  if (e.button === 2) { if (!placeBlock(p) && !holdingBlock(p)) p.blockMouse = true; }
+  if (e.button === 2) placeBlock(p);
 });
 addEventListener('mouseup', e => { if (e.button === 2 && locals[0]) locals[0].blockMouse = false; if (e.button === 0 && locals[0]) locals[0].mineMouse = false; if (dragging && e.button === 0 && dragMoved < 6) breakBlock(locals[0]); dragging = false; });
 addEventListener('mousemove', e => {
@@ -2181,11 +2171,10 @@ function bindBtn(id, down, up) {
   el.addEventListener('touchend', e => { e.preventDefault(); up && up(); }, { passive: false });
 }
 bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
-let touchSneak = false, touchBlock = false, touchRun = false;
-bindBtn('bDodge', () => dodge(locals[0]));
-bindBtn('bBlock', () => { if (!placeBlock(locals[0]) && !holdingBlock(locals[0])) touchBlock = true; }, () => { touchBlock = false; }); // (holding a block: it places it)
+let touchSneak = false, touchRun = false;
 bindBtn('bSneak', () => { touchSneak = !touchSneak; if (touchSneak) { touchRun = false; document.getElementById('bRun').classList.remove('on'); } toast(touchSneak ? 'Sneaking' : 'Not sneaking'); });
-bindBtn('bBreak', () => { breakBlock(locals[0]); touchMine = true; }, () => { touchMine = false; }); // (hold to mine)
+let mineDownT = 0;
+bindBtn('bBreak', () => { breakBlock(locals[0]); touchMine = true; mineDownT = performance.now(); }, () => { touchMine = false; if (performance.now() - mineDownT < 250) placeBlock(locals[0]); }); // (hold to mine; a quick tap with a block in hand places it)
 bindBtn('bMenu', () => pause());
 bindBtn('bRide', () => toggleMount(locals[0]));
 // RUN: tap once to run (on foot or riding), tap again to stop. Nothing to hold down.
@@ -2265,9 +2254,7 @@ function updatePlayer(p, dt) {
     // L3: sprint (until you let go of the stick); R3: sneak on / off.
     if (pressed(PAD.LS)) { p.sprint = !p.sprint; if (p.sprint) p.sneakToggle = false; }
     if (Math.hypot(lx, ly) < 0.2) p.sprint = false;
-    // B: dodge roll (swimming: hold B to sink instead).
-    if (p.swimming) down = down || now[PAD.B];
-    else if (pressed(PAD.B)) dodge(p);
+    if (p.swimming) down = down || now[PAD.B]; // B (swimming): hold to sink
     // LB / RB: along your hotbar (as in the best farm games). D-pad ↑ / ↓: tap Whirlwind / Dash Strike, hold for
     // Ground Slam / Fire Nova.
     if (pressed(PAD.LB)) cycleBlock(p, -1);
@@ -2278,7 +2265,6 @@ function updatePlayer(p, dt) {
     // LT: hold to block, or, holding a block, place it (hold to keep placing). RT held: mine.
     p.padMine = !!now[PAD.RT];
     if (holdingBlock(p)) { p.blockPad = false; if (now[PAD.LT] && (pressed(PAD.LT) || p.placeCd <= 0)) { placeBlock(p); p.placeCd = pressed(PAD.LT) ? 0.35 : 0.2; } }
-    else p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
     // View: tap for gear, hold for the split screen layout (two players).
     if (now[PAD.VIEW]) { p.viewT = (p.viewT || 0) + dt; if (p.viewT > 0.7 && !p.viewDone) { p.viewDone = true; toggleSplit(); } }
