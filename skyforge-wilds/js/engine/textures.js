@@ -1,6 +1,9 @@
 // Every block texture lives in one texture array (256 x 256 layers, loaded on first use), and a small lookup
 // texture maps (block id, face) to a layer, so a whole chunk draws in one call whatever blocks it holds.
 import * as THREE from 'three';
+import { attribute, vec2, vec3, vec4, float, int, ivec2, select, textureLoad, texture, varying, Fn, If, Discard, uniform,
+  modelWorldMatrix, positionView, sin, max, dot, pow, smoothstep, distance, fract, dFdx, dFdy } from 'three/tsl';
+import { fogMix, nodeMaterial } from './tsl.js';
 import { BLOCKS, blockById, texUrl, FRONT_FACE, NBLOCKS } from '../blocks.js';
 
 const S = 256;
@@ -31,11 +34,11 @@ export class BlockTextures {
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = Math.min(8, this.renderer.getMaxAnisotropy());
     t.needsUpdate = true;
     if (this.tex) this.tex.dispose();
     this.tex = t;
-    for (const m of this.materials || []) m.uniforms.atlas.value = t;
+    if (this.atlasNode) this.atlasNode.value = t;
   }
   // A layer for a texture file. `solid`: the face belongs to a solid, opaque block, so any see-through pixels
   // (like the hanging edge of moss on Mossy Dirt) are filled from the `back` texture (or the average colour);
@@ -140,96 +143,69 @@ export class BlockTextures {
     if (this.lutDirty) { this.lutTex.needsUpdate = true; this.lutDirty = false; }
     if (this.dirty && now - this.lastUpload > 250) { this.tex.needsUpdate = true; this.dirty = false; this.lastUpload = now; }
   }
-  // Chunk materials: opaque/cutout (alpha tested) and blended (water, glass).
-  makeMaterials(uniforms) {
-    const common = { atlas: { value: this.tex }, lut: { value: this.lutTex }, ...uniforms };
-    const solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...common, opacity: { value: 1 }, alphaCut: { value: 0.5 } },
-      vertexShader: VERT, fragmentShader: FRAG });
-    const trans = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...common, opacity: { value: 0.78 }, alphaCut: { value: 0.02 } },
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false });
+  // Chunk materials: opaque/cutout (alpha tested) and blended (water, glass). `u`: shader uniforms (see tsl.js).
+  makeMaterials(u) {
+    if (!this.atlasNode) { this.atlasNode = texture(this.tex); this.lutNode = this.lutTex; }
+    const make = (opacity, alphaCut, extra) => {
+      const m = nodeMaterial(extra);
+      const op = uniform(opacity), cut = uniform(alphaCut);
+      Object.assign(m, chunkNodes(this.atlasNode, this.lutNode, u, op, cut));
+      m.uniforms = { ...u, opacity: op, alphaCut: cut };
+      return m;
+    };
+    const solid = make(1, 0.5, {});
+    const trans = make(0.78, 0.02, { transparent: true, depthWrite: false });
     this.materials = [...(this.materials || []), solid, trans];
     return { solid, trans };
   }
 }
 
-const VERT = /* glsl */`
-precision highp float;
-precision highp int;
-in vec4 aPos;
-in vec2 aData;
-uniform sampler2D lut;
-uniform float time;
-uniform vec3 dayColor, torchColor, sunColor, sunDir, glowColor, caveFill;
-uniform float minLight;
-out vec3 vUv;
-out vec3 vW;
-out vec3 vLight;
-out float vFogDepth;
-flat out int vFlags;
-void main() {
-  vec3 p = aPos.xyz / 16.0;
-  vec4 wp = modelMatrix * vec4(p, 1.0);
-  int w = int(aPos.w + 0.5), face = w & 7, id = int(aData.x + 0.5);
-  float layer = texelFetch(lut, ivec2(face == 6 ? 0 : face, id), 0).r;
-  int flags = int(texelFetch(lut, ivec2(6, id), 0).r + 0.5);
-  vec2 uv;
-  if (face == 0) uv = vec2(-wp.z, -wp.y);
-  else if (face == 1) uv = vec2(wp.z, -wp.y);
-  else if (face == 2) uv = vec2(wp.x, wp.z);
-  else if (face == 3) uv = vec2(wp.x, -wp.z);
-  else if (face == 4) uv = vec2(wp.x, -wp.y);
-  else if (face == 5) uv = vec2(-wp.x, -wp.y);
-  else uv = vec2(float((w >> 3) & 1) * 0.999, 0.999 - float((w >> 4) & 1) * 0.998);
-  int anim = flags & 3;
-  if (anim == 1) uv += vec2(time * 0.04, time * 0.11);
-  else if (anim == 2) uv += vec2(sin(time * 0.3) * 0.2, time * 0.03);
-  vUv = vec3(uv, layer);
-  int li = int(aData.y + 0.5);
-  float sky = float((li >> 12) & 15) / 15.0, blk = float((li >> 8) & 15) / 15.0, ao = float((li >> 6) & 3) / 3.0;
-  float shade = face == 2 ? 1.0 : face == 3 ? 0.55 : face < 2 ? 0.82 : face < 6 ? 0.7 : 0.9;
+// The chunk shader. Vertex: aPos = position * 16 and w (face 0-5, 6 = a flat sprite, plus corner bits);
+// aData = block id and packed light (sky light, block light, ambient occlusion). It looks up the block's texture
+// layer and flags, works out the texture position on the face, and the light. Fragment: the texture, a torch in
+// your hand, fog; parts near or far are cut away (clip) where another layer of the world takes over.
+function chunkNodes(atlas, lutTex, u, opacity, alphaCut) {
+  const aPos = attribute('aPos', 'ivec4'), aData = attribute('aData', 'uvec2');
+  const lp = vec3(aPos.xyz).div(16.0);
+  const wp = modelWorldMatrix.mul(vec4(lp, 1.0)).xyz;
+  const w = aPos.w, face = w.bitAnd(7), id = int(aData.x);
+  const layer = textureLoad(lutTex, ivec2(select(face.equal(6), int(0), face), id)).r;
+  const flags = int(textureLoad(lutTex, ivec2(6, id)).r.add(0.5));
+  const corner = vec2(float(w.shiftRight(3).bitAnd(1)).mul(0.999), float(0.999).sub(float(w.shiftRight(4).bitAnd(1)).mul(0.998)));
+  let uv = select(face.equal(0), vec2(wp.z.negate(), wp.y.negate()),
+    select(face.equal(1), vec2(wp.z, wp.y.negate()),
+      select(face.equal(2), vec2(wp.x, wp.z),
+        select(face.equal(3), vec2(wp.x, wp.z.negate()),
+          select(face.equal(4), vec2(wp.x, wp.y.negate()),
+            select(face.equal(5), vec2(wp.x.negate(), wp.y.negate()), corner))))));
+  const anim = flags.bitAnd(3), t = u.time;
+  uv = uv.add(select(anim.equal(1), vec2(t.mul(0.04), t.mul(0.11)), select(anim.equal(2), vec2(sin(t.mul(0.3)).mul(0.2), t.mul(0.03)), vec2(0.0))));
+  const li = int(aData.y);
+  const sky = float(li.shiftRight(12).bitAnd(15)).div(15.0), blk = float(li.shiftRight(8).bitAnd(15)).div(15.0), ao = float(li.shiftRight(6).bitAnd(3)).div(3.0);
+  const shade = select(face.equal(2), float(1.0), select(face.equal(3), float(0.55), select(face.lessThan(2), float(0.82), select(face.lessThan(6), float(0.7), float(0.9)))));
   // Sky light (ambient, cool) plus direct sun or moon light (warm) on the faces turned toward it, outdoors only.
-  vec3 n = face == 0 ? vec3(1.0, 0.0, 0.0) : face == 1 ? vec3(-1.0, 0.0, 0.0) : face == 2 ? vec3(0.0, 1.0, 0.0) : face == 3 ? vec3(0.0, -1.0, 0.0) : face == 4 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 0.0, -1.0);
-  float ndl = face == 6 ? 0.25 + 0.5 * max(sunDir.y, 0.0) : max(dot(n, sunDir), 0.0);
-  vec3 c = (dayColor * shade + sunColor * ndl * smoothstep(0.6, 1.0, sky)) * pow(sky, 2.2) + glowColor * pow(blk, 1.8) * (0.55 + 0.45 * shade);
-  c += caveFill * (1.0 - sky) * (0.55 + 0.45 * shade); // the deep: a soft glow over everything
-  c = max(c, vec3(minLight)) * (0.42 + 0.58 * ao);
-  if ((flags & 4) != 0) c = vec3(1.15);
-  vLight = c;
-  vFlags = flags;
-  vec4 mv = viewMatrix * wp;
-  vFogDepth = -mv.z;
-  vW = wp.xyz;
-  gl_Position = projectionMatrix * mv;
-}`;
-const FRAG = /* glsl */`
-precision highp float;
-precision highp sampler2DArray;
-layout(location = 0) out highp vec4 pc_fragColor;
-#define gl_FragColor pc_fragColor
-uniform sampler2DArray atlas;
-uniform vec3 fogColor;
-uniform float fogNear, fogFar, opacity, alphaCut, clipInner, clipOuter, haze;
-uniform vec4 heldLight;
-uniform vec3 torchColor;
-uniform vec2 clipCenter;
-in vec3 vUv;
-in vec3 vW;
-in vec3 vLight;
-in float vFogDepth;
-flat in int vFlags;
-void main() {
-  if (clipInner > 0.0 && distance(vW.xz, clipCenter) < clipInner) discard; // distant copies give way to real chunks
-  if (clipOuter > 0.0 && distance(vW.xz, clipCenter) > clipOuter) discard; // real chunks stop at the view distance
-  vec2 uv = vUv.xy;
-  vec4 t = textureGrad(atlas, vec3(fract(uv), vUv.z), dFdx(uv), dFdy(uv));
-  if (t.a < alphaCut) discard;
-  vec3 light = vLight;
-  // A torch in the player's hand: warm light that fades over about 14 blocks.
-  if (heldLight.w > 0.0) { float d = distance(vW, heldLight.xyz); light += torchColor * heldLight.w * 0.95 * pow(max(0.0, 1.0 - d / 14.0), 1.7); }
-  vec3 col = t.rgb * light;
-  float f = smoothstep(fogNear, fogFar, vFogDepth);
-  col = mix(col, fogColor, max(f, haze * smoothstep(500.0, 6000.0, vFogDepth))); // fog, or just the air far away
-  gl_FragColor = vec4(col, opacity < 1.0 ? opacity * max(t.a, 0.6) : 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
+  const n = select(face.equal(0), vec3(1, 0, 0), select(face.equal(1), vec3(-1, 0, 0), select(face.equal(2), vec3(0, 1, 0), select(face.equal(3), vec3(0, -1, 0), select(face.equal(4), vec3(0, 0, 1), vec3(0, 0, -1))))));
+  const ndl = select(face.equal(6), float(0.25).add(max(u.sunDir.y, 0.0).mul(0.5)), max(dot(n, u.sunDir), 0.0));
+  const soft = float(0.55).add(shade.mul(0.45));
+  let c = u.dayColor.mul(shade).add(u.sunColor.mul(ndl).mul(smoothstep(0.6, 1.0, sky))).mul(pow(sky, 2.2)).add(u.glowColor.mul(pow(blk, 1.8)).mul(soft));
+  c = c.add(u.caveFill.mul(float(1.0).sub(sky)).mul(soft)); // the deep: a soft glow over everything
+  c = max(c, vec3(u.minLight)).mul(float(0.42).add(ao.mul(0.58)));
+  c = select(flags.bitAnd(4).notEqual(0), vec3(1.15), c);
+
+  const vUv = varying(vec3(uv, layer), 'vUv'), vLight = varying(c, 'vLight'), vW = varying(wp, 'vW');
+  const depth = positionView.z.negate();
+  const colorNode = Fn(() => {
+    const dc = distance(vW.xz, u.clipCenter);
+    If(u.clipInner.greaterThan(0.0).and(dc.lessThan(u.clipInner)), () => { Discard(); }); // distant copies give way to real chunks
+    If(u.clipOuter.greaterThan(0.0).and(dc.greaterThan(u.clipOuter)), () => { Discard(); }); // real chunks stop at the view distance
+    const st = vUv.xy;
+    const tx = texture(atlas, fract(st)).depth(int(vUv.z.add(0.5))).grad(dFdx(st), dFdy(st)).toVar();
+    If(tx.a.lessThan(alphaCut), () => { Discard(); });
+    // A torch in the player's hand: warm light that fades over about 14 blocks.
+    const hl = u.heldLight, d = distance(vW, hl.xyz);
+    const light = vLight.add(u.torchColor.mul(hl.w).mul(0.95).mul(pow(max(float(0.0), float(1.0).sub(d.div(14.0))), 1.7)).mul(select(hl.w.greaterThan(0.0), float(1.0), float(0.0))));
+    const col = fogMix(tx.rgb.mul(light), depth, u, 500.0, 6000.0);
+    return vec4(col, select(opacity.lessThan(1.0), opacity.mul(max(tx.a, 0.6)), float(1.0)));
+  })();
+  return { positionNode: lp, colorNode };
+}

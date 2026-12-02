@@ -4,6 +4,8 @@
 // blocks, blended by height and slope, so the step from real blocks to far land is hard to see. Each ring rebuilds a
 // few rows per frame when you've moved far enough (no hitch, no fans).
 import * as THREE from 'three';
+import { attribute, varying, vec2, vec3, vec4, float, Fn, If, Discard, texture, mix, max, abs, dot, length, normalize, positionWorld, positionView } from 'three/tsl';
+import { fogMix, nodeMaterial, uniforms as toUniforms } from './tsl.js';
 import { groundAt, WATER, SNOW, R_EDGE, R_WORLD, ISLE, isleDist, nearIsle } from '../gen/terrain.js';
 import { fbm2 } from '../gen/util.js';
 import { texUrl } from '../blocks.js';
@@ -17,30 +19,24 @@ function textures() {
   return texs;
 }
 
-function material(uniforms, extra) {
-  const T = textures();
-  return new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, ...extra, tG: { value: T[0] }, tR: { value: T[1] }, tS: { value: T[2] }, tD: { value: T[3] } },
-    vertexShader: `attribute vec4 w; attribute vec2 aux; varying vec4 vW4; varying vec2 vAux; varying vec3 vN, vP; varying float vD;
-      void main() { vW4 = w; vAux = aux; vN = normal; vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz;
-        vec4 mv = viewMatrix * p; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze, inner, holeHalf; uniform vec2 center, holeCenter;
-      uniform sampler2D tG, tR, tS, tD; varying vec4 vW4; varying vec2 vAux; varying vec3 vN, vP; varying float vD;
-      void main() {
-        if (length(vP.xz - center) < inner - 24.0) discard;                       // the real blocks are there
-        if (length(vP.xz) > ${R_WORLD.toFixed(1)} && length(vP.xz - vec2(${ISLE.x.toFixed(1)}, ${ISLE.z.toFixed(1)})) > ${(ISLE.r + 40).toFixed(1)}) discard; // past the land: the sea (but the volcano island)
-        vec2 hd = abs(vP.xz - holeCenter); if (max(hd.x, hd.y) < holeHalf) discard; // the finer ring is there
-        vec2 uv = vP.xz;                                                          // one photo per block, like the blocks
-        vec3 g = mix(vec3(0.085, 0.15, 0.045), texture2D(tG, uv).rgb, 0.3) * (1.0 - 0.45 * vAux.x); // green, with the photo's grain (darker under forest)
-        vec3 col = g * vW4.x + texture2D(tR, uv).rgb * vW4.y + texture2D(tS, uv).rgb * vW4.z + texture2D(tD, uv).rgb * vW4.w;
-        col = mix(col, vec3(0.09, 0.22, 0.34), vAux.y);                            // water
-        col *= dayColor + sunColor * max(dot(normalize(vN), sunDir), 0.0);
-        col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(1500.0, 9000.0, vD)));
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
+const WATER_C = vec3(0.09, 0.22, 0.34);
+function material(u, extra) {
+  const T = textures(), m = nodeMaterial();
+  const w4 = varying(attribute('w', 'vec4'), 'vW4'), aux = varying(attribute('aux', 'vec2'), 'vAux'), nrm = varying(attribute('normal', 'vec3'), 'vN');
+  const P = positionWorld, depth = positionView.z.negate();
+  m.colorNode = Fn(() => {
+    If(length(P.xz.sub(u.center)).lessThan(u.inner.sub(24.0)), () => { Discard(); });                        // the real blocks are there
+    If(length(P.xz).greaterThan(R_WORLD).and(length(P.xz.sub(vec2(ISLE.x, ISLE.z))).greaterThan(ISLE.r + 40)), () => { Discard(); }); // past the land: the sea (but the volcano island)
+    const hd = abs(P.xz.sub(extra.holeCenter));
+    If(max(hd.x, hd.y).lessThan(extra.holeHalf), () => { Discard(); });                                  // the finer ring is there
+    const uv = P.xz;                                                                                     // one photo per block, like the blocks
+    const g = mix(vec3(0.085, 0.15, 0.045), texture(T[0], uv).rgb, 0.3).mul(float(1.0).sub(aux.x.mul(0.45))); // green, with the photo's grain (darker under forest)
+    let col = g.mul(w4.x).add(texture(T[1], uv).rgb.mul(w4.y)).add(texture(T[2], uv).rgb.mul(w4.z)).add(texture(T[3], uv).rgb.mul(w4.w));
+    col = mix(col, WATER_C, aux.y);                                                                      // water
+    col = col.mul(u.dayColor.add(u.sunColor.mul(max(dot(normalize(nrm), u.sunDir), 0.0))));
+    return vec4(fogMix(col, depth, u, 1500.0, 9000.0), 1.0);
+  })();
+  return m;
 }
 
 class Ring {
@@ -105,24 +101,18 @@ class Ring {
 
 export class FarLand {
   constructor(scene, layer, uniforms, seed) {
-    this.hole = { holeCenter: { value: new THREE.Vector2() }, holeHalf: { value: -1 } };
-    const none = { holeCenter: { value: new THREE.Vector2() }, holeHalf: { value: -1 } };
+    this.hole = toUniforms({ holeCenter: { value: new THREE.Vector2() }, holeHalf: { value: -1 } });
+    const none = toUniforms({ holeCenter: { value: new THREE.Vector2() }, holeHalf: { value: -1 } });
     this.fine = new Ring(scene, layer, material(uniforms, none), seed, 96, 8, 0.6);        // ~770 blocks across
     this.coarse = new Ring(scene, layer, material(uniforms, this.hole), seed, 120, 44, 1.4); // the whole world
     // The sea round the world, out to the horizon: one big flat sheet that follows you (it costs next to nothing).
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: `varying vec3 vP; varying float vD; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vec4 mv = viewMatrix * p; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze; varying vec3 vP; varying float vD;
-        void main() {
-          if (length(vP.xz) < ${(R_EDGE - 60).toFixed(1)}) discard;
-          vec3 col = vec3(0.09, 0.22, 0.34) * (dayColor + sunColor * max(sunDir.y, 0.0));
-          col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(1500.0, 12000.0, vD)));
-          gl_FragColor = vec4(col, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    }));
+    const sm = nodeMaterial(), u = uniforms;
+    sm.colorNode = Fn(() => {
+      If(length(positionWorld.xz).lessThan(R_EDGE - 60), () => { Discard(); });
+      const col = WATER_C.mul(u.dayColor.add(u.sunColor.mul(max(u.sunDir.y, 0.0))));
+      return vec4(fogMix(col, positionView.z.negate(), u, 1500.0, 12000.0), 1.0);
+    })();
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), sm);
     this.sea.rotation.x = -Math.PI / 2; this.sea.position.y = WATER - 0.15; this.sea.frustumCulled = false; this.sea.layers.set(layer);
     scene.add(this.sea);
   }

@@ -3,7 +3,9 @@
 // Built so multiplayer (e.g. Firebase Realtime Database) can be plugged in later via `window.Game.net`.
 import { coastPlan, coastNear } from './gen/coast.js';
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { texture, vec2, vec3, vec4, atan, asin, clamp, normalize, max, positionLocal, positionView, modelViewMatrix, cameraProjectionMatrix, varying } from 'three/tsl';
+import { uniforms, nodeMaterial, fogMix } from './engine/tsl.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { SKIES } from './skies.js';
 import { BLOCKS, BID, blockById, REMAP, T_SOLID, T_SHAPE, SHAPE, texUrl } from './blocks.js';
 import { World } from './engine/chunks.js';
@@ -119,7 +121,11 @@ if (isTouch) document.body.classList.add('touch');
 // Renderer / scene
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// WebGPU where the browser has it; otherwise the same renderer quietly uses WebGL 2 (?webgl=1 forces that, to compare).
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: params.get('webgl') === '1' });
+await renderer.init();
+const BACKEND = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
+globalThis.SKYFORGE_BACKEND = BACKEND; globalThis.SKYFORGE_FORCE_WEBGL = params.get('webgl') === '1';
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -200,7 +206,7 @@ function setSky(id, quiet) {
   skyStatus = 'loading ' + sky.name;
   if (!quiet) toast(`Loading sky: ${sky.name}…`);
   const url = window.SKYFIELD_SKY_URL && req === 1 ? window.SKYFIELD_SKY_URL : `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/${sky.id}_2k.hdr`;
-  const loader = /\.(jpe?g|png|webp)$/i.test(url) ? new THREE.TextureLoader() : new RGBELoader();
+  const loader = /\.(jpe?g|png|webp)$/i.test(url) ? new THREE.TextureLoader() : new HDRLoader();
   loader.load(url, tex => {
     if (req !== skyRequest) { tex.dispose(); return; } // a newer choice won
     tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -220,20 +226,17 @@ function setSky(id, quiet) {
 }
 let bgIntensity = 1;
 // The sky is drawn on a dome that follows the camera (the full sky picture, horizon included).
-const skyUniforms = { map: { value: null }, intensity: { value: 1 }, horizon: { value: new THREE.Color(0xd3dde8) } };
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), new THREE.ShaderMaterial({
-  uniforms: skyUniforms, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-  vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
-  fragmentShader: `uniform sampler2D map; uniform float intensity; uniform vec3 horizon; varying vec3 vDir;
-    void main() {
-      vec3 d = normalize(vDir);
-      vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-      vec3 c = texture2D(map, uv).rgb * intensity;
-      gl_FragColor = vec4(c, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-}));
+const skyUniforms = uniforms({ map: texture(new THREE.DataTexture(new Uint8Array([160, 186, 214, 255]), 1, 1)), intensity: { value: 1 }, horizon: { value: new THREE.Color(0xd3dde8) } });
+skyUniforms.map.value.needsUpdate = true;
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 24), (() => {
+  const m = nodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false });
+  const vDir = varying(positionLocal, 'vDir');
+  m.vertexNode = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1.0))).xyww; // (always at the far plane)
+  const d = normalize(vDir);
+  const uv = vec2(atan(d.z, d.x).mul(0.15915494).add(0.5), asin(clamp(d.y, -1.0, 1.0)).mul(0.31830989).add(0.5));
+  m.colorNode = vec4(skyUniforms.map.sample(uv).rgb.mul(skyUniforms.intensity), 1.0);
+  return m;
+})());
 skyDome.renderOrder = -10; skyDome.frustumCulled = false; skyDome.visible = false;
 scene.add(skyDome);
 // Everything far away (sky, distant labyrinth, distant castles) is drawn first in its own pass with a far-reaching
@@ -295,16 +298,16 @@ for (const g of [undefined, 'plants', 'slabs', 'photo', 'kenney', 'wool', 'minet
 // ---------------------------------------------------------------------------
 const G = 64; // labyrinth floor height (players walk at y = 64)
 const textures = new BlockTextures(renderer);
-const chunkUniforms = {
+const chunkUniforms = uniforms({
   time: { value: 0 }, dayColor: { value: new THREE.Color(1, 1, 1) }, torchColor: { value: new THREE.Color(1.0, 0.72, 0.42) },
   minLight: { value: 0.035 }, fogColor: { value: new THREE.Color(0xd3dde8) }, fogNear: { value: 120 }, fogFar: { value: 450 },
   sunColor: { value: new THREE.Color(0, 0, 0) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, clipInner: { value: 0 }, clipOuter: { value: 0 }, clipCenter: { value: new THREE.Vector2() }, haze: { value: 0.5 },
   heldLight: { value: new THREE.Vector4(0, -999, 0, 0) }, // a torch in your hand: position and strength
   glowColor: { value: new THREE.Color(1.0, 0.72, 0.42) }, caveFill: { value: new THREE.Color(0, 0, 0) }, // block light's colour; the deep's glow
-};
+});
 const chunkMats = textures.makeMaterials(chunkUniforms);
 // The distant castles share everything but the clip radius (they give way to the real chunks).
-const lodUniforms = { ...chunkUniforms, clipInner: { value: 0 }, clipOuter: { value: 0 }, clipCenter: { value: new THREE.Vector2() } };
+const lodUniforms = uniforms({ ...chunkUniforms, clipInner: { value: 0 }, clipOuter: { value: 0 }, clipCenter: { value: new THREE.Vector2() } });
 const lodMats = textures.makeMaterials(lodUniforms);
 const treasure = new Treasure(scene);
 const inv = new Inventory();
@@ -368,22 +371,16 @@ try {
 } catch (e) { /* storage blocked */ }
 // Shared uniforms for the far ground (the real landscape out to the horizon: see farland.js).
 const FAR = { size: 2048, scale: 2, x0: 0, z0: 0, req: 0, cx: null, cz: null };
-const farUniforms = { map: { value: null }, origin: { value: new THREE.Vector2() }, extent: { value: FAR.size * FAR.scale }, texel: { value: FAR.scale }, center: { value: new THREE.Vector2() },
+const farUniforms = uniforms({ map: { value: null }, origin: { value: new THREE.Vector2() }, extent: { value: FAR.size * FAR.scale }, texel: { value: FAR.scale }, center: { value: new THREE.Vector2() },
   inner: { value: 300 }, G: { value: G }, uVP: { value: new THREE.Matrix4() }, pixAngle: { value: 0.002 },
-  dayColor: chunkUniforms.dayColor, sunColor: chunkUniforms.sunColor, sunDir: chunkUniforms.sunDir, fogColor: chunkUniforms.fogColor, fogNear: chunkUniforms.fogNear, fogFar: chunkUniforms.fogFar, haze: chunkUniforms.haze, steps: { value: isTouch ? 56 : 96 } };
+  dayColor: chunkUniforms.dayColor, sunColor: chunkUniforms.sunColor, sunDir: chunkUniforms.sunDir, fogColor: chunkUniforms.fogColor, fogNear: chunkUniforms.fogNear, fogFar: chunkUniforms.fogFar, haze: chunkUniforms.haze, steps: { value: isTouch ? 56 : 96 } });
 // Plain ground beyond the labyrinth map, out to the horizon.
-const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), new THREE.ShaderMaterial({
-  uniforms: farUniforms,
-  vertexShader: `varying float vD; void main() { vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze; varying float vD;
-    void main() {
-      vec3 col = vec3(0.075, 0.14, 0.035) * (dayColor + sunColor * max(sunDir.y, 0.0));
-      col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(500.0, 6000.0, vD)));
-      gl_FragColor = vec4(col, 1.0);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-}));
+const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), (() => {
+  const m = nodeMaterial(), u = farUniforms;
+  const col = vec3(0.075, 0.14, 0.035).mul(u.dayColor.add(u.sunColor.mul(max(u.sunDir.y, 0.0))));
+  m.colorNode = vec4(fogMix(col, positionView.z.negate(), u, 500.0, 6000.0), 1.0);
+  return m;
+})());
 farGround.rotation.x = -Math.PI / 2;
 farGround.position.y = G - 0.4;
 farGround.layers.set(FAR_LAYER);
@@ -3107,7 +3104,7 @@ function frame(now) {
       const i = viewStep(), ni = stepAutoView(viewAuto.ctl, i, fps, loading, now);
       if (ni !== i) setView(VIEW_STEPS[ni]);
     }
-    const lines = [`${fps} fps   ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}`];
+    const lines = [`${fps} fps   ${Math.round(innerWidth * pr)}×${Math.round(innerHeight * pr)}   ${BACKEND}`];
     for (const p of locals) lines.push(`P${p.slot + 1} WALK ${p.gamepadIndex !== null ? 'pad' : 'keys'}  x ${p.pos.x.toFixed(0)} y ${p.pos.y.toFixed(0)} z ${p.pos.z.toFixed(0)}`);
     const st = world.stats, n = Math.max(1, st.n);
     lines.push(`chunks ${world.cols.size} (+${world.pending.size})  gen ${(st.gen / n).toFixed(0)} light ${(st.light / n).toFixed(0)} mesh ${(st.mesh / n).toFixed(0)} ms   sky ${skyStatus}`);

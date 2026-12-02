@@ -2,6 +2,7 @@
 // shrunk (2x just past the loaded chunks, 4x and 8x farther), so the skyline shows the actual towers, spires and islands you can go to.
 // The copies fade into the real chunks: their shader skips everything inside the loaded radius.
 import * as THREE from 'three';
+const intAttr = a => { a.gpuType = THREE.IntType; return a; }; // read as whole numbers in the shader (WebGPU and WebGL 2)
 import { regionPlan, RS } from '../gen/maze.js';
 import { siteOf } from '../gen/terrain.js';
 
@@ -120,8 +121,8 @@ export class FarStructures {
     for (const [part, mat] of [[m.solid, this.materials.solid], [m.trans, this.materials.trans]]) {
       if (!part) continue;
       const g = new THREE.BufferGeometry();
-      g.setAttribute('aPos', new THREE.Int16BufferAttribute(part.pos, 4));
-      g.setAttribute('aData', new THREE.Uint16BufferAttribute(part.dat, 2));
+      g.setAttribute('aPos', intAttr(new THREE.Int16BufferAttribute(part.pos, 4)));
+      g.setAttribute('aData', intAttr(new THREE.Uint16BufferAttribute(part.dat, 2)));
       g.setIndex(new THREE.Uint32BufferAttribute(part.idx, 1));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n / 2, ny / 2, mz / 2), Math.hypot(n, ny, mz) / 2);
       const mesh = new THREE.Mesh(g, mat);

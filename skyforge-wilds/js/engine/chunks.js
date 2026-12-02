@@ -3,6 +3,7 @@
 import { R_WORLD, ISLE } from '../gen/terrain.js';
 const WORLD_R = R_WORLD; // the bowl and its coast: chunks are built only this far from the middle
 import * as THREE from 'three';
+const intAttr = a => { a.gpuType = THREE.IntType; return a; }; // read as whole numbers in the shader (WebGPU and WebGL 2)
 import { T_OPAQUE, T_EMIT, T_DIM, T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
 import { meshSection } from './mesher.js';
 
@@ -137,8 +138,8 @@ export class World {
     for (const [part, mat, deep] of [[m.solid, S, 0], [m.trans, T, 0], [m.dsolid, S, 1], [m.dtrans, T, 1]]) {
       if (!part) continue;
       const g = new THREE.BufferGeometry();
-      g.setAttribute('aPos', new THREE.Int16BufferAttribute(part.pos, 4));
-      g.setAttribute('aData', new THREE.Uint16BufferAttribute(part.dat, 2));
+      g.setAttribute('aPos', intAttr(new THREE.Int16BufferAttribute(part.pos, 4)));
+      g.setAttribute('aData', intAttr(new THREE.Uint16BufferAttribute(part.dat, 2)));
       g.setIndex(new THREE.Uint32BufferAttribute(part.idx, 1));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(16, sy * C + 16, 16), 28);
       g.boundingBox = new THREE.Box3(new THREE.Vector3(0, sy * C, 0), new THREE.Vector3(C, sy * C + C, C));

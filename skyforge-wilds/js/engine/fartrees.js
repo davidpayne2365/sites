@@ -2,6 +2,8 @@
 // instanced mesh per kind), lit and hazed like the far land, so forests reach the horizon. The real trees take over
 // as the chunks around you load. Which trees stand where is worked out in a worker (treeworker.js), 64 x 64 at a time.
 import * as THREE from 'three';
+import { attribute, varying, vec4, float, Fn, If, Discard, max, dot, length, positionWorld, positionView, normalWorld } from 'three/tsl';
+import { fogMix, nodeMaterial } from './tsl.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const T = 64;
@@ -27,22 +29,13 @@ export class FarTrees {
     this.seed = seed; this.tiles = new Map(); this.pending = 0; this.t = 0; this.built = null; this.dirty = false;
     this.worker = new Worker(new URL('./treeworker.js', import.meta.url), { type: 'module' });
     this.worker.onmessage = e => { const { tx, tz, data } = e.data; this.pending--; if (this.tiles.has(tx + ',' + tz)) { this.tiles.set(tx + ',' + tz, data); this.dirty = true; } };
-    const mat = new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: `attribute vec3 tint; varying vec3 vT, vN, vW; varying float vD;
-        void main() { vT = tint; vN = normalize(mat3(instanceMatrix) * normal); vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz;
-          vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze, inner; uniform vec2 center;
-        varying vec3 vT, vN, vW; varying float vD;
-        void main() {
-          if (length(vW.xz - center) < inner - 6.0) discard; // the real trees are there
-          vec3 col = vT * (dayColor * 0.85 + sunColor * (0.25 + 0.75 * max(dot(vN, sunDir), 0.0)));
-          col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(500.0, 6000.0, vD)));
-          gl_FragColor = vec4(col, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    });
+    const mat = nodeMaterial(), u = uniforms;
+    const tint = varying(attribute('tint', 'vec3'), 'vT');
+    mat.colorNode = Fn(() => {
+      If(length(positionWorld.xz.sub(u.center)).lessThan(u.inner.sub(6.0)), () => { Discard(); }); // the real trees are there
+      const col = tint.mul(u.dayColor.mul(0.85).add(u.sunColor.mul(float(0.25).add(max(dot(normalWorld, u.sunDir), 0.0).mul(0.75)))));
+      return vec4(fogMix(col, positionView.z.negate(), u, 500.0, 6000.0), 1.0);
+    })();
     this.cap = 70000;
     this.meshes = SHAPES.map(s => {
       const m = new THREE.InstancedMesh(shape(s), mat, this.cap); m.count = 0; m.frustumCulled = false; m.layers.set(layer); scene.add(m); return m;

@@ -4,6 +4,8 @@
 // (no recordings) and follow the "Weather & ambience" switch. High in the mountains the rain falls as snow, and a
 // storm up there is a blizzard: thick sideways snow, a white-out and a howling wind.
 import * as THREE from 'three';
+import { Fn, attribute, float, vec2, vec3, vec4, mod, fract, sin, cos, clamp, cameraProjectionMatrix, cameraViewMatrix } from 'three/tsl';
+import { nodeMaterial, uniforms as toUniforms, raw, dotGeometry, dotCorner, dotRound } from './tsl.js';
 import { audio, soundOn } from './music.js';
 import { SNOW } from '../gen/terrain.js';
 
@@ -22,19 +24,17 @@ function rainMesh() {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 3)); g.setAttribute('tail', new THREE.BufferAttribute(tail, 1));
-  const m = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector2() }, alpha: { value: 0.35 } },
-    vertexShader: `uniform float time; uniform vec3 center; uniform vec2 wind; attribute vec3 seed; attribute float tail;
-      void main() {
-        const float S = 48.0, HT = 40.0, FALL = 28.0;
-        float y = HT * 0.5 - mod(seed.y * HT + time * FALL * (0.85 + 0.3 * seed.z), HT);
-        vec2 xz = (fract((seed.xz * S - center.xz) / S) - 0.5) * S + center.xz;
-        vec3 p = vec3(xz.x, center.y + y, xz.y) - vec3(wind.x, -FALL, wind.y) * 0.035 * tail;
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: 'uniform float alpha; void main() { gl_FragColor = vec4(0.72, 0.77, 0.86, alpha); }',
-    transparent: true, depthWrite: false,
-  });
+  const U = toUniforms({ time: { value: 0 }, center: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector2() }, alpha: { value: 0.35 } });
+  const m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false });
+  m.uniforms = U;
+  {
+    const S = 48.0, HT = 40.0, FALL = 28.0, seed = attribute('seed', 'vec3'), tail = attribute('tail', 'float');
+    const y = float(HT * 0.5).sub(mod(seed.y.mul(HT).add(U.time.mul(FALL).mul(seed.z.mul(0.3).add(0.85))), HT));
+    const xz = fract(seed.xz.mul(S).sub(U.center.xz).div(S)).sub(0.5).mul(S).add(U.center.xz);
+    const p = vec3(xz.x, U.center.y.add(y), xz.y).sub(vec3(U.wind.x, -FALL, U.wind.y).mul(0.035).mul(tail));
+    m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p, 1.0));
+    m.colorNode = vec4(raw(vec3(0.72, 0.77, 0.86)), U.alpha);
+  }
   const mesh = new THREE.LineSegments(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; g.setDrawRange(0, 0);
   return mesh;
 }
@@ -42,23 +42,21 @@ function rainMesh() {
 const NS = 6000;
 function snowMesh() {
   const seed = new Float32Array(NS * 3); for (let i = 0; i < NS * 3; i++) seed[i] = Math.random();
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 3));
-  const m = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector2() }, fall: { value: 3 }, alpha: { value: 0.85 } },
-    vertexShader: `uniform float time, fall; uniform vec3 center; uniform vec2 wind; attribute vec3 seed;
-      void main() {
-        const float S = 40.0, HT = 30.0;
-        float t = time * (0.8 + 0.4 * seed.z);
-        float y = HT * 0.5 - mod(seed.y * HT + t * fall, HT);
-        vec2 drift = wind * t + vec2(sin(t * 1.3 + seed.x * 40.0), cos(t * 1.1 + seed.z * 40.0)) * 0.6;
-        vec2 xz = (fract((seed.xz * S + drift - center.xz) / S) - 0.5) * S + center.xz;
-        vec4 mv = viewMatrix * vec4(xz.x, center.y + y, xz.y, 1.0);
-        gl_PointSize = clamp(90.0 / -mv.z, 1.5, 9.0); gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: 'uniform float alpha; void main() { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; gl_FragColor = vec4(0.96, 0.97, 1.0, alpha); }',
-    transparent: true, depthWrite: false,
-  });
-  const mesh = new THREE.Points(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4; g.setDrawRange(0, 0);
+  const g = dotGeometry(0, { seed: [seed, 3] });
+  const U = toUniforms({ time: { value: 0 }, center: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector2() }, fall: { value: 3 }, alpha: { value: 0.85 } });
+  const m = nodeMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+  m.uniforms = U;
+  {
+    const S = 40.0, HT = 30.0, sd = attribute('seed', 'vec3');
+    const t = U.time.mul(sd.z.mul(0.4).add(0.8));
+    const y = float(HT * 0.5).sub(mod(sd.y.mul(HT).add(t.mul(U.fall)), HT));
+    const drift = U.wind.mul(t).add(vec2(sin(t.mul(1.3).add(sd.x.mul(40.0))), cos(t.mul(1.1).add(sd.z.mul(40.0)))).mul(0.6));
+    const xz = fract(sd.xz.mul(S).add(drift).sub(U.center.xz).div(S)).sub(0.5).mul(S).add(U.center.xz);
+    const mv = cameraViewMatrix.mul(vec4(xz.x, U.center.y.add(y), xz.y, 1.0)).toVar();
+    m.vertexNode = dotCorner(mv, clamp(float(90.0).div(mv.z.negate()), 1.5, 9.0));
+    m.colorNode = Fn(() => { dotRound(); return vec4(raw(vec3(0.96, 0.97, 1.0)), U.alpha); })();
+  }
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 4;
   return mesh;
 }
 // A jagged lightning bolt from the clouds to the ground (a few thin glowing boxes).
@@ -119,7 +117,7 @@ export class Weather {
     this.rain.geometry.setDrawRange(0, Math.floor(N * Math.min(1, amount * (1 - this.snow))) * 2);
     const su = this.snowFx.material.uniforms, bl = this.v.storm; su.time.value = time; su.center.value.copy(cam);
     su.fall.value = 2.5 + 5 * bl; su.wind.value.set(this.v.wind * (0.4 + 2.2 * bl), this.v.wind * (0.2 + 1.1 * bl)); // (a blizzard drives it sideways)
-    this.snowFx.geometry.setDrawRange(0, Math.floor(NS * Math.min(1, amount * this.snow * (0.5 + 0.8 * bl))));
+    this.snowFx.geometry.instanceCount = Math.floor(NS * Math.min(1, amount * this.snow * (0.5 + 0.8 * bl)));
     this.sound(amount, indoor);
   }
   // Rain: filtered noise, a soft hiss in spring rain, a roar with a low rumble in a storm.

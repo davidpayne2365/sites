@@ -154,7 +154,8 @@ export class Loot {
   // The little 3D character, dressed in what you wear, turning slowly.
   figure() {
     if (!this.r3) {
-      const r = this.r3 = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+      const r = this.r3 = new THREE.WebGPURenderer({ antialias: true, alpha: true, forceWebGL: !!globalThis.SKYFORGE_FORCE_WEBGL }); r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+      this.r3ok = false; r.init().then(() => { this.r3ok = true; if (this.hero) r.render(this.sc3, this.cam3); });
       r.outputColorSpace = THREE.SRGBColorSpace;
       const sc = this.sc3 = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff4e0, 0x3a3024, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(1, 2, 2); sc.add(d);
       this.cam3 = new THREE.PerspectiveCamera(30, 0.75, 0.1, 30); this.cam3.position.set(0, 1.1, 6.0); this.cam3.lookAt(0, 0.98, 0);
@@ -185,7 +186,7 @@ export class Loot {
   }
   animate() {
     if (!this.spin || !this.hero) return;
-    this.hero.rotation.y += 0.012; this.r3.render(this.sc3, this.cam3);
+    this.hero.rotation.y += 0.012; if (this.r3ok) this.r3.render(this.sc3, this.cam3);
     requestAnimationFrame(() => this.animate());
   }
   render() {
@@ -238,7 +239,7 @@ export class Loot {
     this.figure();
     const holder = this.panel.querySelector('.fig'), small = innerWidth < 640, w = small ? 150 : 260, hh = small ? 190 : 340;
     this.r3.setSize(w, hh); this.cam3.aspect = w / hh; this.cam3.updateProjectionMatrix(); holder.appendChild(this.r3.domElement);
-    if (this.hero) this.r3.render(this.sc3, this.cam3);
+    if (this.hero && this.r3ok) this.r3.render(this.sc3, this.cam3);
     const on = this.panel.querySelector(`[data-a="pick"][data-i="${this.sel}"]`); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
   }
 }

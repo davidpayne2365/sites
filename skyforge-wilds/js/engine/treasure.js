@@ -1,5 +1,7 @@
 // Treasure: chests (open one for health and torches), the sparkle that bursts out of it, and fountain spray.
 import * as THREE from 'three';
+import { Fn, attribute, varying, float, vec3, vec4, fract, sin, cos, modelViewMatrix } from 'three/tsl';
+import { nodeMaterial, uniforms as toUniforms, raw, dotGeometry, dotCorner, dotRound } from './tsl.js';
 import { sfx } from './music.js';
 
 const SAVE = 'skyforge.wilds.treasure.v1';
@@ -22,14 +24,18 @@ export class Treasure {
     scene.add(this.burstMesh);
     // Fountain spray (particles animated entirely in the shader).
     this.sprays = new Map();
-    this.sprayMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, scale: { value: 600 } }, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec4 seed; uniform float time; uniform float scale; varying float vA;
-        void main(){ float t = fract(time * (0.35 + seed.w * 0.25) + seed.z); float a = seed.x * 6.2832;
-          float r = seed.y; vec3 p = position + vec3(cos(a) * r * t, (2.2 + seed.w * 1.6) * t - 3.6 * t * t, sin(a) * r * t);
-          vA = 1.0 - t; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = scale * 0.07 / -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; gl_FragColor = vec4(0.75, 0.88, 1.0, 0.55 * vA); }`,
-    });
+    {
+      const U = toUniforms({ time: { value: 0 }, scale: { value: 600 } });
+      const m = this.sprayMat = nodeMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+      m.uniforms = U;
+      const seed = attribute('seed', 'vec4'), c = attribute('center', 'vec3');
+      const t = fract(U.time.mul(seed.w.mul(0.25).add(0.35)).add(seed.z)).toVar(), a = seed.x.mul(6.2832), r = seed.y;
+      const p = c.add(vec3(cos(a).mul(r).mul(t), seed.w.mul(1.6).add(2.2).mul(t).sub(t.mul(t).mul(3.6)), sin(a).mul(r).mul(t)));
+      const mv = modelViewMatrix.mul(vec4(p, 1.0)).toVar();
+      m.vertexNode = dotCorner(mv, U.scale.mul(0.07).div(mv.z.negate()));
+      const vA = varying(float(1.0).sub(t), 'vA');
+      m.colorNode = Fn(() => { dotRound(); return vec4(raw(vec3(0.75, 0.88, 1.0)), vA.mul(0.55)); })();
+    }
     this.ctx = null;
   }
   save() { try { localStorage.setItem(SAVE, JSON.stringify({ opened: [...this.opened] })); } catch (e) { /* full */ } }
@@ -42,10 +48,8 @@ export class Treasure {
         const [, x, y, z, r, s] = f, n = Math.round(60 + 140 * s);
         for (let k = 0; k < n; k++) { pos.push(x, y, z); seed.push(Math.random(), r * (0.5 + Math.random() * 0.5), Math.random(), s * Math.random()); }
       }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 4));
-      const pts = new THREE.Points(g, this.sprayMat);
+      const g = dotGeometry(pos.length / 3, { center: [new Float32Array(pos), 3], seed: [new Float32Array(seed), 4] });
+      const pts = new THREE.Mesh(g, this.sprayMat);
       pts.frustumCulled = false;
       this.scene.add(pts);
       this.sprays.set(c.cx + ',' + c.cz, pts);
