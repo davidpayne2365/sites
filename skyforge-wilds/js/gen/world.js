@@ -1,6 +1,7 @@
 // Builds the blocks for any box of the world: solid ground, the overgrown stone labyrinth, and every region's
 // castles, gardens and underground systems. Pure function of (seed, box): any worker gets identical results.
 import { Vol, GROUND, H, hash, hashf, fbm2, mix } from './util.js';
+import { GEN_REMAP } from '../blocks.js';
 import { regionPlan, RS } from './maze.js';
 import { groundAt, siteOf, trailAt, WATER, SNOW, mountSites } from './terrain.js';
 import { B, plantFor, tree, bush } from './decor.js';
@@ -101,6 +102,8 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
     } else if (r < dens + 0.004) bush(vol, x + 0.5, g, z + 0.5, 1.4 + hashf(x, z, seed, 3) * 0.8, forest > 0.5 ? 'Jungle Leaves' : 'Leaves');
     else { const p = plantFor(x, z, seed, lush, false); if (p) vol.set(x, g, z, p); }
   });
+  // Ore veins in the stone (mining: see PLAN.md, phase A).
+  if (!(opts && opts.noLand)) oreVeins(vol, seed, I);
   // The great city in the middle.
   buildCity(vol, seed);
   // Dwarven doors in the mountainsides, and the halls, forges and deep caverns behind them.
@@ -127,3 +130,32 @@ export function generate(x0, z0, sx, sz, seed, edits, opts = null) {
 // Chest facing so its front looks out of a dead end whose opening is on `side` (W, E, N, S).
 
 export { G, H, regionPlan, RS };
+
+// Ore veins: the stone is split into 16-block cells; some cells hold a blob of ore, which kind by depth.
+// Coal and copper are common and near the surface, iron deeper and through the mountains, gold and diamond deep down.
+const ORES = [ // [name, chance per cell, lowest y, highest y, size]
+  ['Coal Ore', 0.30, 6, 420, 2.4], ['Copper Ore', 0.20, 6, 300, 2.0], ['Iron Ore', 0.16, 4, 360, 1.9],
+  ['Gold Ore', 0.06, 2, 56, 1.5], ['Diamond Ore', 0.025, 2, 28, 1.2],
+];
+let oreIds = null;
+function oreVeins(vol, seed, I) {
+  if (!oreIds) oreIds = ORES.map(o => B(o[0]));
+  const stone = GEN_REMAP[I.stone], C = 16;
+  for (let cz = Math.floor((vol.z0 - 4) / C); cz <= Math.floor((vol.z1 + 4) / C); cz++)
+    for (let cx = Math.floor((vol.x0 - 4) / C); cx <= Math.floor((vol.x1 + 4) / C); cx++)
+      for (let cy = 0; cy < 30; cy++) {
+        for (let k = 0; k < ORES.length; k++) {
+          const [, chance, lo, hi, size] = ORES[k];
+          if (cy * C > hi || cy * C + C < lo || hashf(cx * 31 + k, cy, cz, seed + 0x0e5) >= chance) continue;
+          const ox = cx * C + 2 + hash(cx, cy, cz, seed + k * 7 + 1) % (C - 4), oy = cy * C + 2 + hash(cx, cy, cz, seed + k * 7 + 2) % (C - 4), oz = cz * C + 2 + hash(cx, cy, cz, seed + k * 7 + 3) % (C - 4);
+          if (oy < lo || oy > hi) continue;
+          const r = size * (0.7 + hashf(cx, cy, cz, seed + k * 7 + 4) * 0.8), R = Math.ceil(r) + 1;
+          if (ox + R < vol.x0 || ox - R > vol.x1 || oz + R < vol.z0 || oz - R > vol.z1) continue;
+          for (let y = oy - R; y <= oy + R; y++) for (let z = oz - R; z <= oz + R; z++) for (let x = ox - R; x <= ox + R; x++) {
+            const d = Math.hypot(x - ox, (y - oy) * 1.3, z - oz) + hashf(x, y, z, seed + 0x0e6) * 0.9;
+            if (d < r && vol.get(x, y, z) === stone) vol.set(x, y, z, oreIds[k]);
+          }
+          break; // (one kind of ore per cell)
+        }
+      }
+}

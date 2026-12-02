@@ -634,7 +634,7 @@ function updateCombat(dt) {
   if (rideBtn) rideBtn.style.display = dinos.list.length ? '' : 'none';
   dinoBar.hidden = !p0.dino; document.body.classList.toggle('riding', !!p0.dino);
   if (p0.dino) { const sp = SPECIES[p0.dino.sp]; dinoBar.firstChild.textContent = `${p0.dino.name} the ${sp.name}`; dinoBar.lastChild.firstChild.style.width = (100 * p0.dino.hp / sp.hp) + '%'; }
-  for (const p of locals) updateTame(p, dt);
+  for (const p of locals) { updateTame(p, dt); updateMining(p, dt); }
   updateAbilities(dt);
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0);
   talkPrompt.hidden = (!n && !tc && !p0.tame) || quests.dlg.open;
@@ -841,13 +841,16 @@ function makeHud(p) {
 const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
 // The hotbar only ever holds torches (held to light the way).
-const onBar = id => id === BID.Torch; // (the hotbar only ever holds torches)
+const onBar = id => id > 0 && !!blockById(id); // (any block you carry)
 // The Homestone (slot 2): tap it (or press 2) and you're back in the White City, facing Thrain. Not a block.
 const HOMESTONE = -7;
 const HOMESTONE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><radialGradient id="g" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#bff4ff"/><stop offset=".55" stop-color="#3fb6e8"/><stop offset="1" stop-color="#1a4a7a"/></radialGradient></defs><ellipse cx="16" cy="18" rx="11" ry="12" fill="url(#g)" stroke="#0e2a44" stroke-width="1.5"/><path d="M12 22v-7l4-4 4 4v7z" fill="#fff" opacity=".9"/><rect x="15" y="17" width="2" height="5" fill="#3fb6e8"/></svg>');
-function loadHotbar() {
-  // Slot 1 is always your torch (it never burns out), slot 2 the Homestone; the rest are empty for now.
-  return [BID.Torch, HOMESTONE, 0, 0, 0, 0, 0, 0, 0];
+function loadHotbar(slot) {
+  // Slot 1 is always your torch (it never burns out), slot 2 the Homestone; 3 to 9 hold the blocks you carry.
+  let ids = null; try { ids = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.' + slot)); } catch (e) { /* ignore */ }
+  const out = [BID.Torch, HOMESTONE, 0, 0, 0, 0, 0, 0, 0];
+  if (Array.isArray(ids)) for (let i = 2; i < HOTBAR_SIZE; i++) if (ids[i] > 0 && onBar(ids[i]) && ids[i] !== BID.Torch) out[i] = ids[i];
+  return out;
 }
 function saveHotbar(p) { try { localStorage.setItem('skyforge.wilds.hotbar.v2.' + p.slot, JSON.stringify(p.favs)); } catch (e) { /* ignore */ } }
 function renderHotbar(p) {
@@ -885,7 +888,7 @@ function giveBlocks(list) {
     inv.add(id, n);
     for (const p of locals) {
       if (p.favs.includes(id)) continue;
-      const k = p.favs.findIndex(f => !f || !inv.count(f));
+      const k = p.favs.findIndex((f, i) => i >= 2 && (!f || !inv.count(f)));
       if (k >= 0) { p.favs[k] = id; saveHotbar(p); }
     }
   }
@@ -1150,6 +1153,23 @@ function goCity(p) {
     fi.addEventListener('change', () => { const f = fi.files[0]; fi.value = ''; if (!f) return;
       if (!confirm('Load this save? It replaces your current progress and builds in this browser (export first if you want to keep them).')) return;
       importSave(f).then(() => location.reload()).catch(e => toast(e.message || 'Could not load that save')); }); }
+  // 🧱 Blocks: everything you carry; tap one to put it on your hotbar (in the slot you have selected, from 3 to 9,
+  // or the first free one).
+  { const panel = document.getElementById('blocksPanel');
+    const fill = () => {
+      const list = [...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).sort((a, b) => b[1] - a[1]);
+      panel.innerHTML = list.length ? list.map(([id, n]) => `<button type="button" data-id="${id}"><img src="${blockById(id).icon}" alt=""><span>${blockById(id).name}</span><b>×${n}</b></button>`).join('')
+        : '<div class="none">Nothing yet: hold attack on a block to mine it.</div>';
+      for (const el of panel.querySelectorAll('button')) {
+        const go = e => { e.preventDefault(); e.stopPropagation(); const p = locals[0], id = Number(el.dataset.id);
+          let k = p.favs.indexOf(id);
+          if (k < 0) { k = p.favIdx >= 2 ? p.favIdx : p.favs.findIndex((f, i) => i >= 2 && (!f || !inv.count(f))); if (k < 0) k = HOTBAR_SIZE - 1; p.favs[k] = id; saveHotbar(p); }
+          selectSlot(p, k, true); refreshHotbars(); toast(`${blockById(id).name} in slot ${k + 1}`); };
+        el.addEventListener('click', go); el.addEventListener('touchend', go);
+      }
+    };
+    tapBtn('blocksBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('blocksBtn').textContent = panel.hidden ? '🧱 Blocks' : '🧱 Blocks ▴'; });
+  }
   tapBtn('helpBtn', () => { const d = overlay.querySelector('details.controls'); d.open = !d.open; if (d.open) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
   if (cb) {
@@ -1301,7 +1321,71 @@ function raycast(cam, reach = CFG.reach) {
 }
 let noticeT = 0;
 function notice(msg) { const now = performance.now(); if (now - noticeT < 900) return; noticeT = now; toast(msg); }
-// Click: a sword blow when a foe is near. (There's no building or digging; the only block a click meets is the sealed door.)
+// --- Mining (the overhaul, phase A): hold attack on a block and it cracks, then breaks, and you get it. ---------
+// How long a block takes by hand (seconds); tools (phase B) divide it, the Mining skill shortens it.
+const HARD = { grass: 0.6, terrain: 0.8, sand: 0.5, gravel: 0.6, snow: 0.3, wood: 1.5, bark: 1.5, fabric: 0.4, roofing: 1.2, plaster: 1.5,
+  floor: 1.5, tiles: 1.8, rock: 2.5, cobblestone: 2.2, sandstone: 2, brick: 2.5, wall: 2.5, concrete: 3, asphalt: 2.5, metal: 5, moon: 2, other: 1.5 };
+function hardness(id) {
+  const b = blockById(id); if (!b) return 1;
+  const n = b.name;
+  if (/Ore$/.test(n)) return 4;
+  if (/Obsidian/.test(n)) return 15;
+  if (b.shape === 'cross') return 0.15; // (plants)
+  if (/Leaves|Foliage|Hedge/.test(n)) return 0.35;
+  if (b.cat && HARD[b.cat] != null) return HARD[b.cat];
+  if (/Dirt|Grass|Sand|Gravel|Clay|Snow|Soil|Mud/.test(n)) return 0.6;
+  if (/Log|Wood|Plank|Tree|Bookshelf|Crate/.test(n)) return 1.5;
+  if (/Glass|Ice|Wool|Lamp|Light|Torch/.test(n)) return 0.5;
+  if (/Block$|Steel|Iron|Copper|Bronze|Gold|Tin|Diamond/.test(n)) return 5;
+  return 2.5;
+}
+const toolPower = () => 1; // (bare hands, until tools are crafted)
+const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).chest) || (!quests.unlocked && sealedSet.has(`${x},${y},${z}`));
+// What a broken block gives you: itself, mostly. Stone breaks into cobblestone, grass into dirt; plants and leaves into
+// nothing yet (sticks and seeds come with crafting).
+function dropOf(id) {
+  const b = blockById(id); if (!b) return 0;
+  if (b.variantOf) return b.variantOf;
+  if (id === BID.Stone) return BID.Cobblestone;
+  if (b.name === 'Grass' || b.name === 'Snowy Grass' || b.name === 'Dry Grass') return BID.Dirt;
+  if (b.shape === 'cross' || b.shape === 'liquid' || /Leaves|Foliage|Hedge/.test(b.name)) return 0;
+  return id;
+}
+const crackMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
+const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), crackMat); crack.visible = false; crack.renderOrder = 3; scene.add(crack);
+let touchMine = false;
+function updateMining(p, dt) {
+  const held = !!(p.mineMouse || p.padMine || (p.slot === 0 && touchMine)), t = p.target;
+  const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
+  if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && c.pos.distanceTo(p.pos) < 8)) return stop();
+  if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
+  const key = `${t.x},${t.y},${t.z}`;
+  if (!p.mine || p.mine.key !== key) p.mine = { key, t: 0, tick: 0, need: hardness(t.id) / toolPower(p) / (1 + 0.6 * skills.f('mining')) };
+  const m = p.mine; m.t += dt;
+  if ((m.tick -= dt) <= 0) { m.tick = 0.28; sfx('tap'); }
+  const f = Math.min(1, m.t / m.need);
+  if (p.slot === 0) { crack.visible = true; crack.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); crack.scale.setScalar(1 - 0.05 * f); crackMat.opacity = 0.12 + 0.5 * f; }
+  if (m.t < m.need) return;
+  const drop = dropOf(t.id);
+  if (world.set(t.x, t.y, t.z, 0, 'local')) {
+    if (drop) giveBlocks([[drop, 1]]);
+    skills.add('mining', hardness(t.id)); sfx('break');
+  }
+  stop();
+}
+// Placing: holding a block (slot 3 to 9), right-click / LT / the 🛡 button (or E) puts one against the face you look at.
+const holdingBlock = p => !!(p.selected && p.selected !== BID.Torch && inv.count(p.selected));
+function placeBlock(p) {
+  if (!holdingBlock(p) || !p.target) return false;
+  const t = p.target, x = t.x + t.n[0], y = t.y + t.n[1], z = t.z + t.n[2], cur = world.get(x, y, z);
+  if (cur < 0 || (cur && !isWater(cur))) return false;
+  for (const q of locals) if (x + 1 > q.pos.x - 0.3 && x < q.pos.x + 0.3 && z + 1 > q.pos.z - 0.3 && z < q.pos.z + 0.3 && y + 1 > q.pos.y && y < q.pos.y + 1.8) return false; // (not inside anyone)
+  const id = p.selected;
+  if (!world.set(x, y, z, id, 'local')) return false;
+  inv.take(id); refreshHotbars(); sfx('click'); skills.add('building', 0.5);
+  return true;
+}
+// Click: a sword blow when a foe is near (mining is holding it down: see updateMining).
 function breakBlock(p) {
   if (attack(p)) return;
   if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) notice('The great door is sealed. Bring Thrain every relic first.');
@@ -1533,7 +1617,8 @@ function useAction(p) {
   if (!p.dino && dinos.nearest(p.pos, 5)) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
-  if (targetIsChest(p)) openChest(p);
+  if (targetIsChest(p)) { openChest(p); return; }
+  placeBlock(p);
 }
 // Taming: wear a wild dinosaur down (a raptor below a quarter of its health, the tyrannosaurus below a sixth), then
 // stay beside it for two seconds (E / A / tap). It joins your dinosaurs. Being hit or walking off breaks it.
@@ -1737,13 +1822,14 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => {
   if (!running || isTouch) return;
   const p = locals[0];
-  if (document.pointerLockElement === canvas) { if (e.button === 0) breakBlock(p); if (e.button === 2) p.blockMouse = true; return; }
+  if (document.pointerLockElement === canvas) { if (e.button === 0) { breakBlock(p); p.mineMouse = true; } if (e.button === 2) { if (!placeBlock(p) && !holdingBlock(p)) p.blockMouse = true; } return; }
   if (!pointerLockFailed) { requestLock(); return; }
   // Fallback (no pointer lock): drag to look, click to act
   dragging = true; dragMoved = 0; lastX = e.clientX; lastY = e.clientY;
-  if (e.button === 2) p.blockMouse = true;
+  if (e.button === 0) p.mineMouse = true;
+  if (e.button === 2) { if (!placeBlock(p) && !holdingBlock(p)) p.blockMouse = true; }
 });
-addEventListener('mouseup', e => { if (e.button === 2 && locals[0]) locals[0].blockMouse = false; if (dragging && e.button === 0 && dragMoved < 6) breakBlock(locals[0]); dragging = false; });
+addEventListener('mouseup', e => { if (e.button === 2 && locals[0]) locals[0].blockMouse = false; if (e.button === 0 && locals[0]) locals[0].mineMouse = false; if (dragging && e.button === 0 && dragMoved < 6) breakBlock(locals[0]); dragging = false; });
 addEventListener('mousemove', e => {
   if (!running) return;
   if (document.pointerLockElement === canvas) look(locals[0], e.movementX, e.movementY, 0.0022);
@@ -1802,9 +1888,9 @@ function bindBtn(id, down, up) {
 bindBtn('bJump', () => { touchJump = true; }, () => { touchJump = false; });
 let touchSneak = false, touchBlock = false, touchRun = false;
 bindBtn('bDodge', () => dodge(locals[0]));
-bindBtn('bBlock', () => { touchBlock = true; }, () => { touchBlock = false; });
+bindBtn('bBlock', () => { if (!placeBlock(locals[0]) && !holdingBlock(locals[0])) touchBlock = true; }, () => { touchBlock = false; }); // (holding a block: it places it)
 bindBtn('bSneak', () => { touchSneak = !touchSneak; if (touchSneak) { touchRun = false; document.getElementById('bRun').classList.remove('on'); } toast(touchSneak ? 'Sneaking' : 'Not sneaking'); });
-bindBtn('bBreak', () => breakBlock(locals[0]));
+bindBtn('bBreak', () => { breakBlock(locals[0]); touchMine = true; }, () => { touchMine = false; }); // (hold to mine)
 bindBtn('bMenu', () => pause());
 bindBtn('bRide', () => toggleMount(locals[0]));
 // RUN: tap once to run (on foot or riding), tap again to stop. Nothing to hold down.
@@ -1897,7 +1983,10 @@ function updatePlayer(p, dt) {
     if (now[PAD.RIGHT]) { p.rightT = (p.rightT || 0) + dt; if (p.rightT > 0.6 && !p.rightDone) { p.rightDone = true; askRecall(p); } }
     else if (p.rightT) { if (!p.rightDone) toggleTorch(p); p.rightT = 0; p.rightDone = false; }
     // RT attacks, LT blocks. Hold RT to keep swinging.
-    p.blockPad = !!now[PAD.LT]; // LT: hold to block
+    // LT: hold to block, or, holding a block, place it (hold to keep placing). RT held: mine.
+    p.padMine = !!now[PAD.RT];
+    if (holdingBlock(p)) { p.blockPad = false; if (now[PAD.LT] && (pressed(PAD.LT) || p.placeCd <= 0)) { placeBlock(p); p.placeCd = pressed(PAD.LT) ? 0.35 : 0.2; } }
+    else p.blockPad = !!now[PAD.LT]; // LT: hold to block
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
     // View: tap for gear, hold for the split screen layout (two players).
     if (now[PAD.VIEW]) { p.viewT = (p.viewT || 0) + dt; if (p.viewT > 0.7 && !p.viewDone) { p.viewDone = true; toggleSplit(); } }

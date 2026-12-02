@@ -195,6 +195,11 @@
     border-radius: 10px; border: 1px solid rgba(212,175,90,0.45); background: rgba(255,255,255,0.06); color: #efe4c8; cursor: pointer; }
   .menu .mlist > button:hover { background: rgba(212,175,90,0.16); }
   .menu #setPanel { display: flex; flex-direction: column; gap: 8px; } .menu #setPanel[hidden] { display: none; }
+  .menu #blocksPanel { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; } .menu #blocksPanel[hidden] { display: none; }
+  .menu #blocksPanel button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.35);
+    background: rgba(255,255,255,0.05); color: #efe4c8; font: 700 11px system-ui; cursor: pointer; }
+  .menu #blocksPanel img { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 4px; }
+  .menu #blocksPanel .none { grid-column: 1 / -1; font: 600 13px system-ui; color: #aab4c4; text-align: center; padding: 8px; }
   .card .ptitle { display: none; font-family: 'Cinzel', Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c766; text-align: center; margin: 2px 0 4px; letter-spacing: 0.08em; }
   #overlay.paused .card .ptitle { display: block; }
   #overlay.paused .card .crest, #overlay.paused .card h1, #overlay.paused .card .orn { display: none; }
@@ -402,6 +407,8 @@
       <div class="mlist">
         <button type="button" id="skillsBtn">📈 Skills</button>
         <button type="button" id="gearBtn">🎒 Gear</button>
+        <button type="button" id="blocksBtn">🧱 Blocks</button>
+        <div id="blocksPanel" hidden></div>
         <button type="button" id="onlineBtn">🌐 Online</button>
         <button type="button" id="bindsBtn">🎮 Controls</button>
         <button type="button" id="musicBtn">♪ Music</button>
@@ -427,9 +434,9 @@
           <tr class="desk-only"><td>Mouse</td><td>Look (no need to hold a button)</td></tr>
           <tr class="desk-only"><td>← →</td><td>Turn left / right · ↑ ↓ move</td></tr>
           <tr class="desk-only"><td>Space</td><td>Jump · hold while falling to glide · swim up</td></tr>
-          <tr class="desk-only"><td>Left click</td><td>Attack (sword; your bow once you have one) · three quick hits: a heavy blow</td></tr>
-          <tr class="desk-only"><td>Right click (hold)</td><td>Block · raise it just as a blow lands to stagger the foe</td></tr>
-          <tr class="desk-only"><td>Q · T · X · G</td><td>Abilities (unlocked as your skills grow): Whirlwind · Dash Strike · Ground Slam · Fire Nova</td></tr>
+          <tr class="desk-only"><td>Left click</td><td>Hold on a block: mine it (it goes on your hotbar) · near a foe: attack</td></tr>
+          <tr class="desk-only"><td>Right click</td><td>Holding a block (slots 3–9): place it · otherwise hold to block</td></tr>
+                    <tr class="desk-only"><td>Q · T · X · G</td><td>Abilities (unlocked as your skills grow): Whirlwind · Dash Strike · Ground Slam · Fire Nova</td></tr>
           <tr class="desk-only"><td>R</td><td>Dodge roll: you slip through blows for a moment, and your next hit is stronger</td></tr>
           <tr class="desk-only"><td>E</td><td>Talk to Thrain · open a treasure chest</td></tr>
           <tr class="desk-only"><td>C / Ctrl / Shift</td><td>Sneak (hold) · sink in water</td></tr>
@@ -445,10 +452,10 @@
           <tr class="touch-only"><td>D-pad (bottom left)</td><td>Move · slide for diagonals</td></tr>
           <tr class="touch-only"><td>Drag anywhere else</td><td>Look around</td></tr>
           <tr class="touch-only"><td>JUMP</td><td>Jump · hold while falling to glide</td></tr>
-          <tr class="touch-only"><td>⚔</td><td>Attack</td></tr>
+          <tr class="touch-only"><td>⚔</td><td>Hold on a block: mine it · near a foe: attack</td></tr>
           <tr class="touch-only"><td>🌪 ⚡ 💥 🔥</td><td>Abilities: tap the small icons on the right edge (each appears once your skills unlock it)</td></tr>
           <tr class="touch-only"><td>🌀</td><td>Dodge roll</td></tr>
-          <tr class="touch-only"><td>🛡</td><td>Block (hold) · raise it just as a blow lands to stagger the foe</td></tr>
+          <tr class="touch-only"><td>🛡</td><td>Holding a block (slots 3–9): place it · otherwise hold to block</td></tr>
           <tr class="touch-only"><td>SNEAK</td><td>Sneak on / off</td></tr>
           <tr class="touch-only"><td>RIDE</td><td>Get on or off your dinosaur (shows once you have one)</td></tr>
           <tr class="touch-only"><td>Messages</td><td>Tap "Talk to Thrain" or a chest's message to use it</td></tr>
@@ -465,7 +472,7 @@
           <tr><td>B</td><td>Dodge roll · in water: hold to sink · in menus: back</td></tr>
           <tr><td>X</td><td>Get on or off your dinosaur (stand next to it)</td></tr>
           <tr><td>Y</td><td>Skills</td></tr>
-          <tr><td>RT</td><td>Attack (hold to keep swinging; your bow once you have one)</td></tr>
+          <tr><td>RT</td><td>Hold on a block: mine it · near a foe: attack · LT: holding a block (slots 3–9), place it</td></tr>
           <tr><td>LT</td><td>Block (hold) · time it just as a blow lands to stagger the foe</td></tr>
           <tr><td>LB / RB</td><td>Abilities: Whirlwind / Dash Strike</td></tr>
           <tr><td>D-pad ↑ / ↓</td><td>Abilities: Ground Slam / Fire Nova</td></tr>

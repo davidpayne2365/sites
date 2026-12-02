@@ -193,6 +193,11 @@ sand, tungsten ore. Later: machine faces, conveyor belts (animated), pipes, wire
 - World edits already save per chunk; move them into IndexedDB (Phase 0).
 - The chunk worker adds ore veins; `paths_pre` is unaffected (no terrain shape change).
 
+**Progress:** ore veins (coal, copper, iron, gold, diamond) ✔ · mining by holding attack, hardness by material ✔ ·
+drops (stone → cobblestone, grass → dirt) ✔ · hotbar slots 3–9 hold blocks ✔ · placing (right click / LT / 🛡 / E) ✔ ·
+🧱 Blocks list on the pause menu ✔ · Mining and Building skills ✔. Still to do: items that aren't blocks (flint, sticks,
+raw ore), stack limits and a 40-slot inventory, chests you can fill, rotation, tool tiers (with Phase B).
+
 **Done when:** you can mine everything, carry stacks, build a house from what you mined, and it's saved.
 
 ---

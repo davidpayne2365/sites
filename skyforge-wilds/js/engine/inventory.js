@@ -14,7 +14,7 @@ export class Inventory {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { /* ignore */ }
     if (!s) { this.blocks.set(BID.Torch, 1); return; }
-    for (const [id, n] of s.blocks || []) if (id === BID.Torch && blockById(id) && n > 0) this.blocks.set(id, n); // (torches are the only blocks you carry)
+    for (const [id, n] of s.blocks || []) if (blockById(id) && n > 0) this.blocks.set(id, Math.min(n, 9999)); // (every block you've mined)
     this.items = new Set(s.items || []);
     this.torchT = s.torchT > 0 ? s.torchT : TORCH_TIME;
     this.blocks.set(BID.Torch, 1); // (your torch never burns out now: you always have just the one)
