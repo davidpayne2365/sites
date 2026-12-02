@@ -20,6 +20,8 @@ const GEAR = [['steel_sword', 'a Steel Sword', 'cuts deeper'], ['chainmail', 'Ch
   ['dwarfplate', 'Dwarven Plate', 'take less than half the harm'], ['heart', 'the Heart of the Mountain', '+50 health']];
 const SAVE = 'skyforge.wilds.quests.v2';
 
+import { SURVIVAL } from './mode.js';
+
 export class Quests {
   constructor({ scene, seed, inv, hooks }) {
     Object.assign(this, { scene, seed, inv, hooks });
@@ -28,17 +30,17 @@ export class Quests {
     if (!this.state) this.state = { step: 0, phase: 'offer' }; // phase: offer / go / got, then final-offer / final-go / final-got / done
     const L = { name: THRAIN.name, role: THRAIN.role };
     const x = Math.cos(THRAIN.angle) * 27, z = Math.sin(THRAIN.angle) * 27, root = makeBody(THRAIN.look);
-    root.position.set(x, CITY_H, z); scene.add(root);
-    this.npcs = [{ i: 0, L, root, x, z, phase: 0 }];
+    root.position.set(x, CITY_H, z); if (!SURVIVAL) scene.add(root); // (set aside for the overhaul)
+    this.npcs = SURVIVAL ? [] : [{ i: 0, L, root, x, z, phase: 0 }];
     // A big glowing ! (a quest to take) or ? (something to hand in) over his head, so he's easy to find.
     const cv = document.createElement('canvas'); cv.width = cv.height = 128;
     this.markCv = cv; this.markTex = new THREE.CanvasTexture(cv); this.markTex.colorSpace = THREE.SRGBColorSpace; this.markSym = '';
     this.mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.markTex, depthTest: false }));
-    this.mark.scale.set(2.2, 2.2, 1); this.mark.position.set(x, CITY_H + 3.4, z); this.mark.renderOrder = 5; scene.add(this.mark);
+    this.mark.scale.set(2.2, 2.2, 1); this.mark.position.set(x, CITY_H + 3.4, z); this.mark.renderOrder = 5; if (!SURVIVAL) scene.add(this.mark);
     this.dlg = this.makeDialog(); this.obj = this.makeObjective(); this.objT = 0;
   }
   save() { try { localStorage.setItem(SAVE, JSON.stringify(this.state)); } catch (e) { /* ignore */ } }
-  get unlocked() { return this.state.phase.startsWith('final') || this.state.phase === 'done'; }
+  get unlocked() { if (SURVIVAL) return true; return this.state.phase.startsWith('final') || this.state.phase === 'done'; }
   // Every place, nearest the city first: castles and smaller places (at their gate), dwarven halls, forges and deep
   // gates (inside, where the warlord waits), and the mountain summits.
   plan() {
@@ -67,6 +69,7 @@ export class Quests {
   }
   // Where the boss is waiting right now (for the creatures to place).
   targets() {
+    if (SURVIVAL) return [];
     const s = this.state;
     if (s.phase === 'go') { const t = this.steps[s.step]; return [{ key: t.key, x: t.x, z: t.z, y: t.y, item: t.item, kind: t.kind, t: s.step / this.steps.length }]; }
     if (s.phase === 'final-go') { const g = sealedGate(this.seed); if (g) return [{ key: 'final', x: g.inside[0], z: g.inside[2], y: g.inside[1], item: 'the Skyforge Hammer', king: true }]; }
@@ -74,6 +77,7 @@ export class Quests {
   }
   // Where the compass should point: Thrain when there's a quest to take or hand in, else the quest's place.
   compassTarget() {
+    if (SURVIVAL) return null;
     const s = this.state, n = this.npcs[0];
     if (s.phase === 'go') { const t = this.steps[s.step]; return { x: t.x, z: t.z, label: t.place }; }
     if (s.phase === 'final-go') { const g = sealedGate(this.seed); return g && { x: g.inside[0], z: g.inside[2], label: 'The Skyforge' }; }
@@ -152,6 +156,7 @@ export class Quests {
     el.hidden = true; document.body.appendChild(el); return el;
   }
   update(dt, players) {
+    if (SURVIVAL) return;
     for (const n of this.npcs) {
       let best = null, bd = 10; for (const p of players) { const d = Math.hypot(p.pos.x - n.x, p.pos.z - n.z); if (d < bd) { bd = d; best = p; } }
       if (best) n.root.rotation.y = Math.atan2(-(best.pos.x - n.x), -(best.pos.z - n.z));

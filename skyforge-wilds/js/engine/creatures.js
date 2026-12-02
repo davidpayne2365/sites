@@ -2,6 +2,7 @@
 // files to download). Camps guard the gates of the valley's places, tougher the farther you go from the city; quest
 // bosses wait at their quest's target. Only creatures near a player exist and think, so far-off camps cost nothing.
 import * as THREE from 'three';
+import { SURVIVAL } from '../mode.js';
 import { siteOf, groundY, mountSites } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
 import { placeName } from '../gen/util.js';
@@ -286,6 +287,7 @@ export class Creatures {
   }
   removeGuards(c) { const col = c.cx + ',' + c.cz; for (const [k, g] of this.guards) if (g.col === col) this.guards.delete(k); }
   manage(players) {
+    if (SURVIVAL) return; // (every enemy set aside for the overhaul)
     const want = new Map();
     for (const p of players) for (const k of this.campsNear(p.pos.x, p.pos.z)) if (Math.hypot(k.x - p.pos.x, k.z - p.pos.z) < 70) want.set(k.key, k);
     for (const g of this.guards.values()) if (players.some(p => Math.hypot(g.x - p.pos.x, g.z - p.pos.z) < 150)) want.set(g.key, g);

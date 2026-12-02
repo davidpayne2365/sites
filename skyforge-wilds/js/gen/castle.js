@@ -7,6 +7,7 @@
 //   towers    — a cluster of tall towers joined by bridges high above the ground
 //   ruins     — a crumbling, overgrown castle swallowed by the labyrinth
 //   sky       — a castle on a rock spire you climb by a spiral path, or on a floating island reached by a stair tower
+import { SURVIVAL } from '../mode.js';
 import { RNG, GROUND, hash, hashf, mix, fbm2, placeName, siteKey } from './util.js';
 import { B, tree, bush, monument, fountain, well, brazier, chestId, flowerBed, chandelier, plantFor, statue, plantIds } from './decor.js';
 import { facingOf } from '../blocks.js';
@@ -594,6 +595,17 @@ function building(T, o) {
       }
     }
   }
+  // The overhaul: one open hall per floor (the walls between rooms come down; floors and stairs stay).
+  if (SURVIVAL) for (let L = L0; L <= Ltop; L++) {
+    const y = yOf(L), pr = [...present[L]].map(id => rooms[id]);
+    const inn = (x, z) => pr.some(r => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+    for (let x = ix0; x <= ix1; x++) for (let z = iz0; z <= iz1; z++) {
+      if (inn(x, z)) continue;
+      if ((inn(x - 1, z) && inn(x + 1, z)) || (inn(x, z - 1) && inn(x, z + 1)) || (inn(x - 1, z - 1) && inn(x + 1, z + 1) && inn(x - 1, z + 1) && inn(x + 1, z - 1))) {
+        T.fill(x, y, z, x, y + LH - 2, z, 0); T.set(x, y - 1, z, floorM);
+      }
+    }
+  }
   // Windows in the outer walls (not near inner walls or corners).
   const innerLinesX = new Set(), innerLinesZ = new Set();
   for (const r of rooms) { innerLinesX.add(r.x0 - 1); innerLinesX.add(r.x1 + 1); innerLinesZ.add(r.z0 - 1); innerLinesZ.add(r.z1 + 1); }
@@ -608,8 +620,8 @@ function building(T, o) {
       if (r.x1 === ix1) for (let z = r.z0 + 2; z <= r.z1 - 2; z += step) win(x1 - et + 1, z, x1, z);
     }
   }
-  // Doors.
-  for (const d of doors) {
+  // Doors (none in an open hall).
+  for (const d of SURVIVAL ? [] : doors) {
     const y = yOf(d.L), e = d.e;
     if (d.open) {
       // Remove the wall, leaving pillars at the ends and arches in between.
@@ -660,6 +672,7 @@ function building(T, o) {
   }
   for (let L = L0; L <= Ltop; L++) for (const id of present[L]) {
     const r = rooms[id], ctx = roomCtx(L, r);
+    if (SURVIVAL) { lightRoom(ctx); continue; } // (empty halls: lights only, no furniture, chests or guards)
     furnish(ctx);
     lightRoom(ctx);
     // Treasure.
