@@ -38,7 +38,9 @@ export const ITEMS = {
   jet: { name: 'Jet fighter', img: 'ours/items/jet' },
   raft: { name: 'Raft', img: 'ours/items/raft' },                         // boats: put them on water (right click / PLACE)
   sail_boat: { name: 'Sail boat', img: 'ours/items/sail_boat' },
-  motor_boat: { name: 'Motor boat', img: 'ours/items/motor_boat' },                    // put it down on flat ground (right click / PLACE)
+  motor_boat: { name: 'Motor boat', img: 'ours/items/motor_boat' },
+  mine_cart: { name: 'Mine cart', img: 'ours/items/mine_cart' },             // put it on a rail (right click / PLACE)
+  locomotive: { name: 'Locomotive', img: 'ours/items/locomotive' },                    // put it down on flat ground (right click / PLACE)
   flint_pick: { name: 'Flint pickaxe', img: 'ours/items/flint_pick', tool: 'pick', power: 2, uses: 80 },
   flint_axe: { name: 'Flint axe', img: 'ours/items/flint_axe', tool: 'axe', power: 2, uses: 80 },
   flint_shovel: { name: 'Flint shovel', img: 'ours/items/flint_shovel', tool: 'shovel', power: 2, uses: 80 },
@@ -68,6 +70,9 @@ export const RECIPES = [
   { makes: { block: 'Wood Table Large', n: 1 }, needs: [{ item: 'wood', n: 6 }] },
   { makes: { item: 'raft', n: 1 }, needs: [{ item: 'wood', n: 6 }, { item: 'fiber', n: 4 }] },
   { at: 'workbench', age: 2, makes: { item: 'sail_boat', n: 1 }, needs: [{ item: 'wood', n: 10 }, { item: 'wool', n: 4 }, { item: 'copper_ingot', n: 2 }] },
+  { at: 'workbench', age: 3, makes: { block: 'Rail', n: 8 }, needs: [{ item: 'iron_ingot', n: 1 }, { item: 'stick', n: 2 }] },
+  { at: 'workbench', age: 3, makes: { item: 'mine_cart', n: 1 }, needs: [{ item: 'iron_ingot', n: 5 }] },
+  { at: 'workbench', age: 4, makes: { item: 'locomotive', n: 1 }, needs: [{ item: 'iron_ingot', n: 12 }, { item: 'iron_gear', n: 6 }, { item: 'copper_ingot', n: 4 }] },
   { at: 'workbench', age: 5, makes: { item: 'motor_boat', n: 1 }, needs: [{ item: 'iron_ingot', n: 10 }, { item: 'iron_gear', n: 4 }, { item: 'circuit', n: 2 }] },
   { at: 'workbench', makes: { block: 'Bookshelf', n: 1 }, needs: [{ item: 'wood', n: 6 }, { item: 'stick', n: 3 }] },
   { at: 'workbench', makes: { item: 'stone_tablet', n: 1 }, needs: [{ item: 'stone', n: 4 }, { item: 'flint', n: 2 }, { item: 'stick', n: 2 }] },

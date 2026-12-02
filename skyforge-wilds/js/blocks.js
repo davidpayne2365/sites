@@ -318,6 +318,10 @@ BLOCKS.push( // (more: underground belts, water, the Spark Age; added last again
   { name: 'Generator', group: 'factory', faces: { side: 'ours/generator_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
   { name: 'Electric Smelter', group: 'factory', faces: { side: 'ours/esmelter_side', top: 'ours/machine_side', bottom: 'ours/machine_side' } },
   { name: 'Electric Drill', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/edrill_top', bottom: 'ours/machine_side' } },
+  // Rails (mine carts and trains ride on them): two blocks, the rails running north-south or east-west (placed by which
+  // way you face; the east-west one is a hidden variant of the other).
+  { name: 'Rail', group: 'factory', faces: { side: 'ours/rail_side', top: 'ours/rail_top', bottom: 'ours/rail_side' }, shape: 'slab' },
+  { name: 'Rail EW', hidden: true, group: 'factory', faces: { side: 'ours/rail_side', top: 'ours/rail_top_ew', bottom: 'ours/rail_side' }, shape: 'slab' },
 );
 
 // Face index of the front for each facing (it points back toward the player who placed it).
@@ -335,6 +339,7 @@ BLOCKS.forEach((b, i) => {
   b.dim = b.shape === 'liquid' ? 2 : b.render === 'cutout' && b.shape === 'cube' ? 1 : 0;
 });
 BLOCKS.forEach(b => { if (b.variants) b.variants = b.variants.map(v => v.id); if (b.variantOf && typeof b.variantOf === 'object') b.variantOf = b.variantOf.id; });
+{ const rail = BLOCKS.find(b => b.name === 'Rail'), ew = BLOCKS.find(b => b.name === 'Rail EW'); ew.variantOf = rail.id; }
 export const blockById = id => BLOCKS[id - 1];
 export const BID = {}; BLOCKS.forEach(b => { if (!(b.name in BID) && !b.retired) BID[b.name] = b.id; });
 // Retired ids load as their replacement.

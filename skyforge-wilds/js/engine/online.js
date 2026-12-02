@@ -198,7 +198,7 @@ export function createOnline(ctx) {
   // Ten times a second: where you are (and, hosting, the foes near each of the others).
   O.tick = (p, s) => {
     if (!O.active()) return;
-    const m = { t: 'p', id: me, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(2), pitch: +s.pitch.toFixed(2), d: p.dino ? p.dino.sp : -1, v: p.jet ? 'jet' : p.boat ? p.boat.kind : '', va: p.jet ? [+p.jet.yaw.toFixed(2), +p.jet.pitch.toFixed(2), +p.jet.roll.toFixed(2)] : p.boat ? [+p.boat.yaw.toFixed(2), 0, 0] : 0, hp: Math.ceil(p.hp || 0), sn: p.sneaking ? 1 : 0, bz: ctx.busy(p) ? 1 : 0 };
+    const m = { t: 'p', id: me, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(2), pitch: +s.pitch.toFixed(2), d: p.dino ? p.dino.sp : -1, v: p.jet ? 'jet' : p.boat ? p.boat.kind : p.cart ? p.cart.kind : '', va: p.jet ? [+p.jet.yaw.toFixed(2), +p.jet.pitch.toFixed(2), +p.jet.roll.toFixed(2)] : p.boat ? [+p.boat.yaw.toFixed(2), 0, 0] : p.cart ? [+p.cart.yaw.toFixed(2), 0, 0] : 0, hp: Math.ceil(p.hp || 0), sn: p.sneaking ? 1 : 0, bz: ctx.busy(p) ? 1 : 0 };
     if (O.isHost() && O.proxies.size) m.f = creatures.snap([...O.proxies.values()].map(q => q.pos));
     if (O.isHost() && O.proxies.size && ctx.factory && (O.fsT = (O.fsT || 0) + 1) % 5 === 0) m.fs = ctx.factory.snap([...O.proxies.values()].map(q => q.pos)); // (machines: twice a second)
     if ((O.slow = (O.slow || 0) + 1) % 20 === 0) { // every two seconds: the sky (hosting) and your parked dinosaurs

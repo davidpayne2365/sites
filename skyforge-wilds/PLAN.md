@@ -476,6 +476,8 @@ least one of each plan, and use harvesters to gather.
 
 ### E1. On the ground and the water
 - **Mine carts** (Age 3), **trains** (Age 4: locomotive, wagons, stations, signals, schedules).
+  **Progress:** rails (Iron Age, laid the way you face, bends and one-block slopes), mine cart (Iron Age), locomotive
+  (Steam Age, burns coal) ✔: drive forward / back along the track, packing up, online ✔. Still to do: wagons, stations, signals.
 - **Boats:** raft (Age 1), sail boat (Age 2), steam boat (Age 4), motor boat (Age 5).
   **Progress:** raft (by hand), sail boat (Copper Age), motor boat (Spark Age, burns coal or charcoal) ✔: put on water,
   RIDE gets in, steer where you look; hold MINE on a parked jet or boat to pack it up ✔ · online: others see your jet or boat ✔. Still to do: steam boat.
