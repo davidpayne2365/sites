@@ -47,7 +47,25 @@ export class Factory {
     for (const m of [this.arrows, this.armArrows, this.items]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
     this.items.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(6000 * 3), 3);
     this.tmp = new THREE.Object3D(); this.col = new THREE.Color();
-    this.ready = store.get(KEY).then(s => { for (const e of (s || [])) if (e && TYPES[blockById(e.id)?.name]) this.map.set(`${e.x},${e.y},${e.z}`, e); this.dirty = true; });
+    this.puppet = false; // (online, joined: the host's game runs the machines; this one only shows them)
+    this.reload();
+  }
+  reload() { this.map.clear(); this.dirty = true; this.ready = store.get(KEY).then(s => { for (const e of (s || [])) if (e && TYPES[blockById(e.id)?.name]) this.map.set(`${e.x},${e.y},${e.z}`, e); this.dirty = true; this.powerT = 0; }); }
+  // Online, hosting: the machines near any of these spots, small enough to send twice a second.
+  snap(pts) {
+    const out = [], r = v => Math.round(v * 100) / 100;
+    for (const e of this.map.values()) if (pts.some(p => Math.abs(p.x - e.x) < 64 && Math.abs(p.z - e.z) < 64))
+      out.push([e.x, e.y, e.z, e.id, e.d, e.items.map(i => [i.k, r(i.p)]), e.hand, e.r, e.fuel, e.out.length, r(e.sat || 0), r(e.water || 0), e.burn > 0 ? 1 : 0, e.buf, Object.values(e.ore || {}).reduce((a, b) => a + b, 0)]);
+    return out;
+  }
+  // Online, joined: the host's machines replace these, all round where you are.
+  applySnap(list, cx, cz) {
+    for (const [k, e] of this.map) if (Math.abs(e.x - cx) < 64 && Math.abs(e.z - cz) < 64) this.map.delete(k);
+    for (const [x, y, z, id, d, items, hand, r, fuel, outN, sat, water, burn, buf, oreN] of list) {
+      const t = this.typeOf(id); if (!t) continue;
+      this.map.set(`${x},${y},${z}`, { id, t, d, x, y, z, items: (items || []).map(([k, p]) => ({ k, p })), hand, r, fuel, out: new Array(outN | 0).fill(null), sat, water, burn, buf, ore: oreN ? { shown: oreN } : {}, in: {}, timer: 0, rr: 0 });
+    }
+    this.dirty = true;
   }
   typeOf(id) { const b = blockById(id); return b ? TYPES[b.name] || null : null; }
   at(x, y, z) { return this.map.get(`${x},${y},${z}`); }
@@ -61,6 +79,7 @@ export class Factory {
   remove(x, y, z) {
     const key = `${x},${y},${z}`, e = this.map.get(key); if (!e) return [];
     this.map.delete(key); this.dirty = true; this.saveT = 1;
+    if (this.puppet) return []; // (the host's game has what was in it)
     const got = [];
     for (const it of e.items) got.push(it.k);
     for (const [k, n] of Object.entries(e.ore)) for (let i = 0; i < n; i++) got.push(k);
@@ -189,7 +208,7 @@ export class Factory {
   }
   update(dt) {
     this.acc += dt; let n = 0;
-    while (this.acc >= STEP && n++ < 5) { this.acc -= STEP; this.step(STEP); }
+    while (!this.puppet && this.acc >= STEP && n++ < 5) { this.acc -= STEP; this.step(STEP); }
     if (this.saveT > 0 && (this.saveT -= dt) <= 0) this.save();
     this.arrowTex.offset.y = (this.arrowTex.offset.y + dt * SPEED / 0.8) % 1;
     this.draw();
@@ -214,7 +233,7 @@ export class Factory {
     }
     this.items.count = c; this.items.instanceMatrix.needsUpdate = true; if (this.items.instanceColor) this.items.instanceColor.needsUpdate = true;
   }
-  save() { store.set(KEY, [...this.map.values()]); }
+  save() { if (!this.puppet) store.set(KEY, [...this.map.values()]); } // (joined: the host's machines aren't saved as yours)
   // What a machine is doing, for the message when you look at it.
   describe(e) {
     const pw = DRAW[e.t] ? (e.sat >= 0.99 ? ' · powered' : e.sat > 0 ? ` · ${Math.round(e.sat * 100)}% power` : ' · no power') : '';

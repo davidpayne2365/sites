@@ -84,6 +84,7 @@ export function createOnline(ctx) {
   function rescale() { if (ctx.scale) ctx.scale(O.isHost() ? 1 + O.peers.size : 1); }
   // Back to a game of your own: no copies of someone else's foes, no one else's avatar.
   function cleanup() {
+    if (ctx.factory && ctx.factory.puppet) { ctx.factory.puppet = false; ctx.factory.reload(); } // (your own machines back)
     for (const id of [...O.peers.keys()]) dropPeer(id, true);
     if (ctx.sky) ctx.sky.follow(false);
     if (ctx.scale) ctx.scale(1);
@@ -94,12 +95,13 @@ export function createOnline(ctx) {
     const p = O.peers.get(id); if (!p) return;
     clearTimeout(p.awayT);
     O.peers.delete(id); O.proxies.delete(id); remotePlayers.remove(id); showDinos(id, []);
-    if (id === O.hostId && O.role === 'guest') { O.hostId = null; if (ctx.sky) ctx.sky.follow(false); creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); toast('The host left: your world runs its own foes again'); setStatus(`In ${O.room}: the host left`); }
+    if (id === O.hostId && O.role === 'guest') { O.hostId = null; if (ctx.factory) { ctx.factory.puppet = false; ctx.factory.reload(); } if (ctx.sky) ctx.sky.follow(false); creatures.puppet = false; creatures.netHit = null; creatures.netFx = null; creatures.clearPuppets(); toast('The host left: your world runs its own foes again'); setStatus(`In ${O.room}: the host left`); }
     else if (!quiet) toast(`${p.name} left`);
     rescale(); O.onChange();
   }
   function becomeGuestOf(id) {
     O.hostId = id;
+    if (ctx.factory) ctx.factory.puppet = true;
     creatures.clearPuppets(); creatures.puppet = true;
     creatures.netHit = (c, dmg, kx, kz, st, ir, dot) => send({ t: 'hit', to: O.hostId, n: c.nid, dmg, kx, kz, st, ir, dot });
     creatures.netFx = (c, fx) => send({ t: 'fx', to: O.hostId, n: c.nid, ...fx });
@@ -141,6 +143,7 @@ export function createOnline(ctx) {
       px.pos.set(m.x, m.y, m.z); px.hp = m.hp ?? 1; px.sneaking = !!m.sn; px.busy = !!m.bz;
       if (m.f && O.isGuest() && m.id === O.hostId) creatures.applySnap(m.f);
       if (m.sky && O.isGuest() && m.id === O.hostId && ctx.sky) ctx.sky.set(m.sky); // (the host's time of day and weather)
+      if (m.fs && O.isGuest() && m.id === O.hostId && ctx.factory && locals[0]) ctx.factory.applySnap(m.fs, locals[0].pos.x, locals[0].pos.z); // (the host's machines)
       if (m.pd) showDinos(m.id, m.pd);
       if (Array.isArray(m.qt)) peer.qt = m.qt.slice(0, 3).filter(b => b && typeof b.key === 'string').map(b => ({ key: b.key.slice(0, 40), x: +b.x || 0, z: +b.z || 0, y: b.y == null ? undefined : +b.y, item: String(b.item || '').slice(0, 60), kind: b.kind, t: +b.t || 0, king: !!b.king }));
       if (O.teleport && m.id === O.hostId && locals[0]) { O.teleport = false; locals[0].pos.set(m.x + 1.5, m.y + 0.5, m.z + 1.5); locals[0].vel.set(0, 0, 0); toast(`You join ${peer.name}`); }
@@ -150,6 +153,14 @@ export function createOnline(ctx) {
     const foe = n => creatures.list.find(c => c.nid === n && c.hp > 0);
     if (m.t === 'hit' && O.isHost()) { const c = foe(m.n); if (c) { c.lastHitBy = m.id; creatures.hit(c, +m.dmg || 0, +m.kx || 0, +m.kz || 0, +m.st || 0, m.ir !== false, !!m.dot); } return; }
     if (m.t === 'fx' && O.isHost()) { const c = foe(m.n); if (c) { if (m.burn) c.burn = { t: +m.burn.t || 3, dps: +m.burn.dps || 1 }; if (m.slow) c.slowT = Math.max(c.slowT || 0, +m.slow); } return; }
+    // Joined players' work on the host's machines: placing, taking away, loading, setting a recipe.
+    if (ctx.factory && O.isHost()) {
+      const F = ctx.factory;
+      if (m.t === 'fp') { F.place(m.x | 0, m.y | 0, m.z | 0, m.id | 0, (m.d | 0) & 3); return; }
+      if (m.t === 'fr') { F.remove(m.x | 0, m.y | 0, m.z | 0); return; }
+      if (m.t === 'fa') { F.accept(m.x | 0, m.y | 0, m.z | 0, typeof m.k === 'number' ? m.k : String(m.k)); return; }
+      if (m.t === 'fc') { const e = F.at(m.x | 0, m.y | 0, m.z | 0); if (e) { e.r = m.r | 0; e.in = {}; e.timer = 0; F.saveT = 1; } return; }
+    }
     if (m.t === 'stun' && O.isHost()) { const c = foe(m.n); if (c) { c.stun = 1.2; c.wind = 0; } return; }
     if (m.t === 'hurt' && locals[0]) {
       const c = foe(m.n), from = c || { pos: new THREE.Vector3(m.x, m.y, m.z), kind: m.kind, elite: m.elite };
@@ -189,6 +200,7 @@ export function createOnline(ctx) {
     if (!O.active()) return;
     const m = { t: 'p', id: me, x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(2), pitch: +s.pitch.toFixed(2), d: p.dino ? p.dino.sp : -1, hp: Math.ceil(p.hp || 0), sn: p.sneaking ? 1 : 0, bz: ctx.busy(p) ? 1 : 0 };
     if (O.isHost() && O.proxies.size) m.f = creatures.snap([...O.proxies.values()].map(q => q.pos));
+    if (O.isHost() && O.proxies.size && ctx.factory && (O.fsT = (O.fsT || 0) + 1) % 5 === 0) m.fs = ctx.factory.snap([...O.proxies.values()].map(q => q.pos)); // (machines: twice a second)
     if ((O.slow = (O.slow || 0) + 1) % 20 === 0) { // every two seconds: the sky (hosting) and your parked dinosaurs
       if (O.isHost() && ctx.sky) m.sky = ctx.sky.get();
       if (O.isGuest() && ctx.questTargets) m.qt = ctx.questTargets(); // (your quest's warlord: the host's game raises it for you)
@@ -197,6 +209,8 @@ export function createOnline(ctx) {
     send(m);
   };
   O.block = (x, y, z, id) => send({ t: 'b', x, y, z, id });
+  // Joined: what you do to machines goes to the host's game.
+  O.factoryAct = m => { if (O.isGuest()) send({ ...m, to: O.hostId }); };
   // Hosting: the others' quest bosses too, so each of them finds their warlord where their quest says.
   O.bossTargets = () => (O.isHost() ? [...O.peers.values()].flatMap(p => p.qt || []) : []);
   // The others, for your foes to chase (hosting only).

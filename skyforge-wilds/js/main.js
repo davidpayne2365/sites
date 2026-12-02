@@ -763,7 +763,7 @@ const locals = [];
 // Online play with friends far away (host or join with a room code: the pause menu's 🌐 Online).
 const online = createOnline({ creatures, remotePlayers, world, locals, toast: m => toast(m), cfg: CFG,
   hurtPlayer: (p, dmg, from) => hurtPlayer(p, dmg, from), busy: p => quests.dlg.open || !!p.dead,
-  died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); }, scene,
+  died: (c, bossKey) => { lootDrop(c); if (bossKey) quests.bossDown(bossKey); }, scene, get factory() { return factory; },
   parked: () => dinos.list.filter(d => !d.rider && d.hp > 0),
   questTargets: () => quests.targets(),
   scale: n => { if (n !== (creatures.scale || 1) && n > 1) toast(`Foes are ${n === 2 ? 'twice' : n + ' times'} as tough with ${n} of you`); creatures.setScale(n); },
@@ -1441,7 +1441,8 @@ function updateMining(p, dt) {
   const drop = dropOf(t.id), name = blockById(t.id).name;
   if (world.set(t.x, t.y, t.z, 0, 'local')) {
     if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
-    for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else giveBlocks([[k, 1]]); }
+    if (factory.at(t.x, t.y, t.z)) online.factoryAct({ t: 'fr', x: t.x, y: t.y, z: t.z });
+    for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else if (k) giveBlocks([[k, 1]]); }
     if (drop && drop.item) { inv.give(drop.item); toast(`+1 ${ITEMS[drop.item].icon} ${ITEMS[drop.item].name}`); }
     else if (drop) giveBlocks([[drop, 1]]);
     // Now and then: flint from gravel, sticks from leaves.
@@ -1464,7 +1465,7 @@ function placeBlock(p) {
     id = b.variants[Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 0 : 2) : (dx > 0 ? 1 : 3)] || id;
   }
   if (!world.set(x, y, z, id, 'local')) return false;
-  if (factory.typeOf(id)) { const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); factory.place(x, y, z, id, Math.abs(fz) > Math.abs(fx) ? (fz < 0 ? 0 : 2) : (fx > 0 ? 1 : 3)); } // (it points the way you face)
+  if (factory.typeOf(id)) { const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); const d = Math.abs(fz) > Math.abs(fx) ? (fz < 0 ? 0 : 2) : (fx > 0 ? 1 : 3); factory.place(x, y, z, id, d); online.factoryAct({ t: 'fp', x, y, z, id, d }); } // (it points the way you face)
   inv.take(p.selected); refreshHotbars(); sfx('click'); skills.add('building', 0.5);
   return true;
 }
@@ -1787,7 +1788,7 @@ function feedResearch(k) {
 const machineAt = p => { const t = p.target; if (!t || t.dist > 6) return null; const e = factory.at(t.x, t.y, t.z); return e && ['engine', 'gen', 'smelter', 'esmelter', 'assembler'].includes(e.t) ? e : null; };
 function useMachine(p) {
   const e = machineAt(p); if (!e) return false;
-  const load = (k, max, room) => { let n = 0; while (n < max && room() && inv.use(k)) { factory.accept(e.x, e.y, e.z, k); n++; } return n; };
+  const load = (k, max, room) => { let n = 0; while (n < max && room() && inv.use(k)) { factory.accept(e.x, e.y, e.z, k); online.factoryAct({ t: 'fa', x: e.x, y: e.y, z: e.z, k }); n++; } return n; };
   if (e.t !== 'assembler') {
     let n = 0;
     if (e.t !== 'esmelter') for (const k of ['coal', 'charcoal']) n += load(k, 10, () => e.fuel < 10);
@@ -1796,7 +1797,7 @@ function useMachine(p) {
   } else {
     const list = factory.recipes.map((r, i) => [r, i]).filter(([r]) => r.age <= inv.age);
     const at = list.findIndex(([, i]) => i === e.r), next = list[(at + 1) % list.length];
-    e.r = next ? next[1] : -1; e.in = {}; e.timer = 0; factory.saveT = 1;
+    e.r = next ? next[1] : -1; e.in = {}; e.timer = 0; factory.saveT = 1; online.factoryAct({ t: 'fc', x: e.x, y: e.y, z: e.z, r: e.r });
     toast(next ? `Assembler: making ${next[0].label} (${next[0].needs.map(nd => nd.n + ' ' + (nd.item ? ITEMS[nd.item].name.toLowerCase() : blockById(nd.block).name.toLowerCase())).join(', ')})` : 'No recipes yet');
   }
   sfx('click'); return true;

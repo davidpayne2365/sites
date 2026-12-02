@@ -313,7 +313,8 @@ and take from it ✔ · unlocked in the Steam Age ✔ · saved in IndexedDB ✔.
 machines slow down evenly when short ✔ · Splitter ✔ · Assembler (any workbench recipe; parts: iron gear, copper wire,
 circuit) ✔ · machine info when you look at one, E / A / tap to fuel, load or set a recipe ✔. Research by machine (kits fed into a research
 table) ✔ · Steam Valve Kit → the Spark Age ✔. Underground belts ✔ · water: Pump, Pipes ✔ · the Spark Age:
-Generator (fuel + water, 20 power), Electric Smelter, Electric Drill ✔. Still to do: the Spark Age (generator, electric machines), online sync.
+Generator (fuel + water, 20 power), Electric Smelter, Electric Drill ✔ · online: the host's game runs the machines, joined players see them
+(twice a second) and what they place, take, load or set goes to the host ✔. Still to do: the Spark Age (generator, electric machines), online sync.
 
 **Done when:** an automated line takes ore from drills to furnaces to assemblers and makes research kits on its
 own, powered by steam, and keeps going while you're away.
