@@ -313,10 +313,13 @@ export class Creatures {
       const cx0 = Math.floor(p.pos.x / C), cz0 = Math.floor(p.pos.z / C);
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const cx = cx0 + dx, cz = cz0 + dz, key = `herd:${cx},${cz}`;
-        if (this.camps.has(key) || hashf(cx, cz, this.seed, 0x4e7) > 0.55) continue;
+        if (this.camps.has(key)) continue;
         const t = this.cleared.get(key); if (t && now - t < 8 * 60000) continue;
         const x = cx * C + 20 + hash(cx, cz, this.seed, 0x4e8) % (C - 40), z = cz * C + 20 + hash(cx, cz, this.seed, 0x4e9) % (C - 40);
         const dc = Math.hypot(x, z); if (dc < 330 || players.some(q => Math.hypot(x - q.pos.x, z - q.pos.z) < 40)) continue;
+        // How many, by distance from the city (PLAN.md "Dinosaur numbers"): near, few and gentle; far, more and fiercer.
+        const ring = dc < 700 ? 0 : dc < 1250 ? 1 : 2;
+        if (hashf(cx, cz, this.seed, 0x4e7) > [0.35, 0.45, 0.55][ring]) continue;
         const g = groundY(Math.floor(x), Math.floor(z), this.seed);
         if (g <= WATER + 1) { // water: now and then a pair of swimmers, if it's deep enough
           if (g > WATER - 4 || hashf(cx, cz, this.seed, 0x4ed) > 0.5) continue;
@@ -328,9 +331,9 @@ export class Creatures {
         const kinds = isle ? ['pteranodon', 'quetzal', 'compy', 'dilo', 'ankylo', 'pteranodon'] : g > 190 ? ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'mammoth', 'direwolf', 'allo', 'quetzal'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'mammoth', 'allo', 'raptor', 'trex', 'spino', 'smilodon', 'styraco']
           : ['gallimimus', 'parasaur', 'iguanodon', 'trike', 'stego', 'compy', 'pachy', 'brachio', 'diplo', 'dilo', 'raptor', 'gallimimus', 'parasaur', 'pteranodon', 'pteranodon'];
         let id = kinds[hash(cx, cz, this.seed, 0x4ea) % kinds.length];
-        if (KINDS['w_' + id].temper === 'hunter' && hash(cx, cz, this.seed, 0x4eb) % 3) id = kinds[0]; // (hunters are rarer)
+        if (KINDS['w_' + id].temper === 'hunter' && (ring === 0 || hash(cx, cz, this.seed, 0x4eb) % (ring === 1 ? 3 : 2))) id = kinds[0]; // (no hunters near the city; rarer in between)
         const K = KINDS['w_' + id], camp = { key, members: [], herd: true, theme: 'wild', x, z };
-        for (let i = 0; i < K.herd; i++) camp.members.push(this.spawn('w_' + id, x + (i % 3) * 3.5 * K.size, z + Math.floor(i / 3) * 3.5 * K.size, camp, null, undefined, 0, null));
+        for (let i = 0; i < (ring === 0 ? Math.min(3, K.herd) : K.herd); i++) camp.members.push(this.spawn('w_' + id, x + (i % 3) * 3.5 * K.size, z + Math.floor(i / 3) * 3.5 * K.size, camp, null, undefined, 0, null));
         this.camps.set(key, camp);
         // A nest with an egg beside about a third of the plant-eater herds (take it home and hatch it at a furnace).
         if (K.diet === 'plant' && hashf(cx, cz, this.seed, 0x4ec) < 0.35) this.dropEgg({ x: x + 3, y: groundY(Math.floor(x + 3), Math.floor(z), this.seed), z }, K.dino);

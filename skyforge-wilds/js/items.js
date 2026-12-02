@@ -64,7 +64,7 @@ export const ITEMS = {
   iron_shovel: { name: 'Iron shovel', img: 'ours/items/iron_shovel', tool: 'shovel', power: 4.5, uses: 600 },
 };
 // What mining an ore gives you, and the tool it needs (2: flint, 3: copper, 4.5: iron).
-export const ORE_TIER = { 'Coal Ore': 2, 'Copper Ore': 2, 'Iron Ore': 2, 'Gold Ore': 4.5, 'Diamond Ore': 4.5, 'Titanium Ore': 4.5 };
+export const ORE_TIER = { 'Coal Ore': 2, 'Copper Ore': 2, 'Iron Ore': 3, 'Gold Ore': 4.5, 'Diamond Ore': 4.5, 'Titanium Ore': 4.5 };
 export const ORE_DROPS = { 'Coal Ore': 'coal', 'Copper Ore': 'raw_copper', 'Iron Ore': 'raw_iron', 'Gold Ore': 'raw_gold', 'Diamond Ore': 'diamond', 'Titanium Ore': 'raw_titanium', Sulphur: 'sulphur', 'Black Sand': 'black_sand' };
 // Recipes: makes { item | block, n }, needs [{ item | block | group, n }], at: where (none: by hand; 'workbench': near
 // a Wood Table Large you placed; 'furnace': near a Furnace). Groups: 'log' (any trunk or bark), 'planks' (any planks),

@@ -32,7 +32,7 @@ import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js'
 import { Factory } from './engine/factory.js';
 // Eggs: one item per species, hatched at a furnace (its warmth) into a dinosaur of your own.
 for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, img: 'ours/items/egg' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
-import { store, exportSave, importSave, applyPendingImport, backupLocal, restoreLocalIfLost } from './engine/store.js';
+import { store, exportSave, importSave, applyPendingImport, backupLocal, restoreLocalIfLost, markNewGame, applyNewGame } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Goals } from './goals.js';
@@ -48,6 +48,7 @@ import { sealedGate } from './gen/mountain.js';
 // Config
 // ---------------------------------------------------------------------------
 // A save file loaded from Settings goes in now, before anything below reads the old save.
+if (await applyNewGame()) console.info('A new game');
 if (await applyPendingImport()) console.info('Loaded the save file');
 if (await restoreLocalIfLost()) console.info('Progress restored from the backup copy');
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* (asks the browser to keep this game's saves) */ }
@@ -1393,6 +1394,8 @@ function goCity(p) {
   { // The dino book: every species, the ones you've tamed (or hatched), and where to look for the rest.
     const bb = document.getElementById('bookBtn');
     if (bb) { for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) bb.addEventListener(ev, e => e.stopPropagation()); bb.addEventListener('click', openBook); }
+    const nb = document.getElementById('newGameBtn');
+    if (nb) { for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) nb.addEventListener(ev, e => e.stopPropagation()); nb.addEventListener('click', askNewGame); }
   }
   const sb = document.getElementById('skillsBtn');
   if (sb) {
@@ -1612,8 +1615,28 @@ function dropOf(id) {
 const crackMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
 const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), crackMat); crack.visible = false; crack.renderOrder = 3; scene.add(crack);
 let touchMine = false;
-// Block health: dirt 60, wood about 150, stone 250, metal 500, obsidian 800 (a bare-handed swing does 50).
-const blockHp = id => Math.round(Math.min(800, Math.max(30, hardRaw(id) * 100)));
+// Mining, block by block (PLAN.md "Mining"): each block has health and needs a tool of at least some power.
+// A swing (about 3 a second) does 20 x the power of the right tool (bare hands: 1), up to 60% more with the Mining skill.
+//   plants 10, leaves 20, snow 30, dirt / sand / gravel 60, wood 240 ............ bare hands are fine
+//   stone, bricks, walls 400 (300-500) .......................................... a flint pickaxe (power 2)
+//   coal and copper ore 500 ............................................................ a flint pickaxe
+//   iron ore 600 .............................................................. a copper pickaxe (power 3)
+//   gold, diamond, titanium ore 800; metal blocks 1000; obsidian 1500 ........ an iron pickaxe (power 4.5)
+function blockStats(id) {
+  const b = blockById(id); if (!b) return { hp: 60, tier: 0 };
+  const n = b.name, h = hardRaw(id), ore = ORE_TIER[n];
+  if (b.shape === 'cross') return { hp: 10, tier: 0 };
+  if (/Leaves|Foliage|Hedge|Needles/.test(n)) return { hp: 20, tier: 0 };
+  if (ore) return { hp: ore >= 4.5 ? 800 : ore >= 3 ? 600 : 500, tier: ore };
+  if (/Obsidian/.test(n)) return { hp: 1500, tier: 4.5 };
+  if (h >= 5) return { hp: 1000, tier: 4.5 };
+  if (/Snow/.test(n) && !/Snowy Grass/.test(n)) return { hp: 30, tier: 0 };
+  if (h <= 0.8) return { hp: 60, tier: 0 };
+  if (toolKind(id) === 'axe') return { hp: 240, tier: 0 };
+  return { hp: Math.round(Math.min(500, Math.max(300, 400 + (h - 2) * 100))), tier: 2 };
+}
+const blockHp = id => blockStats(id).hp;
+const TOOL_NEED = { 2: 'a flint pickaxe', 3: 'a copper pickaxe', 4.5: 'an iron pickaxe' };
 const blockDmg = new Map(); // "x,y,z" -> { id, hp, max, at }: damaged blocks (kept 10 minutes)
 setInterval(() => { const old = performance.now() - 600000; for (const [k, d] of blockDmg) if (d.at < old) blockDmg.delete(k); }, 60000);
 const blockHud = mkHud('left:50%;top:calc(50% + 26px);transform:translateX(-50%);width:170px;text-align:center;color:#fff;font:700 12px system-ui;text-shadow:0 1px 2px #000');
@@ -1639,14 +1662,14 @@ function updateMining(p, dt) {
   if (!held || !t || p.dino || p.jet || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
   if (starship.isPad(t.x, t.y, t.z) && Object.keys(starship.st.have).length) { stop(); notice('The launch pad holds your starship'); return; }
-  { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (in your Bag)'); return; } }
+  { const need = blockStats(t.id).tier; if (need && toolPower(p, t.id) < need) { stop(); notice(`Too hard: you need ${TOOL_NEED[need]}${need === 2 ? ' (craft one in your Bag: 3 flint, 2 sticks)' : ''}`); return; } }
   // Block health (as in the survival games): each swing (about 3 a second) does damage, more with a better tool; the
   // damage stays on the block if you stop.
   const key = `${t.x},${t.y},${t.z}`;
   let d = blockDmg.get(key); if (!d || d.id !== t.id) { d = { id: t.id, max: blockHp(t.id) }; d.hp = d.max; }
   p.mine = { key };
   if ((p.swingT = (p.swingT || 0) - dt) <= 0) {
-    p.swingT = 0.3; d.hp -= Math.round(50 * toolPower(p, t.id) * (1 + 0.6 * skills.f('mining'))); d.at = performance.now(); blockDmg.set(key, d); sfx('tap');
+    p.swingT = 0.3; d.hp -= Math.round(20 * toolPower(p, t.id) * (1 + 0.6 * skills.f('mining'))); d.at = performance.now(); blockDmg.set(key, d); sfx('tap');
   }
   const f = Math.min(1, 1 - d.hp / d.max);
   if (p.slot === 0) { crack.visible = true; crack.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); crack.scale.setScalar(1 - 0.05 * f); crackMat.opacity = 0.12 + 0.5 * f; showBlockHp(blockById(t.id).name, Math.max(0, d.hp), d.max); }
@@ -2177,7 +2200,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -2258,6 +2281,17 @@ function inBook(sp) {
   if (st.species[sp.id]) return;
   st.species[sp.id] = 1; goals.save();
   const n = Object.keys(st.species).length; toast(`New in your dino book: the ${sp.name}! (${n} of ${SPECIES.length})`);
+}
+// New game: asks first (it can't be undone), offers a backup file, then wipes the progress and starts again.
+function askNewGame() {
+  const B = (id, text, bg) => `<button type="button" id="${id}" style="display:block;width:100%;font:700 17px system-ui;padding:12px;margin-top:10px;border-radius:12px;border:0;background:${bg};color:#222">${text}</button>`;
+  bookEl.innerHTML = `<div style="max-width:420px;margin:12vh auto 0;text-align:center"><div style="font:900 28px system-ui;color:#ffcf4a">Start a new game?</div>
+    <p>This erases your world: everything you built and broke, your Bag, your dinosaurs, your factory, your goals and Ages. It can't be undone. Your settings stay.</p>
+    ${B('ngBackup', 'Save a backup file first', '#9fd0ff')}${B('ngYes', 'Yes, start a new game', '#ff8a6a')}${B('ngNo', 'Cancel', '#ffcf4a')}</div>`;
+  bookEl.hidden = false;
+  bookEl.querySelector('#ngBackup').onclick = () => { exportSave(); toast('Backup saved to your downloads'); };
+  bookEl.querySelector('#ngNo').onclick = () => { bookEl.hidden = true; };
+  bookEl.querySelector('#ngYes').onclick = async () => { await markNewGame(); location.reload(); };
 }
 function openBook() {
   const st = goals.st; st.species = st.species || {};

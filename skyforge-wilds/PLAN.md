@@ -113,6 +113,24 @@ The goals journal runs through all seven Ages to the launch (32 goals); research
 castle treasure is back (kits for your next Age, bars, diamonds, eggs); a dino book; optional Hunters at night and
 Hunger (berries, berry pie) in Settings.
 
+## Mining and dinosaur numbers (the balance) ✔
+A swing (about 3 a second) does 20 x the power of the right tool (hands 1, flint 2, copper 3, iron 4.5), up to 60% more
+with the Mining skill. Block health and the least tool:
+
+| Block | Health | Least tool | Hands | Flint | Copper | Iron |
+|---|---|---|---|---|---|---|
+| plants, leaves | 10-20 | hands | at once | | | |
+| dirt, sand, gravel, glass | 60 | hands | 0.9 s | 0.5 s | | |
+| wood | 240 | hands | 3.6 s | 1.8 s | 1.2 s | 0.8 s |
+| stone, bricks, walls | 300-500 | flint pickaxe | no | 3-3.8 s | 2-2.5 s | 1.3-1.7 s |
+| coal, copper ore | 500 | flint pickaxe | no | 3.8 s | 2.5 s | 1.7 s |
+| iron ore | 600 | copper pickaxe | no | no | 3 s | 2 s |
+| gold, diamond, titanium ore | 800 | iron pickaxe | no | no | no | 2.7 s |
+| metal blocks, obsidian | 1000-1500 | iron pickaxe | no | no | no | 3.3-5 s |
+
+Wild herds by distance from the city: under 330 none; 330-700 a herd in 35% of the 96-block cells, no hunters, at most
+3 in a herd; 700-1250 45%, hunters 1 herd in 3; beyond (the mountains, the volcano island) 55%, hunters 1 in 2.
+
 ## Phase 0: clear the stage (S): done, except the preview site (we chose to replace the live game)
 
 - Thrain and the questlines: set aside (switched off with one setting, `js/mode.js`, still in the code).

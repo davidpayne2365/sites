@@ -44,6 +44,20 @@ export async function applyPendingImport() {
   return true;
 }
 
+// A new game: marked now, wiped at the next start (before anything reads the old save, like loading a save file).
+// Progress goes (the world's changes, your Bag, dinosaurs, factory, goals...); settings stay (sound, graphics, controls).
+const SETTINGS = /^skyforge\.(binds|fog|music|sky2|skymode|sound|view\d?|viewauto|wilds\.(crafttab|fps|gfx|netname|mapmode|danger))$/;
+export const markNewGame = () => store.set('__newgame', 1);
+export async function applyNewGame() {
+  if (!(await store.get('__newgame'))) return false;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('skyforge') && !SETTINGS.test(k)) localStorage.removeItem(k); }
+    const d = JSON.parse(localStorage.getItem('skyforge.wilds.danger') || 'null'); if (d) { d.food = 100; localStorage.setItem('skyforge.wilds.danger', JSON.stringify(d)); }
+  } catch (e) { /* ignore */ }
+  for (const k of Object.keys(await store.all())) await store.del(k);
+  return true;
+}
+
 // A second copy of your progress (inventory, dinosaurs, skills, settings: everything kept in localStorage) in the
 // database, made every minute and when you leave. If the browser ever clears localStorage, it's put back from here.
 const LS_BACKUP = '__lsbackup';
