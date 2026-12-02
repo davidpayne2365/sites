@@ -62,6 +62,7 @@ export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));
 const NAMES = ['Fang', 'Ember', 'Bramble', 'Thunder', 'Pebble', 'Moss', 'Rook', 'Scarlet', 'Ash', 'Talon', 'Juniper', 'Boulder', 'Sable', 'Flint',
   'Cinder', 'Willow', 'Storm', 'Rust', 'Briar', 'Echo', 'Onyx', 'Clover', 'Blaze', 'Fern', 'Slate', 'Hazel', 'Titan', 'Rex'];
 const SAVE = 'skyforge.wilds.dinos.v1';
+export const WORK = 40, BAG_MAX = 30; // a parked dinosaur's job: one find every 40 seconds, up to 30
 export const GROW = 900; // seconds for a hatchling to grow up (berries speed it up)
 
 const geo = new Map();
@@ -156,7 +157,7 @@ export class Dinos {
     for (const d of this.s.list) { const r = Math.hypot(d.x, d.z); if (r < 22.5 && d.y > 60 && d.y < 95) { const k = 23.5 / (r || 1); d.x = r ? d.x * k : 23.5; d.z *= k; moved = true; } }
     if (moved) this.save();
   }
-  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, wild: this.s.wild || 0, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw, grow }) => ({ id, sp, name, hp, x, y, z, yaw, grow })) })); } catch (e) { /* ignore */ } }
+  save() { try { localStorage.setItem(SAVE, JSON.stringify({ gifted: this.s.gifted, wild: this.s.wild || 0, list: this.s.list.map(({ id, sp, name, hp, x, y, z, yaw, grow, bag }) => ({ id, sp, name, hp, x, y, z, yaw, grow, bag })) })); } catch (e) { /* ignore */ } }
   get list() { return this.s.list; }
   sp(d) { return SPECIES[d.sp]; }
   // Reward k (counting from 0), standing at (x, y, z).
@@ -217,6 +218,14 @@ export class Dinos {
       }
       const u = m.userData, r = d.rider;
       d.t = (d.t || 0) + dt;
+      // Jobs: a grown one waiting where you left it gathers things for you, one every WORK seconds (up to BAG_MAX).
+      if (!r && d.grow === undefined && this.hooks.job) {
+        const job = this.hooks.job(sp);
+        if (job && (d.work = (d.work || 0) + dt) >= WORK) {
+          d.work = 0; d.bag = d.bag || {};
+          if (Object.values(d.bag).reduce((a, b) => a + b, 0) < BAG_MAX) { const k = job[Math.floor(Math.random() * job.length)]; d.bag[k] = (d.bag[k] || 0) + 1; this.saveT = this.saveT || 5; }
+        }
+      }
       // Babies: grow, and toddle after you.
       let walk = 0;
       if (d.grow !== undefined) {

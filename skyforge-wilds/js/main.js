@@ -491,7 +491,13 @@ const townsfolk = new Townsfolk({ scene, world, seed: CFG.seed, hooks: {
   },
 } });
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
+// Dinosaur jobs (what a parked one gathers): big plant-eaters wood, small ones berries and fibre, pterosaurs ore,
+// swimmers sand and clay; hunters stand guard instead.
+const HUNTERS = new Set(['raptor', 'spino', 'trex', 'compy', 'dilo', 'allo', 'smilodon', 'direwolf']);
+const jobOf = sp => HUNTERS.has(sp.id) ? null : sp.fly ? ['coal', 'raw_copper', 'raw_iron', 'flint', 'coal'] : sp.swimmer ? ['sand', 'clay', 'sand'] : sp.s >= 2 ? ['wood', 'wood', 'stick'] : ['berries', 'fiber', 'berries', 'stick'];
+const jobName = sp => HUNTERS.has(sp.id) ? 'stands guard' : sp.fly ? 'scouts for ore' : sp.swimmer ? 'dredges sand and clay' : sp.s >= 2 ? 'gathers wood' : 'gathers berries and fibre';
 const dinos = new Dinos(scene, {
+  job: jobOf,
   ground: (x, y, z) => { const g = jets.groundY(x, y + 1.5, z, 4); return isFinite(g) ? g : null; },
   grown: d => { toast(`${d.name} has grown up! You can ride it now.`); sfx('big'); },
   // A parked dinosaur bites the nearest foe in reach (returns which way it turned, or null).
@@ -733,7 +739,7 @@ function updateCombat(dt) {
   else if (!p0.dino && !p0.jet && !p0.boat && !p0.cart && !dinos.nearest(p0.pos, 3) && carts.nearest(p0.pos, 3)) { talkPrompt.textContent = `Get in the ${carts.nearest(p0.pos, 3).K.name.toLowerCase()} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !p0.boat && !dinos.nearest(p0.pos, 4) && boats.nearest(p0.pos, 4.5)) { talkPrompt.textContent = `Get in the ${boats.nearest(p0.pos, 4.5).K.name.toLowerCase()} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !p0.boat && !dinos.nearest(p0.pos, 5) && jets.nearest(p0.pos, 8)) { talkPrompt.textContent = 'Get in the jet (F / X / A / tap)'; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
-  else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = d.grow !== undefined ? `Feed ${d.name} berries (F / X / A / tap)` : `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
+  else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = d.grow !== undefined ? `Feed ${d.name} berries (F / X / A / tap)` : `Ride ${d.name} the ${SPECIES[d.sp].name}${d.bag && Object.keys(d.bag).length ? ` and collect what it gathered (${Object.values(d.bag).reduce((a, b) => a + b, 0)})` : ''} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
   else if (p0.tame) { talkPrompt.textContent = `Taming… ${Math.min(100, Math.round(50 * p0.tame.t))}%`; talkPrompt.onclick = null; }
   else if (tc) { talkPrompt.textContent = `Tame the ${tc.K.name} (E / A / tap)`; talkPrompt.onclick = () => startTame(p0); }
@@ -1863,7 +1869,7 @@ function toggleMount(p) {
   if (!p.dino) { const j = jets.nearest(p.pos, 8); if (j && !dinos.nearest(p.pos, 5)) { enterJet(p, j); return; } }
   if (p.dino) {
     const d = p.dino; p.dino = null; p.mount = null; dinos.park(d, p.pos, p.yaw);
-    toast(`${d.name} waits here for you`); return;
+    toast(`${d.name} waits here for you and ${jobName(SPECIES[d.sp])}`); return;
   }
   const d = dinos.nearest(p.pos, 5);
   if (!d) {
@@ -1872,6 +1878,10 @@ function toggleMount(p) {
   }
   if (d.grow !== undefined) { feedBaby(d); return; }
   const sp = SPECIES[d.sp];
+  if (d.bag && Object.keys(d.bag).length) { // (collect what it gathered while it waited)
+    const got = Object.entries(d.bag); for (const [k, n] of got) inv.give(k, n); d.bag = {}; refreshHotbars(); sfx('chest');
+    toast(`${d.name} gathered: ${got.map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()}`).join(', ')}`);
+  }
   d.rider = p; p.dino = d; p.mount = 'dino'; p.sneakToggle = false; p.flying = false;
   p.pos.set(d.x, d.y + 0.05, d.z); p.yaw = d.yaw; p.vel.set(0, 0, 0);
   if (sp.fly) { toast(`${d.name} the ${sp.name}: JUMP to take off, it flies where you look · forward to go, hold JUMP to climb, let go to glide down`); return; }
