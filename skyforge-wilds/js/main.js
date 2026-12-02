@@ -31,7 +31,7 @@ import { createOnline } from './engine/online.js';
 import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js';
 import { Factory } from './engine/factory.js';
 // Eggs: one item per species, hatched at a furnace (its warmth) into a dinosaur of your own.
-for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, img: 'ours/items/egg' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
+for (const [i, sp] of SPECIES.entries()) if (!NO_DINOS) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, img: 'ours/items/egg' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
 import { store, exportSave, importSave, applyPendingImport, backupLocal, restoreLocalIfLost, markNewGame, applyNewGame } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
@@ -40,7 +40,7 @@ import { Jets, JET, buildJet } from './engine/jet.js';
 import { Boats, BOAT_KINDS, buildBoat } from './engine/boats.js';
 import { Carts, CART_KINDS, buildCart } from './engine/carts.js';
 import { Starship } from './engine/starship.js';
-import { SURVIVAL } from './mode.js';
+import { SURVIVAL, NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
 
@@ -354,6 +354,7 @@ world.set = (x, y, z, id, source = 'local') => {
 };
 world.isSolid = (x, y, z) => world.solidAt(x, y, z);
 const exploreMap = new ExploreMap(world, textures, treasure, CFG.seed);
+if (NO_MAP) exploreMap.canvas.style.display = 'none'; // (the map is set aside: see mode.js)
 const coast = coastPlan(CFG.seed), coastMarks = coast ? [{ x: coast.ax, z: coast.az, icon: 'T', col: '#ffd27a' }, ...(coast.light ? [{ x: coast.light.x, z: coast.light.z, icon: 'L', col: '#ffd27a' }] : []), ...(coast.town ? [{ x: coast.town.x, z: coast.town.z, icon: 'H', col: '#ffd27a' }] : [])] : [];
 exploreMap.extra = () => [...dinos.marks(), ...coastMarks]; // your parked dinosaurs, the way to the coast
 
@@ -462,7 +463,7 @@ exploreMap.markers.push({ x: PLAYTEST.x, z: PLAYTEST.z, icon: 'P' });
 const nearPlaytest = p => Math.hypot(p.pos.x - PLAYTEST.x, p.pos.z - PLAYTEST.z) < 4 && Math.abs(p.pos.y - PLAYTEST.y) < 3;
 function openPlaytest(p) {
   if (performance.now() - PLAYTEST.t < 3000) return; PLAYTEST.t = performance.now();
-  const items = { jet: 1, raft: 1, sail_boat: 1, motor_boat: 1, mine_cart: 1, locomotive: 1, egg_pteranodon: 1, egg_trike: 1, hull_plate: 12, rocket_engine: 3, guidance: 1, life_support: 2, heat_shield: 4, rocket_fuel: 20, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
+  const items = { jet: 1, raft: 1, sail_boat: 1, motor_boat: 1, mine_cart: 1, locomotive: 1, ...(NO_DINOS ? {} : { egg_pteranodon: 1, egg_trike: 1 }), hull_plate: 12, rocket_engine: 3, guidance: 1, life_support: 2, heat_shield: 4, rocket_fuel: 20, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
   for (const [k, n] of Object.entries(items)) { inv.give(k, n); goals.gift(k, n); }
   const blocks = [['Wood Table Large', 1], ['Furnace', 1], ['Bookshelf', 1], ['Glass', 20], ['Rail', 99], ['Launch Pad', 1]];
   giveBlocks(blocks.map(([b, n]) => [BID[b], n])); for (const [b, n] of blocks) goals.gift(b, n);
@@ -491,6 +492,7 @@ const townsfolk = new Townsfolk({ scene, world, seed: CFG.seed, hooks: {
     if (f.travel && Math.random() < 0.15) loot.drop(makeItem(randomSlot(), rollRarity(), Math.max(0, Math.min(1, (Math.hypot(f.pos.x, f.pos.z) - 400) / 1200))), f.pos.x, f.pos.y, f.pos.z); // (the goods spill from the cart)
   },
 } });
+if (NO_FOLK) { for (const f of townsfolk.list) scene.remove(f.root); townsfolk.list = []; } // (the city's people are set aside: see mode.js)
 // Your dinosaurs (see dinos.js): a new one waits in the plaza, by Thrain, with every third relic.
 // Dinosaur jobs (what a parked one gathers): big plant-eaters wood, small ones berries and fibre, pterosaurs ore,
 // swimmers sand and clay; hunters stand guard instead.
@@ -511,6 +513,10 @@ const dinos = new Dinos(scene, {
     return Math.atan2(-dx, -dz);
   },
 });
+if (NO_DINOS) { // (set aside: none show, ride or count; your own stay in the save for when they come back)
+  dinos.update = () => {}; dinos.nearest = () => null; dinos.targets = () => []; dinos.marks = () => [];
+  Object.defineProperty(dinos, 'list', { get: () => [] });
+}
 // Foes have found a parked dinosaur.
 function hurtParked(d, dmg) {
   const sp = SPECIES[d.sp];
@@ -555,7 +561,7 @@ function updateDanger(dt, p) {
     const r = hpBar.getBoundingClientRect(); if (r.width) { foodBar.style.left = r.left + 'px'; foodBar.style.width = r.width + 'px'; foodBar.style.transform = 'none'; foodBar.style.bottom = (innerHeight - r.top + 3) + 'px'; }
   }
   // Hunters at night: now and then a pack of raptors comes looking for you.
-  if (DANGER.raid && daySky.night > 0.6 && !p.jet && !p.boat && !p.cart && Math.hypot(p.pos.x, p.pos.z) > 260) {
+  if (!NO_DINOS && DANGER.raid && daySky.night > 0.6 && !p.jet && !p.boat && !p.cart && Math.hypot(p.pos.x, p.pos.z) > 260) {
     if ((DANGER.raidT -= dt) <= 0) {
       DANGER.raidT = 150 + Math.random() * 90;
       const a = Math.random() * Math.PI * 2, x = p.pos.x + Math.cos(a) * 32, z = p.pos.z + Math.sin(a) * 32;
@@ -737,7 +743,7 @@ function updateCombat(dt) {
     if (p.swingFx) p.swingFx.material.opacity = Math.max(0, p.swingFx.material.opacity - dt * 5);
   }
   creatures.update(dt, [...locals.filter(p => p.ready), ...online.targets()], locals[0] ? [...dinos.targets(), ...townsfolk.targets(locals[0].pos.x, locals[0].pos.z)] : dinos.targets());
-  townsfolk.update(dt, locals[0]);
+  if (!NO_FOLK) townsfolk.update(dt, locals[0]);
   loot.update(dt, locals.filter(p => p.ready));
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
@@ -751,7 +757,7 @@ function updateCombat(dt) {
   updateDanger(dt, p0);
   skills.tick(dt);
   if (sealed && quests.unlocked && (gateT -= dt) <= 0) { gateT = 1; if (Math.hypot(p0.pos.x - sealed.m.x, p0.pos.z - sealed.m.z) < 90) for (const [x, y, z] of sealed.cells) if (world.isSolid(x, y, z)) world.set(x, y, z, 0); }
-  signposts.update(dt, p0);
+  if (!NO_SIGNS) signposts.update(dt, p0);
   skills.explore(p0, dt); // (finding places trains Exploration; no 'something nearby' line, it's distracting)
   hurtFx.style.opacity = String(Math.max(0, (parseFloat(hurtFx.style.opacity) || 0) - dt * 1.5));
   blockFx.style.opacity = p0.blocking ? '1' : '0';
@@ -1063,6 +1069,7 @@ let paletteUnlock = false, relocking = false;
 
 // Map: M / D-pad down cycles corner map -> full-screen map -> off. The full map frees the mouse for dragging.
 function toggleMap() {
+  if (NO_MAP) return;
   const wasFull = exploreMap.isFull;
   exploreMap.cycle(locals[0]);
   syncMapLock(wasFull);
@@ -1079,7 +1086,7 @@ function syncMapLock(wasFull) {
 document.getElementById('mapclose').addEventListener('click', e => { e.stopPropagation(); closeMap(1); });
 exploreMap.onOpenRequest = () => { if (!exploreMap.isFull && running) openFullMap(locals[0]); };
 // B (controller) or a tap on the corner map: the full map, zoomed in on you.
-function openFullMap(p) { const was = exploreMap.isFull; exploreMap.openFull(p); syncMapLock(was); }
+function openFullMap(p) { if (NO_MAP) return; const was = exploreMap.isFull; exploreMap.openFull(p); syncMapLock(was); }
 
 // Your marker (one, placed on the full map): a tall beam of light in the world, and a pin on the compass at the top
 // of the screen. It clears itself when you get there.
@@ -1805,7 +1812,7 @@ function openChest(p) {
     add('coal', 6 + Math.floor(Math.random() * 6));
     add(['iron_ingot', 'copper_ingot', 'gold_ingot', 'berries'][Math.floor(Math.random() * 4)], 3 + Math.floor(Math.random() * 4));
     if (tier >= 3) { add('diamond', 1 + Math.floor(Math.random() * 2)); add('gold_ingot', 3); }
-    if (tier >= 3 || Math.random() < 0.25) { const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)]; add('egg_' + sp.id, 1); }
+    if (!NO_DINOS && (tier >= 3 || Math.random() < 0.25)) { const sp = SPECIES[Math.floor(Math.random() * SPECIES.length)]; add('egg_' + sp.id, 1); }
     refreshHotbars(); sfx('chest');
     toast(`${tier >= 3 ? 'A great treasure' : 'Treasure'}! ${Object.entries(got).map(([k, n]) => `${n} ${ITEMS[k].name.toLowerCase()}`).join(', ')}`);
     return;
@@ -1968,7 +1975,7 @@ function toggleMount(p) {
   }
   const d = dinos.nearest(p.pos, 5);
   if (!d) {
-    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find D on your map (M / D-pad ←)' : `Nothing to ride here: tame a wild dinosaur with berries (hold A next to one), or walk up to your jet, boat or cart`);
+    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find D on your map (M / D-pad ←)' : NO_DINOS ? 'Nothing to ride here: walk up to your jet, boat or cart' : 'Nothing to ride here: tame a wild dinosaur with berries (hold A next to one), or walk up to your jet, boat or cart');
     return;
   }
   if (d.grow !== undefined) { feedBaby(d); return; }
@@ -2222,7 +2229,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.toHotbar = toHotbar; window.Game.refreshHotbars = refreshHotbars; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; if (NO_DINOS) { const bb = document.getElementById('bookBtn'); if (bb) bb.hidden = true; const r = document.getElementById('swRaid'); if (r) r.closest('label').hidden = true; } window.Game.toHotbar = toHotbar; window.Game.refreshHotbars = refreshHotbars; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -2906,7 +2913,7 @@ function updatePadNav(dt) {
   const fresh = performance.now() - Math.max(bagEl.openT || 0, bookEl.openT || 0) < 250; // (the press that opened it isn't also a press in it)
   if (fresh) { y = lb = rb = false; }
   if (root === bookEl && (b || y || lb)) { bookEl.hidden = true; if (lb) openBag(); sfx('click'); return; }
-  if (root === bagEl && (y || lb || rb)) { closeBag(); if (lb) skills.open(); else if (rb) openBook(); sfx('click'); return; }
+  if (root === bagEl && (y || lb || (rb && !NO_DINOS))) { closeBag(); if (lb) skills.open(); else if (rb) openBook(); sfx('click'); return; }
   if (root === bagEl && (lt || rt)) {
     { const tabs = [...bagEl.querySelectorAll('#craftPanel button[data-tab]')], at = tabs.findIndex(t => t.classList.contains('on')); const t = tabs[(at + (rt ? 1 : -1) + tabs.length) % tabs.length]; if (t) { t.click(); sfx('tap'); } }
     return;
@@ -3076,7 +3083,7 @@ function frame(now) {
   updateRoar(dt);
   if (running) gates.update(dt, locals, CFG.viewBlocks + 6);
   updateTorch(dt, now / 1000);
-  exploreMap.draw(locals, { x: homeSpot().pos.x, z: homeSpot().pos.z - 13 });
+  if (!NO_MAP) exploreMap.draw(locals, { x: homeSpot().pos.x, z: homeSpot().pos.z - 13 });
   for (const p of locals) drawCompass(p);
 
   // Frame rate over real time (dt is capped, so it can't be used to count slow frames).

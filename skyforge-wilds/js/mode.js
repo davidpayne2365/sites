@@ -2,3 +2,6 @@
 // still in the code), and the castles are empty shells: outer walls, floors and stairs, no inner walls, furniture,
 // chests or guards. Set SURVIVAL to false to bring the old game back.
 export const SURVIVAL = true;
+// Also set aside for now (switched off here, still in the code; set one to false to bring it back): every dinosaur
+// (wild herds, your own, eggs, the dino book), the people in the city, the signposts and the map (the compass stays).
+export const NO_DINOS = true, NO_FOLK = true, NO_SIGNS = true, NO_MAP = true;

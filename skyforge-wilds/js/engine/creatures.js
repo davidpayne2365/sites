@@ -2,7 +2,7 @@
 // files to download). Camps guard the gates of the valley's places, tougher the farther you go from the city; quest
 // bosses wait at their quest's target. Only creatures near a player exist and think, so far-off camps cost nothing.
 import * as THREE from 'three';
-import { SURVIVAL } from '../mode.js';
+import { SURVIVAL, NO_DINOS } from '../mode.js';
 import { siteOf, groundY, mountSites, WATER, ISLE } from '../gen/terrain.js';
 import { RS } from '../gen/maze.js';
 import { placeName, hash, hashf } from '../gen/util.js';
@@ -348,7 +348,7 @@ export class Creatures {
   }
   manage(players) {
     if (SURVIVAL) { // (the old enemies are set aside for the overhaul: only the wild herds now)
-      this.herds(players);
+      if (!NO_DINOS) this.herds(players);
       for (const [key, camp] of this.camps) {
         if (players.some(p => camp.members.some(c => Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z) < 200))) continue;
         for (const c of camp.members) { this.removeBody(c); c.dead = 9; }

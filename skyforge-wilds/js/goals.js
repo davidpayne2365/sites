@@ -1,5 +1,6 @@
 // Goals: one short line under the compass that walks a new player through the game, one step at a time.
 // Each goal counts something you did (got / made / placed / tamed) and ticks itself off with a chime.
+import { NO_DINOS } from './mode.js';
 const SAVE = 'skyforge.wilds.goals.v1';
 
 // n: how many you need. c(s): how many you have so far (s = the counters plus the inventory, see Goals.state).
@@ -17,7 +18,7 @@ export const GOALS = [
   { text: 'At the workbench, craft a furnace and place it', n: 1, c: s => s.placed('Furnace') },
   { text: 'At the furnace, smelt copper bars', n: 3, c: s => s.made('copper_ingot') },
   { text: 'At the workbench, craft a copper pickaxe', n: 1, c: s => s.made('copper_pick') },
-  { text: 'Feed berries to a wild dinosaur to tame it', n: 1, c: s => s.tamed },
+  ...(NO_DINOS ? [] : [{ text: 'Feed berries to a wild dinosaur to tame it', n: 1, c: s => s.tamed }]),
   // The Iron Age
   { text: 'At the workbench, make copper seals (copper bars and bricks)', n: 8, c: s => s.made('copper_seal') },
   { text: 'At the research table, research the Iron Age', n: 1, c: s => s.age >= 3 ? 1 : 0 },
