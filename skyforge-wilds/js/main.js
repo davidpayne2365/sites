@@ -999,6 +999,7 @@ function toHotbar(k) {
 // The Bag: your things and crafting on one screen (I, View on a controller, or BAG on the hotbar).
 const fillBag = [], bagEl = document.getElementById('bag');
 function openBag() {
+  bagEl.openT = performance.now();
   if (running) { running = false; if (document.pointerLockElement) document.exitPointerLock(); keyboardLock(false); }
   bagEl.hidden = false; for (const f of fillBag) f(); sfx('click');
 }
@@ -1967,7 +1968,7 @@ function toggleMount(p) {
   }
   const d = dinos.nearest(p.pos, 5);
   if (!d) {
-    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find D on your map (M / D-pad ←)' : `No dinosaur yet: Thrain gives you one every third relic`);
+    notice(dinos.list.length ? 'Your dinosaur is somewhere else: find D on your map (M / D-pad ←)' : `Nothing to ride here: tame a wild dinosaur with berries (hold A next to one), or walk up to your jet, boat or cart`);
     return;
   }
   if (d.grow !== undefined) { feedBaby(d); return; }
@@ -2221,7 +2222,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.toHotbar = toHotbar; window.Game.refreshHotbars = refreshHotbars; window.Game.setResView = setResView; if (resView) setResView(true); window.Game.blockStats = blockStats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -2325,7 +2326,7 @@ function openBook() {
       ? `<div style="padding:8px 10px;border-radius:10px;background:#1f3a24"><b>${sp.name}</b><br><small>${HUNTERS.has(sp.id) ? 'hunter' : sp.fly ? 'flyer' : sp.swimmer ? 'swimmer' : 'plant-eater'} · ${jobName(sp)}</small></div>`
       : `<div style="padding:8px 10px;border-radius:10px;background:#22252c;opacity:.75"><b>?</b><br><small>Look ${where(sp)}</small></div>`).join('')}</div>
     <button type="button" id="bookClose" style="font:700 17px system-ui;padding:10px 26px;border-radius:12px;border:0;background:#ffcf4a;color:#222">Close</button></div>`;
-  bookEl.hidden = false;
+  bookEl.hidden = false; bookEl.openT = performance.now();
   bookEl.querySelector('#bookClose').onclick = () => { bookEl.hidden = true; };
 }
 function adoptWild(c) {
@@ -2623,7 +2624,7 @@ function updatePlayer(p, dt) {
     if (pad) { const { pressed } = pad; if (pressed(PAD.UP)) loot.move(-1); if (pressed(PAD.DOWN)) loot.move(1); if (pressed(PAD.LB) || pressed(PAD.LEFT)) loot.tab(-1); if (pressed(PAD.RB) || pressed(PAD.RIGHT)) loot.tab(1); if (pressed(PAD.A)) loot.use(); if (pressed(PAD.X)) loot.toss(); if (pressed(PAD.B) || pressed(PAD.VIEW) || pressed(PAD.MENU)) loot.close(); }
   } else if (p.slot === 0 && skills.isOpen) {
     mx = 0; mz = 0; jump = false;
-    if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); }
+    if (pad) { const { pressed } = pad; if (pressed(PAD.B) || pressed(PAD.A) || pressed(PAD.Y)) skills.close(); else if (pressed(PAD.RB)) { skills.close(); openBag(); } } // (RB: back to the Bag)
   } else if (quests.dlg.open) {
     mx = 0; mz = 0; jump = false;
     if (pad) { const { pressed } = pad; if (pressed(PAD.A)) quests.primary(); else if (pressed(PAD.B)) quests.close(); }
@@ -2667,7 +2668,7 @@ function updatePlayer(p, dt) {
     if (pressed(PAD.A) && targetIsChest(p)) { openChest(p); return; }
     if (pressed(PAD.A) && isBarrel(p)) { openBarrel(p); return; }
     if (pressed(PAD.A) && machineAt(p)) { useMachine(p); return; }
-    if (pressed(PAD.Y) && p.slot === 0) { if (skills.isOpen) skills.close(); else skills.open(); return; } // Y: skills
+    if (pressed(PAD.Y) && p.slot === 0) { openBag(); return; } // Y: the Bag (in it, LB: Skills, RB: the dino book)
     if (pressed(PAD.X)) toggleMount(p);
     jump = jump || now[PAD.A];
     // L3: sprint (until you let go of the stick); R3: sneak on / off.
@@ -2683,7 +2684,7 @@ function updatePlayer(p, dt) {
     // RT attacks, LT blocks. Hold RT to keep swinging.
     // LT: hold to block, or, holding a block, place it (hold to keep placing). RT held: mine.
     p.padMine = !!now[PAD.RT];
-    if (holdingBlock(p)) { p.blockPad = false; if (now[PAD.LT] && (pressed(PAD.LT) || p.placeCd <= 0)) { placeBlock(p); p.placeCd = pressed(PAD.LT) ? 0.35 : 0.2; } }
+    if (holdingBlock(p) || p.selected === 'jet' || BOAT_KINDS[p.selected] || CART_KINDS[p.selected] || (FOOD[p.selected] && DANGER.hunger)) { p.blockPad = false; if (now[PAD.LT] && (pressed(PAD.LT) || p.placeCd <= 0)) { placeBlock(p); p.placeCd = pressed(PAD.LT) ? 0.35 : 0.2; } }
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
     // View: tap for gear, hold for the split screen layout (two players).
     if (now[PAD.VIEW]) { p.viewT = (p.viewT || 0) + dt; if (p.viewT > 0.7 && !p.viewDone) { p.viewDone = true; toggleSplit(); } }
@@ -2886,12 +2887,12 @@ function updatePadNav(dt) {
   const pads = padsNow.filter(Boolean);
   if (!root) { for (const gp of pads) padNav.prev.set(gp.index, gp.buttons.map(b => b.pressed)); navHide(); return; }
   const waitingPad = bindsUI.open && bindsUI.wait && bindsUI.tab === 'pad';
-  let dir = '', a = false, b = false, menu = false, scroll = 0, lb = false, rb = false, lt = false, rt = false;
+  let dir = '', a = false, b = false, y = false, menu = false, scroll = 0, lb = false, rb = false, lt = false, rt = false;
   for (const gp of pads) {
     const now = gp.buttons.map(x => x.pressed || x.value > 0.5), prev = padNav.prev.get(gp.index) || now;
     padNav.prev.set(gp.index, now);
     const hit = i => now[i] && !prev[i];
-    a = a || hit(0); b = b || hit(1); menu = menu || hit(9); lb = lb || hit(4); rb = rb || hit(5); lt = lt || hit(6); rt = rt || hit(7);
+    a = a || hit(0); b = b || hit(1); y = y || hit(3); menu = menu || hit(9); lb = lb || hit(4); rb = rb || hit(5); lt = lt || hit(6); rt = rt || hit(7);
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     if (now[12] || ay < -0.55) dir = 'u'; else if (now[13] || ay > 0.55) dir = 'd';
     else if (now[14] || ax < -0.55) dir = 'l'; else if (now[15] || ax > 0.55) dir = 'r';
@@ -2900,10 +2901,14 @@ function updatePadNav(dt) {
   if (waitingPad) { padNav.dir = dir; return; } // the next button press is being taken for the binding
   // Keep the outline on the same control when a panel redraws itself.
   const items = navItems(root);
-  // The Bag: LB / RB jump to your things / to crafting, LT / RT change the crafting tab.
-  if (root === bagEl && (lb || rb || lt || rt)) {
-    if (lb || rb) { const el = bagEl.querySelector(lb ? '#blocksPanel button[data-slot="2"]' : '#craftPanel button[data-i]') || bagEl.querySelector(lb ? '#blocksPanel button' : '#craftPanel button'); if (el) { padNav.shown = true; navShow(el); sfx('tap'); } }
-    else { const tabs = [...bagEl.querySelectorAll('#craftPanel button[data-tab]')], at = tabs.findIndex(t => t.classList.contains('on')); const t = tabs[(at + (rt ? 1 : -1) + tabs.length) % tabs.length]; if (t) { t.click(); sfx('tap'); } }
+  // The Bag: Y or B closes it, LB goes to Skills, RB to the dino book (the D-pad moves between your things and crafting),
+  // LT / RT change the crafting tab. In the dino book: LB back to the Bag, B or Y closes.
+  const fresh = performance.now() - Math.max(bagEl.openT || 0, bookEl.openT || 0) < 250; // (the press that opened it isn't also a press in it)
+  if (fresh) { y = lb = rb = false; }
+  if (root === bookEl && (b || y || lb)) { bookEl.hidden = true; if (lb) openBag(); sfx('click'); return; }
+  if (root === bagEl && (y || lb || rb)) { closeBag(); if (lb) skills.open(); else if (rb) openBook(); sfx('click'); return; }
+  if (root === bagEl && (lt || rt)) {
+    { const tabs = [...bagEl.querySelectorAll('#craftPanel button[data-tab]')], at = tabs.findIndex(t => t.classList.contains('on')); const t = tabs[(at + (rt ? 1 : -1) + tabs.length) % tabs.length]; if (t) { t.click(); sfx('tap'); } }
     return;
   }
   if (padNav.el && !root.contains(padNav.el)) padNav.el = items.find(e => navSig(e) === padNav.sig) || null;

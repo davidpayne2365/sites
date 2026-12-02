@@ -42,10 +42,8 @@ export class Skills {
     if (!(amount > 0)) return;
     let l = this.lv(id); if (l >= 100) return;
     let xp = (this.s.xp[id] || 0) + amount;
-    const before = this.level;
-    while (l < 100 && xp >= this.need(l)) { xp -= this.need(l); l++; this.s.lv[id] = l; this.toast(`${NAME[id]} increased to ${l}`); this.sfx('coin'); }
+    while (l < 100 && xp >= this.need(l)) { xp -= this.need(l); l++; this.s.lv[id] = l; } // (skills grow quietly: see them in Skills)
     this.s.xp[id] = xp;
-    if (this.level > before) this.toast(`You are now level ${this.level}!`);
     this.saveT = 2;
   }
   tick(dt) { if (this.saveT > 0 && (this.saveT -= dt) <= 0) this.save(); }
