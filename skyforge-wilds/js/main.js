@@ -32,7 +32,7 @@ import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js'
 import { Factory } from './engine/factory.js';
 // Eggs: one item per species, hatched at a furnace (its warmth) into a dinosaur of your own.
 for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, icon: '🥚' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
-import { store, exportSave, importSave, applyPendingImport } from './engine/store.js';
+import { store, exportSave, importSave, applyPendingImport, backupLocal, restoreLocalIfLost } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Signposts } from './signposts.js';
@@ -43,6 +43,9 @@ import { sealedGate } from './gen/mountain.js';
 // ---------------------------------------------------------------------------
 // A save file loaded from Settings goes in now, before anything below reads the old save.
 if (await applyPendingImport()) console.info('Loaded the save file');
+if (await restoreLocalIfLost()) console.info('Progress restored from the backup copy');
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* (asks the browser to keep this game's saves) */ }
+setInterval(backupLocal, 60000); addEventListener('pagehide', backupLocal);
 const params = new URLSearchParams(location.search);
 const CFG = {
   walkSpeed: 6,        // blocks / second

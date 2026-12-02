@@ -43,3 +43,19 @@ export async function applyPendingImport() {
   await store.del('__import');
   return true;
 }
+
+// A second copy of your progress (inventory, dinosaurs, skills, settings: everything kept in localStorage) in the
+// database, made every minute and when you leave. If the browser ever clears localStorage, it's put back from here.
+const LS_BACKUP = '__lsbackup';
+export function backupLocal() {
+  const out = {};
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('skyforge')) out[k] = localStorage.getItem(k); } } catch (e) { return; }
+  if (Object.keys(out).length) store.set(LS_BACKUP, out);
+}
+export async function restoreLocalIfLost() {
+  let lost = true; try { lost = !localStorage.getItem('skyforge.wilds.inventory.v1'); } catch (e) { return false; }
+  if (!lost) return false;
+  const b = await store.get(LS_BACKUP); if (!b) return false;
+  for (const [k, v] of Object.entries(b)) try { if (localStorage.getItem(k) === null) localStorage.setItem(k, v); } catch (e) { /* ignore */ }
+  return true;
+}
