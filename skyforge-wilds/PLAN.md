@@ -107,6 +107,12 @@ D can run alongside B and C (the dinosaurs come back in stages). The detail for 
 
 ---
 
+## Progression pass ✔
+The goals journal runs through all seven Ages to the launch (32 goals); research costs grow each Age (8, 15, 30, 40,
+50 kits) so the factory pays off; parked dinosaurs have jobs (wood, berries, ore, sand) you collect when you ride them;
+castle treasure is back (kits for your next Age, bars, diamonds, eggs); a dino book; optional Hunters at night and
+Hunger (berries, berry pie) in Settings.
+
 ## Phase 0: clear the stage (S): done, except the preview site (we chose to replace the live game)
 
 - Thrain and the questlines: set aside (switched off with one setting, `js/mode.js`, still in the code).

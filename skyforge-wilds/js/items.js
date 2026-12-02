@@ -13,6 +13,7 @@ export const ITEMS = {
   wool: { name: 'Wool', block: 'White Wool' },
   fiber: { name: 'Plant fibre', img: 'ours/items/fiber' },
   flint: { name: 'Flint', img: 'ours/items/flint' },
+  berry_pie: { name: 'Berry pie', img: 'ours/items/berry_pie' },          // food (with Hunger on): fills you up
   berries: { name: 'Berries', img: 'ours/items/berries' },
   stick: { name: 'Stick', img: 'ours/items/stick' },
   coal: { name: 'Coal', img: 'ours/items/coal' },
@@ -160,6 +161,7 @@ export const RECIPES = [
   { at: 'workbench', age: 2, makes: { block: 'Amber Lamp', n: 2 }, needs: [{ block: 'Glass', n: 1 }, { group: 'fuel', n: 1 }, { item: 'stick', n: 1 }] },
   // At the furnace
   { at: 'furnace', age: 2, makes: { item: 'charcoal', n: 1 }, needs: [{ item: 'wood', n: 1 }] },
+  { at: 'furnace', makes: { item: 'berry_pie', n: 1 }, needs: [{ item: 'berries', n: 4 }, { group: 'fuel', n: 1 }] },
   { at: 'furnace', age: 2, makes: { item: 'copper_ingot', n: 1 }, needs: [{ item: 'raw_copper', n: 1 }, { group: 'fuel', n: 1 }] },
   { at: 'furnace', age: 3, makes: { item: 'iron_ingot', n: 1 }, needs: [{ item: 'raw_iron', n: 1 }, { group: 'fuel', n: 1 }] },
   { at: 'furnace', age: 3, makes: { item: 'gold_ingot', n: 1 }, needs: [{ item: 'raw_gold', n: 1 }, { group: 'fuel', n: 1 }] },

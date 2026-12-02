@@ -531,6 +531,39 @@ const mkHud = css => { const d = document.createElement('div'); d.style.cssText 
 const hpBar = mkHud('left:50%;bottom:78px;transform:translateX(-50%);width:200px;height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden');
 hpBar.id = 'hpBar';
 hpBar.innerHTML = '<div style="height:100%;width:100%;background:linear-gradient(#e0574f,#a3241e)"></div>'; hpBar.hidden = true;
+// Challenge settings (both off unless you turn them on): hunters at night, and hunger.
+const DANGER = { raid: false, hunger: false, raidT: 60, food: 100, foodT: 0 };
+try { Object.assign(DANGER, JSON.parse(localStorage.getItem('skyforge.wilds.danger')) || {}); } catch (e) { /* defaults */ }
+const saveDanger = () => { try { localStorage.setItem('skyforge.wilds.danger', JSON.stringify({ raid: DANGER.raid, hunger: DANGER.hunger, food: Math.round(DANGER.food) })); } catch (e) { /* ignore */ } };
+const foodBar = mkHud('left:50%;bottom:92px;transform:translateX(-50%);width:200px;height:6px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden');
+foodBar.innerHTML = '<div style="height:100%;width:100%;background:linear-gradient(#f2b441,#c47a12)"></div>'; foodBar.hidden = true;
+const FOOD = { berries: 12, berry_pie: 60 };
+function eat(p, k) {
+  if (DANGER.food > 97) { notice('You are full'); return false; }
+  if (!inv.use(k)) return false;
+  DANGER.food = Math.min(100, DANGER.food + FOOD[k]); refreshHotbars(); sfx('coin'); saveDanger(); notice(`Yum! Food ${Math.round(DANGER.food)}%`); return true;
+}
+function updateDanger(dt, p) {
+  if (!running || !p || p.hp <= 0) return;
+  // Hunger: about 25 minutes from full to empty; empty, it hurts now and then.
+  foodBar.hidden = !DANGER.hunger;
+  if (DANGER.hunger) {
+    DANGER.food = Math.max(0, DANGER.food - dt * 100 / 1500);
+    if ((DANGER.foodT += dt) > 3) { DANGER.foodT = 0; saveDanger(); if (DANGER.food <= 0) { hurtPlayer(p, maxHp() * 0.03); notice('You are starving: eat berries or berry pie'); } else if (DANGER.food < 20) notice('You are hungry: eat something'); }
+    foodBar.firstChild.style.width = DANGER.food + '%';
+    const r = hpBar.getBoundingClientRect(); if (r.width) { foodBar.style.left = r.left + 'px'; foodBar.style.width = r.width + 'px'; foodBar.style.transform = 'none'; foodBar.style.bottom = (innerHeight - r.top + 3) + 'px'; }
+  }
+  // Hunters at night: now and then a pack of raptors comes looking for you.
+  if (DANGER.raid && daySky.night > 0.6 && !p.jet && !p.boat && !p.cart && Math.hypot(p.pos.x, p.pos.z) > 260) {
+    if ((DANGER.raidT -= dt) <= 0) {
+      DANGER.raidT = 150 + Math.random() * 90;
+      const a = Math.random() * Math.PI * 2, x = p.pos.x + Math.cos(a) * 32, z = p.pos.z + Math.sin(a) * 32;
+      const camp = { key: 'raid:' + Date.now(), members: [], herd: true, theme: 'wild', x, z };
+      for (let i = 0; i < 3; i++) camp.members.push(creatures.spawn('w_raptor', x + i * 2, z, camp, null, undefined, 0, null));
+      creatures.camps.set(camp.key, camp); toast('Raptors are hunting tonight! Fight, hide indoors or ride away'); sfx('big');
+    }
+  } else if (DANGER.raidT < 30) DANGER.raidT = 30;
+}
 const bossBar = mkHud('left:50%;top:74px;transform:translateX(-50%);width:min(420px,80vw);color:#fff;font:700 13px system-ui;text-align:center;text-shadow:0 1px 3px #000');
 bossBar.innerHTML = '<div>Orc Warlord</div><div style="height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;margin-top:3px"><div style="height:100%;width:100%;background:#c0392b"></div></div>'; bossBar.hidden = true;
 const bossFill = bossBar.lastChild.firstChild; bossBar.id = 'bossBar';
@@ -714,6 +747,7 @@ function updateCombat(dt) {
   hpBar.hidden = false;
   { const hb = p0.hud.bar.getBoundingClientRect(); if (hb.width) { hpBar.style.left = hb.left + 'px'; hpBar.style.width = hb.width + 'px'; hpBar.style.bottom = (innerHeight - hb.top + 3) + 'px'; hpBar.style.transform = 'none'; hpBar.style.height = '7px'; } }
   hpBar.firstChild.style.width = (100 * p0.hp / maxHp()) + '%';
+  updateDanger(dt, p0);
   skills.tick(dt);
   if (sealed && quests.unlocked && (gateT -= dt) <= 0) { gateT = 1; if (Math.hypot(p0.pos.x - sealed.m.x, p0.pos.z - sealed.m.z) < 90) for (const [x, y, z] of sealed.cells) if (world.isSolid(x, y, z)) world.set(x, y, z, 0); }
   signposts.update(dt, p0);
@@ -1641,6 +1675,7 @@ const holdingBlock = p => !!(p.selected && p.selected !== BID.Torch && inv.count
 function placeBlock(p) {
   if (p.jet) return false;
   if (p.selected === 'jet' && inv.num('jet')) return placeJet(p);
+  if (FOOD[p.selected] && DANGER.hunger && inv.num(p.selected)) return eat(p, p.selected);
   if (BOAT_KINDS[p.selected] && inv.num(p.selected)) return placeBoat(p, p.selected);
   if (CART_KINDS[p.selected] && inv.num(p.selected)) return placeCart(p, p.selected);
   if (p.boat) return false;
@@ -2041,7 +2076,7 @@ function closeMusic() {
   vm.addEventListener('input', () => { audio.setVolumes(vm.value / 100); music.save(); });
   vs.addEventListener('input', () => { audio.setVolumes(undefined, vs.value / 100); music.save(); sfx('coin'); });
   // The pause menu's sound switches (music on = Auto, off = silent; the Albums button picks a particular one).
-  const sw = { swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
+  const sw = { swRaid: () => DANGER.raid, swHunger: () => DANGER.hunger, swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
   const sync = () => { for (const [id, get] of Object.entries(sw)) { const el = document.getElementById(id); if (el) el.checked = get(); } };
   window.__syncSound = sync; sync();
   for (const id of Object.keys(sw)) {
@@ -2049,6 +2084,7 @@ function closeMusic() {
     for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.parentNode.addEventListener(ev, e => e.stopPropagation());
     el.addEventListener('change', () => {
       if (id === 'swMusic') music.choose(el.checked ? 'auto' : 'off');
+      else if (id === 'swRaid' || id === 'swHunger') { DANGER[id === 'swRaid' ? 'raid' : 'hunger'] = el.checked; if (el.checked && id === 'swHunger') DANGER.food = Math.max(DANGER.food, 60); saveDanger(); sfx('click'); }
       else { setSoundOn({ swSfx: 'sfx', swAmb: 'ambience', swRoar: 'roar' }[id], el.checked); if (el.checked) sfx('click'); }
       sync();
     });
@@ -2141,7 +2177,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.daySky = daySky; window.Game.DANGER = DANGER; window.Game.eat = eat; window.Game.openBook = openBook; window.Game.openChest = openChest; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
