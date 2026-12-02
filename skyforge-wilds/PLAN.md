@@ -197,8 +197,10 @@ sand, tungsten ore. Later: machine faces, conveyor belts (animated), pipes, wire
 drops (stone → cobblestone, grass → dirt) ✔ · hotbar slots 3–9 hold blocks ✔ · placing (right click / LT / 🛡 / E) ✔ ·
 🧱 Blocks list on the pause menu ✔ · Mining and Building skills ✔. Items that aren't blocks (flint from gravel, sticks from
 leaves, coal and raw ore from ore) ✔ · 🔨 Craft list (planks, sticks, flint pickaxe / axe / shovel) ✔ · tools used by
-themselves (faster mining; ore needs a pickaxe) ✔ · 🧺 Inventory list ✔. Still to do: stack limits and a 40-slot
-inventory, chests you can fill, rotation, tool durability, then smelting and stations (Phase B).
+themselves (faster mining; ore needs a pickaxe) ✔ · 🧺 Inventory list ✔. Stations: workbench (Wood Table Large) and furnace ✔ · smelting
+(raw ore + coal / charcoal → bars, sand → glass, cobble → stone) ✔ · copper and iron tools ✔ (bronze waits for a tin ore
+texture) · gold and diamond need an iron pickaxe ✔. Still to do: barrels you can fill, stack limits, rotation, tool
+wear, kiln and bricks (clay in river beds), crafting time.
 
 **Done when:** you can mine everything, carry stacks, build a house from what you mined, and it's saved.
 
