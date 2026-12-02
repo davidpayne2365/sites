@@ -1328,7 +1328,6 @@ function goCity(p) {
     const near = at => { const p = locals[0]; if (!p) return false; const want = STATIONS[at], x0 = Math.floor(p.pos.x), y0 = Math.floor(p.pos.y), z0 = Math.floor(p.pos.z);
       for (let y = y0 - 2; y <= y0 + 3; y++) for (let z = z0 - 4; z <= z0 + 4; z++) for (let x = x0 - 4; x <= x0 + 4; x++) { const id = world.get(x, y, z); if (id > 0 && baseName(id) === want) return true; }
       return false; };
-    const AT = { workbench: 'at a workbench (Wood Table Large)', furnace: 'at a furnace', research: 'at a research table (Bookshelf)' };
     const label = nd => nd.item ? ITEMS[nd.item].name.toLowerCase() : nd.block ? nd.block.toLowerCase() : { log: 'logs (any wood)', planks: 'planks (any)', cobble: 'cobblestone', sand: 'sand', fuel: 'coal or charcoal' }[nd.group];
     const owned = r => !!(r.makes && r.makes.item && ITEMS[r.makes.item].tool && inv.num(r.makes.item) > 0);
     const locked = r => (r.age || 1) > inv.age;
@@ -1353,27 +1352,36 @@ function goCity(p) {
       for (const f of fillBag) f();
     };
     // Tabs: what you can make right here, then by place; recipes more than one Age ahead stay hidden.
-    const TABS = [['can', 'Can make'], ['hand', 'Hand'], ['workbench', 'Workbench'], ['furnace', 'Furnace'], ['research', 'Research'], ['all', 'All']];
-    let tab = 'can'; try { tab = localStorage.getItem('skyforge.wilds.crafttab') || 'can'; } catch (e) { /* ignore */ }
-    const inTab = (r, here) => tab === 'all' ? true : tab === 'can' ? can(r, r.at ? here[r.at] : true) : tab === 'hand' ? !r.at && !r.research
-      : tab === 'research' ? !!r.research : r.at === tab && !r.research;
+    // One page, no tabs: a section per place to craft (by hand, workbench, furnace, research), what you can make first.
+    const SECTIONS = [['hand', 'By hand', null], ['workbench', 'Workbench', 'Wood Table Large'], ['furnace', 'Furnace', 'Furnace'], ['research', 'Research', 'Bookshelf']];
+    const GROUP_ICON = { log: () => blockById(BID.Log).icon, planks: () => blockById(BID.Planks).icon, cobble: () => blockById(BID.Cobblestone).icon, sand: () => itemIcon('sand'), fuel: () => itemIcon('coal') };
+    const needIcon = nd => nd.item ? itemIcon(nd.item) : nd.block ? blockById(BID[nd.block]).icon : GROUP_ICON[nd.group]();
+    const sectionOf = r => r.research ? 'research' : r.at || 'hand';
     const fill = () => {
-      const here = { workbench: near('workbench'), furnace: near('furnace'), research: near('research') };
-      const list = RECIPES.map((r, i) => [r, i]).filter(([r]) => shown(r) && (r.age || 1) <= inv.age + 1 && inTab(r, here));
-      list.sort((a, b) => (locked(a[0]) - locked(b[0])) || (can(b[0], b[0].at ? here[b[0].at] : true) - can(a[0], a[0].at ? here[a[0].at] : true)));
-      const need = nd => { const h = have(nd); return `${nd.n} ${label(nd)} ${h >= nd.n ? `(${h})` : `<em>(${h})</em>`}`; };
-      panel.innerHTML = `<div class="age">${AGES[inv.age]}</div><div class="tabs">${TABS.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>`
-        + (list.length ? '' : `<div class="none">${tab === 'can' ? 'Nothing you can make right here. Try another tab, or stand by a workbench or furnace.' : 'Nothing here yet.'}</div>`)
-        + list.map(([r, i]) => {
-          const ok = can(r, r.at ? here[r.at] : true), x5 = ok && r.makes && !(r.makes.item && ITEMS[r.makes.item].tool) ? `<i data-x5="${i}">×5</i>` : '';
-          if (r.hatch !== undefined) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><img class="ic" src="${texUrl('ours/items/egg')}" alt=""><span>Hatch a ${SPECIES[r.hatch].name} egg<small>${here.furnace ? 'you have ' + inv.num(r.needs[0].item) : `<b>${AT.furnace}</b> (its warmth)`}</small></span></button>`;
-          if (r.research) return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}"><img class="ic" src="${texUrl('ours/items/stone_tablet')}" alt=""><span>Research the ${AGES[r.research]}<small>${locked(r) ? 'Needs the ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(need).join(' · ')}</small></span></button>`;
-          const icon = r.makes.item ? `<img class="ic" src="${itemIcon(r.makes.item)}" alt="">` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
-          const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);
-          const needs = locked(r) ? `Needs the ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(need).join(' · ');
-          return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span>${x5}</button>`;
-        }).join('');
-      for (const el of panel.querySelectorAll('button[data-tab]')) { const go = e => { e.preventDefault(); e.stopPropagation(); tab = el.dataset.tab; try { localStorage.setItem('skyforge.wilds.crafttab', tab); } catch (err) { /* ignore */ } fill(); }; el.addEventListener('click', go); }
+      const here = { workbench: near('workbench'), furnace: near('furnace'), research: near('research'), hand: true };
+      const list = RECIPES.map((r, i) => [r, i]).filter(([r]) => shown(r) && (r.age || 1) <= inv.age + 1);
+      // The Age and the way to the next one.
+      const next = RECIPES.find(r => r.research === inv.age + 1);
+      let agebar = '';
+      if (next) { const nd = next.needs[0], h = Math.min(have(nd), nd.n); agebar = `<div class="nextage"><span>Next: <b>${AGES[next.research]}</b> · ${h} / ${nd.n} ${label(nd)}</span><div class="bar"><i style="width:${100 * h / nd.n}%"></i></div></div>`; }
+      const card = ([r, i]) => {
+        const at = sectionOf(r), ok = can(r, here[at]), lock = locked(r), mine = owned(r);
+        const x5 = ok && r.makes && !(r.makes.item && ITEMS[r.makes.item].tool) ? `<i data-x5="${i}">×5</i>` : '';
+        let icon, name;
+        if (r.hatch !== undefined) { icon = texUrl('ours/items/egg'); name = `Hatch a ${SPECIES[r.hatch].name} egg`; }
+        else if (r.research) { icon = itemIcon(r.needs[0].item); name = `Research the ${AGES[r.research]}`; }
+        else { icon = r.makes.item ? itemIcon(r.makes.item) : blockById(BID[r.makes.block]).icon; name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block); }
+        const chips = lock ? `<span class="lock">Needs the ${AGES[r.age]}</span>` : mine ? '<span class="lock">You have one</span>'
+          : r.needs.map(nd => { const h = have(nd); return `<span class="nd ${h >= nd.n ? 'y' : 'n'}" title="${label(nd)}"><img src="${needIcon(nd)}" alt="">${Math.min(h, 999)}/${nd.n}</span>`; }).join('');
+        return `<button type="button" data-i="${i}" class="card ${ok ? 'ok' : ''} ${lock ? 'locked' : ''}"><img class="big" src="${icon}" alt=""><span class="cn">${name}<span class="chips">${chips}</span></span>${x5}</button>`;
+      };
+      panel.innerHTML = `<div class="agehead"><div class="agename">${AGES[inv.age]}</div>${agebar}</div>` + SECTIONS.map(([k, title, station]) => {
+        const rs = list.filter(([r]) => sectionOf(r) === k);
+        if (!rs.length) return '';
+        rs.sort((a, b) => (locked(a[0]) - locked(b[0])) || (can(b[0], here[k]) - can(a[0], here[k])));
+        const where = !station ? 'anywhere' : here[k] ? `<b class="at">You're at a ${k === 'research' ? 'research table' : k}</b>` : `stand by a ${station === 'Bookshelf' ? 'research table (Bookshelf)' : station === 'Wood Table Large' ? 'workbench (Wood Table Large)' : 'furnace'}`;
+        return `<section class="cg ${station && !here[k] ? 'away' : ''}" data-sec="${k}"><h3>${title} <small>${where}</small></h3><div class="cards">${rs.map(card).join('')}</div></section>`;
+      }).join('');
       for (const el of panel.querySelectorAll('button[data-i]')) {
         const go = e => { e.preventDefault(); e.stopPropagation(); const five = e.target.closest('[data-x5]'); craft(RECIPES[Number(el.dataset.i)], five ? 5 : 1); };
         el.addEventListener('click', go); // (click only: a drag to scroll isn't a tap)
@@ -2901,8 +2909,10 @@ function updatePadNav(dt) {
   if (fresh) { y = lb = rb = false; }
   if (root === bookEl && (b || y || lb)) { bookEl.hidden = true; if (lb) openBag(); sfx('click'); return; }
   if (root === bagEl && (y || lb || (rb && !NO_DINOS))) { closeBag(); if (lb) skills.open(); else if (rb) openBook(); sfx('click'); return; }
-  if (root === bagEl && (lt || rt)) {
-    { const tabs = [...bagEl.querySelectorAll('#craftPanel button[data-tab]')], at = tabs.findIndex(t => t.classList.contains('on')); const t = tabs[(at + (rt ? 1 : -1) + tabs.length) % tabs.length]; if (t) { t.click(); sfx('tap'); } }
+  if (root === bagEl && (lt || rt)) { // LT / RT: the previous / next section
+    const secs = [...bagEl.querySelectorAll('section.cg')], cur = padNav.el && padNav.el.closest('section.cg'), at = Math.max(0, secs.indexOf(cur));
+    const sec = secs[(at + (rt ? 1 : -1) + secs.length) % secs.length], el = sec && sec.querySelector('button[data-i]');
+    if (el) { padNav.el = el; padNav.shown = true; navShow(el); }
     return;
   }
   if (padNav.el && !root.contains(padNav.el)) padNav.el = items.find(e => navSig(e) === padNav.sig) || null;

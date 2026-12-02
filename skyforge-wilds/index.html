@@ -390,7 +390,42 @@
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 } }
 </script>
-<style>#bag .have{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}#bag .hv{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.06);font:600 13px system-ui;color:#eee}#bag .hv img{width:22px;height:22px;image-rendering:pixelated}#bag .hv span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bag .hv b{color:#ffcf4a}</style>
+<style>
+/* The Craft screen: one page (what you've collected, then a section per place to craft). */
+#bag { background: radial-gradient(ellipse at top, rgba(40,32,18,.97), rgba(10,11,15,.97) 70%); padding: 14px 16px 30px; }
+#bag .bagtop h1 { font: 900 28px system-ui; letter-spacing: .5px; color: #ffcf4a; text-shadow: 0 2px 0 #5a3c0a; }
+#bag .bagcols { grid-template-columns: minmax(230px, 300px) 1fr; gap: 22px; }
+@media (max-width: 760px) { #bag .bagcols { grid-template-columns: 1fr; } }
+#bag h2 { font: 800 13px system-ui; letter-spacing: 1.5px; text-transform: uppercase; color: #c9a75a; border-bottom: 1px solid rgba(201,167,90,.3); padding-bottom: 6px; }
+#bag .have { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 5px; }
+#bag .hv { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px; background: linear-gradient(#2a2820, #1d1c17); border: 1px solid rgba(255,255,255,.08); font: 600 12.5px system-ui; color: #eee6d0; }
+#bag .hv img { width: 24px; height: 24px; image-rendering: pixelated; filter: drop-shadow(0 1px 1px #000); }
+#bag .hv span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bag .hv b { color: #ffcf4a; font: 800 13px system-ui; }
+#bag .agehead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: linear-gradient(90deg, rgba(255,207,74,.16), rgba(255,207,74,.04)); border: 1px solid rgba(255,207,74,.35); margin-bottom: 12px; }
+#bag .agename { font: 900 20px system-ui; color: #ffcf4a; }
+#bag .nextage { flex: 1; min-width: 200px; font: 600 13px system-ui; color: #d8ccb0; }
+#bag .nextage .bar { height: 8px; border-radius: 6px; background: rgba(0,0,0,.45); margin-top: 5px; overflow: hidden; }
+#bag .nextage .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #f2b441, #ffe08a); }
+#bag section.cg { margin-bottom: 16px; }
+#bag section.cg h3 { margin: 0 0 8px; font: 900 17px system-ui; color: #f1e6c8; display: flex; align-items: baseline; gap: 10px; }
+#bag section.cg h3 small { font: 600 12.5px system-ui; color: #9aa4b4; } #bag section.cg h3 small b.at { color: #7fe08a; }
+#bag .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+#bag #craftPanel button.card { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.10);
+  background: linear-gradient(#262a33, #1b1e25); color: #e8e1cf; font: 700 15px system-ui; cursor: pointer; opacity: .62; transition: transform .08s, border-color .15s; }
+#bag #craftPanel button.card.ok { opacity: 1; border-color: rgba(255,207,74,.75); background: linear-gradient(#3a3322, #241f15); box-shadow: 0 0 0 1px rgba(255,207,74,.15), 0 4px 14px rgba(255,190,60,.12); }
+#bag #craftPanel button.card.ok:hover, #bag #craftPanel button.card.padfocus { transform: translateY(-1px); border-color: #ffcf4a; opacity: 1; }
+#bag #craftPanel button.card.locked { opacity: .4; filter: grayscale(.6); }
+#bag section.cg.away button.card:not(.locked) { opacity: .5; }
+#bag #craftPanel img.big { width: 42px; height: 42px; flex: none; padding: 4px; border-radius: 10px; background: rgba(0,0,0,.35); image-rendering: pixelated; }
+#bag #craftPanel .cn { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+#bag #craftPanel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#bag #craftPanel .nd { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px 2px 3px; border-radius: 999px; font: 800 11.5px system-ui; background: rgba(0,0,0,.35); }
+#bag #craftPanel .nd img { width: 16px; height: 16px; image-rendering: pixelated; }
+#bag #craftPanel .nd.y { color: #8fe39a; } #bag #craftPanel .nd.n { color: #ff8a7a; }
+#bag #craftPanel .lock { font: 700 12px system-ui; color: #9aa4b4; }
+#bag #craftPanel i[data-x5] { margin-left: auto; flex: none; font: 800 13px system-ui; font-style: normal; padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(255,207,74,.6); color: #ffcf4a; background: rgba(255,207,74,.08); }
+</style>
 </head>
 <body>
 <canvas id="game"></canvas>
