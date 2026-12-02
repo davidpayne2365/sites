@@ -48,6 +48,11 @@ export const SPECIES = [
     skin: 0xb08a50, belly: 0xe0c8a0, mark: 0x7a5a30, hp: 170, speed: 2.7, jump: 14, bite: 40, reach: 3.0, swim: 1.0 },
   { id: 'direwolf', name: 'Dire Wolf', quad: true, s: 0.9, ht: 0.6, len: 1.3, w: 0.45, bh: 0.5, neck: 0.4, up: 0.3, head: 0.5, tail: 0.8, snout: true, ears: true,
     skin: 0x6a6a6e, belly: 0xb0b0b4, mark: 0x3a3a3e, hp: 100, speed: 2.6, jump: 13.5, bite: 26, reach: 2.8, swim: 1.1 },
+  // Pterosaurs (flying reptiles): ride one and press jump to take off; it flies where you look (fly: its speed in the air).
+  { id: 'pteranodon', name: 'Pteranodon', quad: true, s: 1.0, ht: 0.45, len: 0.9, w: 0.45, bh: 0.45, neck: 0.5, up: 0.4, head: 0.75, tail: 0.15, crest: true, wings: 2.6,
+    skin: 0x9a8a78, belly: 0xe0d8c8, mark: 0x7a3a2a, hp: 120, speed: 1.5, jump: 10, bite: 14, reach: 2.6, swim: 0.8, fly: 16 },
+  { id: 'quetzal', name: 'Quetzalcoatlus', quad: true, s: 1.5, ht: 0.7, len: 0.9, w: 0.5, bh: 0.5, neck: 0.9, up: 0.6, head: 0.8, tail: 0.15, crest: true, wings: 3.2,
+    skin: 0x7a8a96, belly: 0xd8dce0, mark: 0xb04a30, hp: 220, speed: 1.8, jump: 10, bite: 20, reach: 3.4, swim: 0.8, fly: 20 },
 ];
 // Reward k (0, 1, 2...) is the next species along, three of each, the Tyrannosaurus last.
 export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));
@@ -93,6 +98,7 @@ export function buildDino(sp) {
   if (sp.crest) part(head, 0.12, 0.12, hs * 2.2, mark, 0, hs * 0.5, hs * 0.5).rotation.x = -0.35;
   if (sp.tusks) for (const x of [-hs * 0.35, hs * 0.35]) { const t = part(head, 0.12, 0.12, hs * 1.4, bone, x, -hs * 0.35, -hl * 0.85); t.rotation.x = -0.6; }
   if (sp.trunk) part(head, hs * 0.28, hs * 1.3, hs * 0.28, skin, 0, -hs * 0.75, -hl * 0.98);
+  if (sp.crest) part(head, 0.06, hs * 0.45, hl * 0.9, mark, 0, hs * 0.45, hl * 0.45).rotation.x = 0.35; // (the crest, sweeping back)
   if (sp.sabre) for (const x of [-hs * 0.18, hs * 0.18]) part(head, 0.05, hs * 0.55, 0.06, bone, x, -hs * 0.5, -hl * 0.75);
   if (sp.ears) for (const x of [-hs * 0.38, hs * 0.38]) part(head, hs * (sp.trunk ? 0.5 : 0.2), hs * (sp.trunk ? 0.6 : 0.3), 0.06, mark, x * (sp.trunk ? 1.3 : 1), hs * 0.45, -hl * 0.1);
   if (sp.rhino) { part(head, 0.14, hs * 0.8, 0.14, bone, 0, hs * 0.45, -hl * 0.9).rotation.x = 0.35; part(head, 0.1, hs * 0.4, 0.1, bone, 0, hs * 0.35, -hl * 0.6); }
@@ -114,7 +120,15 @@ export function buildDino(sp) {
   }
   if (sp.club) for (let k = 0; k < 5; k++) for (const x of [-W * 0.42, W * 0.42]) part(body, 0.12, 0.14, 0.14, bone, x, H + BH * 0.9, -L * 0.4 + k * L * 0.2);
   if (sp.sail) for (let k = 0; k < 7; k++) part(body, 0.06, 0.5 + 0.55 * Math.sin((k + 0.5) / 7 * Math.PI), 0.24, mark, 0, H + BH + 0.4, -L * 0.42 + k * L * 0.14);
-  root.userData = { body, legs, neck, head, jaw, tail, tip, mats: [skin, belly, mark], sp };
+  // Wings: long flat arms from the shoulders, folded back on the ground, flapping in the air.
+  let wings = null;
+  if (sp.wings) wings = [1, -1].map(side => {
+    const g = new THREE.Group(); g.position.set(side * W / 2, H + BH * 0.85, -L * 0.15); body.add(g); g.userData.side = side;
+    part(g, sp.wings, 0.1, L * 0.6, skin, side * sp.wings / 2, 0, 0.05);
+    part(g, sp.wings * 0.5, 0.06, 0.12, mark, side * sp.wings * 0.75, 0.02, -L * 0.25);
+    g.rotation.y = -side * 1.25; g.scale.x = 0.4; return g;
+  });
+  root.userData = { body, legs, neck, head, jaw, tail, tip, wings, mats: [skin, belly, mark], sp };
   return root;
 }
 
@@ -209,6 +223,7 @@ export class Dinos {
       d.gait = (d.gait || 0) + dt * speed * 1.4 / sp.s;
       const sw = Math.min(0.8, speed * 0.09);
       u.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(d.gait + (sp.quad ? (i === 0 || i === 3 ? 0 : Math.PI) : i * Math.PI)) * sw; });
+      if (u.wings) for (const w of u.wings) { const s = w.userData.side, fl = r && r.flying; w.rotation.y += ((fl ? 0 : -s * 1.25) - w.rotation.y) * Math.min(1, dt * 6); w.rotation.z = fl ? s * Math.sin(d.t * 5) * 0.5 : 0; w.scale.x += ((fl ? 1 : 0.4) - w.scale.x) * Math.min(1, dt * 6); }
       u.tail.rotation.y = Math.sin(d.t * 1.3) * 0.12; u.tip.rotation.y = Math.sin(d.t * 1.3 - 0.8) * 0.2;
       u.body.position.y = r ? 0 : speed > 0.5 ? Math.abs(Math.sin(d.gait)) * 0.08 * sp.s : Math.sin(d.t * 1.6) * 0.015;
       d.biteT = Math.max(0, (d.biteT || 0) - dt * 4);

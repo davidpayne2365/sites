@@ -45,6 +45,7 @@ const WILD = [ // [species, temper, health, harm, speed, diet, herd size]
   ['dilo', 'hunter', 120, 12, 6.0, 'meat', 2], ['raptor', 'hunter', 70, 10, 7.6, 'meat', 3], ['allo', 'hunter', 460, 30, 5.2, 'meat', 1],
   ['spino', 'hunter', 640, 40, 4.6, 'meat', 1], ['trex', 'hunter', 1100, 42, 4.3, 'meat', 1],
   ['mammoth', 'defend', 820, 36, 3.4, 'plant', 3], ['rhino', 'defend', 430, 30, 4.4, 'plant', 2], ['smilodon', 'hunter', 170, 18, 7.4, 'meat', 1], ['direwolf', 'hunter', 100, 11, 7.2, 'meat', 3],
+  ['pteranodon', 'shy', 90, 8, 6.0, 'plant', 3], ['quetzal', 'shy', 180, 14, 5.2, 'plant', 2], // (pterosaurs ate fish; here they take berries)
 ];
 for (const [id, temper, hp, dmg, speed, diet, herd] of WILD) {
   const i = SPECIES.findIndex(s => s.id === id), sp = SPECIES[i]; if (i < 0) continue;

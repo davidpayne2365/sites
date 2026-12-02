@@ -1778,8 +1778,9 @@ function toggleMount(p) {
     return;
   }
   const sp = SPECIES[d.sp];
-  d.rider = p; p.dino = d; p.mount = 'dino'; p.sneakToggle = false;
+  d.rider = p; p.dino = d; p.mount = 'dino'; p.sneakToggle = false; p.flying = false;
   p.pos.set(d.x, d.y + 0.05, d.z); p.yaw = d.yaw; p.vel.set(0, 0, 0);
+  if (sp.fly) { toast(`${d.name} the ${sp.name}: JUMP to take off, it flies where you look · forward to go, hold JUMP to climb, let go to glide down`); return; }
   toast(`${d.name} the ${sp.name}${p.gamepadIndex !== null ? ' · RT bite · X get off' : isTouch ? ' · MINE to bite · RIDE to get off' : ' · click to bite · F get off'}`);
 }
 
@@ -2020,7 +2021,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.SPECIES = SPECIES; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -2498,6 +2499,17 @@ function updatePlayer(p, dt) {
       if (jump && p.onGround) { v.y = (mount ? mount.jump : inv.has('boots') ? 11.6 : CFG.jumpVelocity) * (mount ? 1 + 0.12 * skills.f('riding') : 1 + 0.22 * skills.f('acrobatics')); p.onGround = false; if (!mount) skills.add('acrobatics', 1); }
       if (p.gliding) v.y = Math.max(v.y, -2.4 * (1 - 0.55 * skills.f('gliding')) * (inv.has('cloak') ? 0.6 : 1));
     }
+    // Flying (a pterosaur): jump takes off; then it flies where you look, forward to go, jump to climb, let go to glide down.
+    if (mount && mount.fly && !swim) {
+      if (jump && !p.flying) { p.flying = true; p.onGround = false; v.y = Math.max(v.y, 9); }
+      if (p.flying) {
+        const cp = Math.cos(p.pitch), go = Math.max(0, mz), fsp = mount.fly * (p.sprint || (p.slot === 0 && touchRun) ? 1.5 : 1) * (1 + 0.3 * skills.f('riding'));
+        const ty = jump ? 7 : go > 0 ? Math.sin(p.pitch) * fsp * go : -2.5, kf = 1 - Math.exp(-dt * 2.5);
+        v.x += (-Math.sin(p.yaw) * cp * fsp * go + right.x * mx * 4 - v.x) * kf; v.z += (-Math.cos(p.yaw) * cp * fsp * go + right.z * mx * 4 - v.z) * kf;
+        v.y += (ty - v.y) * kf; p.gliding = false;
+        if (go > 0) skills.add('riding', dt * 0.05);
+      }
+    } else p.flying = false;
     // Collide in small substeps so fast movement never tunnels through blocks.
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt / 0.2));
     const sdt = dt / steps;
@@ -2518,6 +2530,7 @@ function updatePlayer(p, dt) {
       if (moveAxis(p, 'y', dy)) { if (dy < 0) { p.onGround = true; grounded = true; } v.y = 0; }
     }
     if (!p.onGround && v.y <= 0 && collidesAt(p.pos.x, p.pos.y - 0.02, p.pos.z)) p.onGround = true;
+    if (p.flying && p.onGround && !jump) p.flying = false; // (touched down: landed)
     // Skills that grow by moving: riding, swimming, running, climbing, gliding, and landing from heights (acrobatics).
     { const lp = p.lastPos || (p.lastPos = p.pos.clone()), dh = Math.hypot(p.pos.x - lp.x, p.pos.z - lp.z), dyy = p.pos.y - lp.y;
       if (dh < 20 && Math.abs(dyy) < 20) { // (not a teleport)
