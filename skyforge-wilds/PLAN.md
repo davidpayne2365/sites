@@ -114,6 +114,9 @@ castle treasure is back (kits for your next Age, bars, diamonds, eggs); a dino b
 Hunger (berries, berry pie) in Settings.
 
 ## Set aside for now
+Just building (JUST_BUILD): the Craft page, goals, Ages and tools are set aside; a broken block drops itself, anything
+breaks by hand, and the hotbar shows every kind of block you have, edge to edge in as many rows as it takes (LB / RB,
+the wheel or a tap to pick), with a see-through preview of where a block will go (Settings, Look).
 Every dinosaur (wild herds, your own, eggs, the dino book, the night raids), the city's people, the signposts and
 the map (the compass stays) and the music (sound effects stay) are switched off in `js/mode.js` (NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP, NO_MUSIC): the code is all
 still there; set a flag to false to bring that part back. Your own dinosaurs stay in the save, hidden.

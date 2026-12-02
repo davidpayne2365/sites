@@ -51,6 +51,8 @@
     display: flex; gap: calc(4px * var(--s)); padding: calc(5px * var(--s)); border-radius: calc(10px * var(--s)); background: var(--hud-bg);
     max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; pointer-events: auto; scroll-behavior: smooth; }
   .phud .hotbar::-webkit-scrollbar { display: none; }
+  .phud .hotbar.allbar { left: 8px; right: 8px; transform: none; max-width: none; flex-wrap: wrap; justify-content: center; overflow: visible; }
+  .phud .hotbar.allbar .slot { width: calc(40px * var(--s)); height: calc(40px * var(--s)); }
   .slot { position: relative; width: calc(44px * var(--s)); height: calc(44px * var(--s)); flex: 0 0 auto; border-radius: calc(6px * var(--s));
     border: calc(2px * var(--s)) solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.25); cursor: pointer; }
   .slot img { width: 100%; height: 100%; image-rendering: pixelated; border-radius: calc(4px * var(--s)); display: block; }
@@ -501,6 +503,7 @@
         <label class="sw"><span>Hunger (eat berries or berry pie)</span><input type="checkbox" id="swHunger"></label>
       </div>
       <div class="mbox"><h2>Look</h2>
+        <label class="sw"><span>Placement preview (a see-through block where yours will go)</span><input type="checkbox" id="swPreview"></label>
         <label class="sw"><span>Resource view (one look per resource)</span><input type="checkbox" id="swResView"></label>
       </div>
       <div class="mbox setting gfxrow"><h2>Graphics</h2><select id="gfxSel"><option value="auto">Auto</option><option value="low">Low (cool and quiet)</option><option value="medium">Medium</option><option value="high">High</option></select><label><input type="checkbox" id="fpsChk"> Show FPS</label><span class="perfrow"><b id="perfFps">…</b><span id="perfLoad"></span></span></div>
@@ -557,7 +560,7 @@
           <tr><td>A</td><td>Jump · hold while falling to glide · near someone or something: talk, ride your dinosaur, tame a weak wild dinosaur, open a chest</td></tr>
           
           <tr><td>X</td><td>Get on or off your dinosaur (stand next to it)</td></tr>
-          <tr><td>Y</td><td>Craft (in it: LB Skills, B or Y closes)</td></tr>
+          
           <tr><td>RT / LT</td><td>RT: hold on a block to mine it, near a foe attack · LT: holding a block, place it</td></tr>
           
           <tr><td>LB / RB</td><td>Along your hotbar (it fills itself with what you can hold or put down)</td></tr>
@@ -569,7 +572,7 @@
         </table>
       </div>
     </div>
-      <p class="note">Break blocks to collect resources, press Y (or I, or CRAFT) to craft from what you've collected: there's nothing to carry or sort, and work your way up through the Ages: Flint, Copper, Iron, Steam, Spark, Sky and Star. The last goal: research the Star Age, place a Launch Pad, load it with starship parts and launch to the stars. The goal line under the compass always tells you what to do next, all the way to the stars. Bare hands break soil, plants and wood; stone needs a flint pickaxe, iron ore a copper one, gold, diamond and titanium an iron one. Not sure what a block gives? Settings, Look, Resource view dresses every block in the look of its resource (grey rock for stone, bark for wood, soil, sand, pebbles, red clay, and a clear look for each ore). Want a challenge? Settings has Hunger (eat berries or berry pie: select it and press PLACE / right click). Ride it again to collect what it gathered. Only it has titanium (for the starship), sulphur (cheap rocket fuel) and black sand (dark glass). In the Sky Age you build a jet fighter: put it on flat ground, get in with RIDE / F / X, push forward to speed up, back to slow down, and it flies where you look. Too slow and it stalls. Land slow and level. Jet fuel is made at the furnace. Boats: craft a raft by hand (a sail boat and a motor boat come later), face the water and place it, then RIDE / F / X. Hold MINE on a parked jet, boat or cart to pack it back up. Rails (Iron Age) run the way you face when you place them; put a mine cart or locomotive on a rail, get in, and drive forward or back: it follows bends and slopes.</p>
+      <p class="note">Just build: break any block (bare hands are fine) and it goes onto your hotbar, one slot for every kind of block you have, along the bottom of the screen. Pick one with LB / RB, the mouse wheel or a tap, and place it: a see-through block shows where it will go (turn it off in Settings, Look). The playtest chest in the city plaza has a jet, boats, carts and rails to try.</p>
       <p class="note">Credits: textures from Poly Haven, ambientCG and Kenney (CC0) and from Minetest Game by its artists (CC BY-SA 3.0); music and sounds from OpenGameArt.org (CC0); three.js. Full list in CREDITS.md.</p>
       <p class="note"> Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>

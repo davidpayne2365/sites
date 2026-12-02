@@ -40,7 +40,7 @@ import { Jets, JET, buildJet } from './engine/jet.js';
 import { Boats, BOAT_KINDS, buildBoat } from './engine/boats.js';
 import { Carts, CART_KINDS, buildCart } from './engine/carts.js';
 import { Starship } from './engine/starship.js';
-import { SURVIVAL, NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP, NO_MUSIC } from './mode.js';
+import { SURVIVAL, NO_DINOS, NO_FOLK, NO_SIGNS, NO_MAP, NO_MUSIC, JUST_BUILD } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
 
@@ -748,7 +748,7 @@ function updateCombat(dt) {
   loot.update(dt, locals.filter(p => p.ready));
   for (let i = zaps.length - 1; i >= 0; i--) if ((zaps[i].t -= dt) <= 0) { scene.remove(zaps[i].line); zaps[i].line.geometry.dispose(); zaps.splice(i, 1); }
   quests.update(dt, locals);
-  if (SURVIVAL) goals.update(dt, !running || !bagEl.hidden);
+  if (SURVIVAL && !JUST_BUILD) goals.update(dt, !running || !bagEl.hidden);
   if (locals[0] && Math.hypot(locals[0].pos.x - ISLE.x, locals[0].pos.z - ISLE.z) < ISLE.r) goals.did('isle');
   const p0 = locals[0]; if (!p0) return;
   // Your health: a thin bar sitting right on top of your item slots, as wide as they are.
@@ -756,6 +756,7 @@ function updateCombat(dt) {
   { const hb = p0.hud.bar.getBoundingClientRect(); if (hb.width) { hpBar.style.left = hb.left + 'px'; hpBar.style.width = hb.width + 'px'; hpBar.style.bottom = (innerHeight - hb.top + 3) + 'px'; hpBar.style.transform = 'none'; hpBar.style.height = '7px'; } }
   hpBar.firstChild.style.width = (100 * p0.hp / maxHp()) + '%';
   updateDanger(dt, p0);
+  updatePreview(p0);
   skills.tick(dt);
   if (sealed && quests.unlocked && (gateT -= dt) <= 0) { gateT = 1; if (Math.hypot(p0.pos.x - sealed.m.x, p0.pos.z - sealed.m.z) < 90) for (const [x, y, z] of sealed.cells) if (world.isSolid(x, y, z)) world.set(x, y, z, 0); }
   if (!NO_SIGNS) signposts.update(dt, p0);
@@ -970,17 +971,10 @@ function makeHud(p) {
   root.innerHTML = `<div class="tag" style="background:${col}">P${p.slot + 1}</div><canvas class="cstrip"></canvas><div class="cross"></div><div class="bname"></div><div class="hint"></div>`
     + `<div class="hotbar"></div>`;
   const bar = root.querySelector('.hotbar');
-  for (let i = 0; i < HOTBAR_SIZE; i++) {
-    const d = document.createElement('div'); d.className = 'slot';
-    d.innerHTML = `<img alt=""><span>${i + 1}</span><b></b>`;
-    if (p.slot === 0) {
-      d.addEventListener('click', () => selectSlot(p, i));
-      d.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); selectSlot(p, i); }, { passive: false });
-    }
-    bar.appendChild(d);
-  }
+  if (JUST_BUILD) bar.classList.add('allbar'); // (every block you have, edge to edge, in as many rows as it takes)
+  for (let i = 0; i < HOTBAR_SIZE; i++) bar.appendChild(makeSlot(p, i));
   if (p.slot === 0) { // (BAG at the end of the hotbar opens your Bag: inventory and crafting)
-    const d = document.createElement('div'); d.className = 'slot bagslot'; d.textContent = 'CRAFT'; d.title = 'Craft (I, Y on a controller)';
+    const d = document.createElement('div'); d.className = 'slot bagslot'; if (JUST_BUILD) d.style.display = 'none'; d.textContent = 'CRAFT'; d.title = 'Craft (I, Y on a controller)';
     d.addEventListener('click', e => { e.stopPropagation(); openBag(); });
     d.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); openBag(); }, { passive: false });
     bar.appendChild(d);
@@ -1003,6 +997,7 @@ function toHotbar(k) { inv.touch(k); inv.tidy(); refreshHotbars(); } // (to the 
 // The Bag: your things and crafting on one screen (I, View on a controller, or BAG on the hotbar).
 const fillBag = [], bagEl = document.getElementById('bag');
 function openBag() {
+  if (JUST_BUILD) return; // (the Craft page is set aside: see mode.js)
   bagEl.openT = performance.now();
   if (running) { running = false; if (document.pointerLockElement) document.exitPointerLock(); keyboardLock(false); }
   bagEl.hidden = false; for (const f of fillBag) f(); sfx('click');
@@ -1016,8 +1011,27 @@ function loadHotbar() {
   return inv.order;
 }
 function saveHotbar() { inv.save(); }
+function makeSlot(p, i) {
+  const d = document.createElement('div'); d.className = 'slot';
+  d.innerHTML = `<img alt="">${i < 9 ? `<span>${i + 1}</span>` : ''}<b></b>`;
+  if (p.slot === 0) {
+    d.addEventListener('click', () => selectSlot(p, (p.hbStart || 0) + i));
+    d.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); selectSlot(p, (p.hbStart || 0) + i); }, { passive: false });
+  }
+  return d;
+}
+// Just building: as many slots as kinds of block you have (at least 9).
+function syncSlots(p) {
+  const bar = p.hud.bar, n = Math.max(HOTBAR_SIZE, p.favs.findIndex((f, j) => j > 0 && !f));
+  const slots = [...bar.children].filter(el => !el.classList.contains('bagslot'));
+  for (let i = slots.length; i < n; i++) bar.insertBefore(makeSlot(p, i), bar.querySelector('.bagslot'));
+  for (let i = slots.length - 1; i >= n; i--) slots[i].remove();
+  const r = bar.getBoundingClientRect(); if (r.height) p.hud.name.style.bottom = (innerHeight - r.top + 8) + 'px';
+}
 function renderHotbar(p) {
+  if (JUST_BUILD) { p.hbStart = 0; syncSlots(p); }
   [...p.hud.bar.children].filter(el => !el.classList.contains('bagslot')).forEach((el, i) => {
+    i += p.hbStart || 0; // (the hotbar is a window of 9 on all your blocks)
     const id = p.favs[i], n = id > 0 ? inv.count(id) : 0, b = n ? blockById(id) : null;
     const img = el.querySelector('img'), cnt = el.querySelector('b');
     if (typeof id === 'string') { // a tool or an item
@@ -1033,7 +1047,9 @@ function renderHotbar(p) {
   });
 }
 function selectSlot(p, i, quiet) {
-  p.favIdx = (i + HOTBAR_SIZE) % HOTBAR_SIZE;
+  const n = Math.max(1, p.favs.findIndex((f, j) => j > 0 && !f) > 0 ? p.favs.findIndex((f, j) => j > 0 && !f) : HOTBAR_SIZE); // (how many you have)
+  p.favIdx = ((i % n) + n) % n;
+  const s = p.hbStart || 0; p.hbStart = JUST_BUILD ? 0 : p.favIdx < s ? p.favIdx : p.favIdx >= s + HOTBAR_SIZE ? p.favIdx - HOTBAR_SIZE + 1 : s;
   renderHotbar(p);
   selectBlock(p, p.favs[p.favIdx], quiet);
 }
@@ -1048,7 +1064,7 @@ function selectBlock(p, id, quiet) {
   p.hud.name.style.opacity = 1;
   clearTimeout(p.hud.nameTimer); p.hud.nameTimer = setTimeout(() => { p.hud.name.style.opacity = 0; }, 1200);
 }
-function refreshHotbars() { for (const p of locals) { { const i = p.selected ? p.favs.indexOf(p.selected) : -1; if (i >= 0 && i < HOTBAR_SIZE) p.favIdx = i; } renderHotbar(p); const f = p.favs[p.favIdx]; p.selected = f && (typeof f === 'string' ? inv.num(f) : inv.count(f)) ? f : 0; } }
+function refreshHotbars() { for (const p of locals) { { const i = p.selected ? p.favs.indexOf(p.selected) : -1; if (i >= 0) { p.favIdx = i; const s = p.hbStart || 0; p.hbStart = i < s ? i : i >= s + HOTBAR_SIZE ? i - HOTBAR_SIZE + 1 : s; } } renderHotbar(p); const f = p.favs[p.favIdx]; p.selected = f && (typeof f === 'string' ? inv.num(f) : inv.count(f)) ? f : 0; } }
 // New blocks go into an empty hotbar slot if they aren't on the bar already.
 function giveBlocks(list) {
   for (const [id, n] of list) {
@@ -1608,10 +1624,26 @@ function setResView(on) {
     const d = dropOf(id); return d && d.item ? RES_LOOK[d.item] || null : null;
   } : null);
 }
+// The placement preview: a see-through block, in the colour of the one you hold, where it would go (Settings, Look).
+let preview = true; try { preview = localStorage.getItem('skyforge.wilds.preview') !== '0'; } catch (e) { /* on */ }
+const ghost = new THREE.Mesh(new THREE.BoxGeometry(1.01, 1.01, 1.01), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.38, depthWrite: false }));
+ghost.add(new THREE.LineSegments(new THREE.EdgesGeometry(ghost.geometry), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 })));
+ghost.visible = false; scene.add(ghost);
+function updatePreview(p) {
+  const t = p.target, id = p.selected;
+  const show = preview && running && t && t.n && typeof id === 'number' && id > 0 && id !== BID.Torch && inv.count(id) && !p.jet && !p.boat && !p.cart && !p.dino;
+  if (!show) { ghost.visible = false; return; }
+  const x = t.x + t.n[0], y = t.y + t.n[1], z = t.z + t.n[2], cur = world.get(x, y, z);
+  if (cur < 0 || (cur && !isWater(cur))) { ghost.visible = false; return; }
+  const c = textures.colors; ghost.material.color.setRGB(c[id * 3], c[id * 3 + 1], c[id * 3 + 2]);
+  const slab = blockById(id) && blockById(id).shape === 'slab';
+  ghost.scale.set(1, slab ? 0.5 : 1, 1); ghost.position.set(x + 0.5, y + (slab ? 0.25 : 0.5), z + 0.5); ghost.visible = true;
+}
 const KEEP = new Set(['Wood Table Large', 'Furnace', 'Bookshelf', 'Wooden Barrel', 'Torch', 'Amber Lamp', 'Rail', 'Launch Pad'].map(n => BID[n]));
 function dropOf(id) {
   const b = blockById(id); if (!b) return 0;
   if (b.variantOf) return dropOf(b.variantOf);
+  if (JUST_BUILD) return b.shape === 'liquid' ? 0 : id; // (just building: you get the block itself)
   if (KEEP.has(id) || factory.typeOf(id)) return id; // (things that do something: a workbench, a furnace, a machine)
   const n = b.name, c = b.cat, r = k => ({ item: k });
   if (ORE_DROPS[n]) return r(ORE_DROPS[n]);
@@ -1680,14 +1712,14 @@ function updateMining(p, dt) {
   if (!held || !t || p.dino || p.jet || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
   if (starship.isPad(t.x, t.y, t.z) && Object.keys(starship.st.have).length) { stop(); notice('The launch pad holds your starship'); return; }
-  { const need = blockStats(t.id).tier; if (need && toolPower(p, t.id) < need) { stop(); notice(`Too hard: you need ${TOOL_NEED[need]}${need === 2 ? ' (craft one in your Bag: 3 flint, 2 sticks)' : ''}`); return; } }
+  { const need = JUST_BUILD ? 0 : blockStats(t.id).tier; if (need && toolPower(p, t.id) < need) { stop(); notice(`Too hard: you need ${TOOL_NEED[need]}${need === 2 ? ' (craft one in your Bag: 3 flint, 2 sticks)' : ''}`); return; } }
   // Block health (as in the survival games): each swing (about 3 a second) does damage, more with a better tool; the
   // damage stays on the block if you stop.
   const key = `${t.x},${t.y},${t.z}`;
   let d = blockDmg.get(key); if (!d || d.id !== t.id) { d = { id: t.id, max: blockHp(t.id) }; d.hp = d.max; }
   p.mine = { key };
   if ((p.swingT = (p.swingT || 0) - dt) <= 0) {
-    p.swingT = 0.3; d.hp -= Math.round(20 * toolPower(p, t.id) * (1 + 0.6 * skills.f('mining'))); d.at = performance.now(); blockDmg.set(key, d); sfx('tap');
+    p.swingT = 0.3; d.hp -= Math.round(20 * (JUST_BUILD ? 3 : toolPower(p, t.id)) * (1 + 0.6 * skills.f('mining'))); d.at = performance.now(); blockDmg.set(key, d); sfx('tap');
   }
   const f = Math.min(1, 1 - d.hp / d.max);
   if (p.slot === 0) { crack.visible = true; crack.position.set(t.x + 0.5, t.y + 0.5, t.z + 0.5); crack.scale.setScalar(1 - 0.05 * f); crackMat.opacity = 0.12 + 0.5 * f; showBlockHp(blockById(t.id).name, Math.max(0, d.hp), d.max); }
@@ -1704,7 +1736,7 @@ function updateMining(p, dt) {
     const gain = k => { inv.give(k); goals.got(k); got.push(`+1 ${ITEMS[k].name} (${inv.num(k)})`); };
     if (drop && drop.item) gain(drop.item);
     else if (drop) { giveBlocks([[drop, 1]]); got.push(`+1 ${blockById(drop).name}`); }
-    if ((/Gravel/.test(name) && Math.random() < 0.5) || (drop && drop.item === 'stone' && Math.random() < 0.08)) gain('flint'); // (flint: from gravel, now and then from stone)
+    if (!JUST_BUILD && (/Gravel/.test(name) && Math.random() < 0.5) || (drop && drop.item === 'stone' && Math.random() < 0.08)) gain('flint'); // (flint: from gravel, now and then from stone)
     if (/Leaves|Foliage|Hedge|Bush/.test(name) && Math.random() < 0.3) gain('berries');
     if (got.length) toast(got.join(' · '));
     skills.add('mining', hardness(t.id)); sfx('break'); wearTool(t.id);
@@ -2117,7 +2149,7 @@ function closeMusic() {
   vm.addEventListener('input', () => { audio.setVolumes(vm.value / 100); music.save(); });
   vs.addEventListener('input', () => { audio.setVolumes(undefined, vs.value / 100); music.save(); sfx('coin'); });
   // The pause menu's sound switches (music on = Auto, off = silent; the Albums button picks a particular one).
-  const sw = { swResView: () => resView, swRaid: () => DANGER.raid, swHunger: () => DANGER.hunger, swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
+  const sw = { swPreview: () => preview, swResView: () => resView, swRaid: () => DANGER.raid, swHunger: () => DANGER.hunger, swMusic: () => music.mode !== 'off', swSfx: () => soundOn.sfx, swAmb: () => soundOn.ambience, swRoar: () => soundOn.roar };
   const sync = () => { for (const [id, get] of Object.entries(sw)) { const el = document.getElementById(id); if (el) el.checked = get(); } };
   window.__syncSound = sync; sync();
   for (const id of Object.keys(sw)) {
@@ -2126,6 +2158,7 @@ function closeMusic() {
     el.addEventListener('change', () => {
       if (id === 'swMusic') music.choose(el.checked ? 'auto' : 'off');
       else if (id === 'swResView') { setResView(el.checked); sfx('click'); }
+      else if (id === 'swPreview') { preview = el.checked; try { localStorage.setItem('skyforge.wilds.preview', preview ? '1' : '0'); } catch (err) { /* ignore */ } sfx('click'); }
       else if (id === 'swRaid' || id === 'swHunger') { DANGER[id === 'swRaid' ? 'raid' : 'hunger'] = el.checked; if (el.checked && id === 'swHunger') DANGER.food = Math.max(DANGER.food, 60); saveDanger(); sfx('click'); }
       else { setSoundOn({ swSfx: 'sfx', swAmb: 'ambience', swRoar: 'roar' }[id], el.checked); if (el.checked) sfx('click'); }
       sync();
@@ -2516,7 +2549,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') goHome(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
   if (e.code === 'KeyE') { const n = quests.nearNpc(locals[0]); if (n) quests.talk(n, locals[0]); else useAction(locals[0]); }
-  if (/^Digit[1-9]$/.test(e.code)) selectSlot(locals[0], Number(e.code.slice(5)) - 1);
+  if (/^Digit[1-9]$/.test(e.code)) selectSlot(locals[0], (locals[0].hbStart || 0) + Number(e.code.slice(5)) - 1);
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
