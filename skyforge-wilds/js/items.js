@@ -19,6 +19,10 @@ export const ITEMS = {
   raw_copper: { name: 'Raw copper', img: 'ours/items/raw_copper' },
   raw_iron: { name: 'Raw iron', img: 'ours/items/raw_iron' },
   raw_gold: { name: 'Raw gold', img: 'ours/items/raw_gold' },
+  raw_titanium: { name: 'Raw titanium', img: 'ours/items/raw_titanium' },   // (the volcano island only)
+  titanium_ingot: { name: 'Titanium bar', img: 'ours/items/titanium_ingot' },
+  sulphur: { name: 'Sulphur', img: 'ours/items/sulphur' },
+  black_sand: { name: 'Black sand', img: 'ours/items/black_sand' },
   diamond: { name: 'Diamond', img: 'ours/items/diamond' },
   charcoal: { name: 'Charcoal', img: 'ours/items/charcoal' },
   copper_ingot: { name: 'Copper bar', img: 'ours/items/copper_ingot' },
@@ -59,8 +63,8 @@ export const ITEMS = {
   iron_shovel: { name: 'Iron shovel', img: 'ours/items/iron_shovel', tool: 'shovel', power: 4.5, uses: 600 },
 };
 // What mining an ore gives you, and the tool it needs (2: flint, 3: copper, 4.5: iron).
-export const ORE_TIER = { 'Coal Ore': 2, 'Copper Ore': 2, 'Iron Ore': 2, 'Gold Ore': 4.5, 'Diamond Ore': 4.5 };
-export const ORE_DROPS = { 'Coal Ore': 'coal', 'Copper Ore': 'raw_copper', 'Iron Ore': 'raw_iron', 'Gold Ore': 'raw_gold', 'Diamond Ore': 'diamond' };
+export const ORE_TIER = { 'Coal Ore': 2, 'Copper Ore': 2, 'Iron Ore': 2, 'Gold Ore': 4.5, 'Diamond Ore': 4.5, 'Titanium Ore': 4.5 };
+export const ORE_DROPS = { 'Coal Ore': 'coal', 'Copper Ore': 'raw_copper', 'Iron Ore': 'raw_iron', 'Gold Ore': 'raw_gold', 'Diamond Ore': 'diamond', 'Titanium Ore': 'raw_titanium', Sulphur: 'sulphur', 'Black Sand': 'black_sand' };
 // Recipes: makes { item | block, n }, needs [{ item | block | group, n }], at: where (none: by hand; 'workbench': near
 // a Wood Table Large you placed; 'furnace': near a Furnace). Groups: 'log' (any trunk or bark), 'planks' (any planks),
 // 'cobble' (cobblestone), 'sand', 'fuel' (coal or charcoal).
@@ -116,12 +120,15 @@ export const RECIPES = [
   { at: 'workbench', age: 6, makes: { item: 'star_kit', n: 1 }, needs: [{ item: 'circuit', n: 4 }, { item: 'gold_ingot', n: 2 }, { item: 'diamond', n: 1 }] },
   { at: 'research', age: 6, research: 7, needs: [{ item: 'star_kit', n: 8 }] },
   { at: 'workbench', age: 7, makes: { block: 'Launch Pad', n: 1 }, needs: [{ item: 'stone', n: 20 }, { item: 'iron_ingot', n: 10 }] },
-  { at: 'workbench', age: 7, makes: { item: 'hull_plate', n: 1 }, needs: [{ item: 'iron_ingot', n: 6 }, { item: 'copper_ingot', n: 2 }] },
-  { at: 'workbench', age: 7, makes: { item: 'rocket_engine', n: 1 }, needs: [{ item: 'iron_ingot', n: 10 }, { item: 'iron_gear', n: 6 }, { item: 'circuit', n: 2 }] },
-  { at: 'workbench', age: 7, makes: { item: 'guidance', n: 1 }, needs: [{ item: 'circuit', n: 8 }, { item: 'gold_ingot', n: 2 }, { block: 'Glass', n: 2 }] },
+  { at: 'workbench', age: 7, makes: { item: 'hull_plate', n: 1 }, needs: [{ item: 'titanium_ingot', n: 2 }, { item: 'iron_ingot', n: 3 }] },
+  { at: 'workbench', age: 7, makes: { item: 'rocket_engine', n: 1 }, needs: [{ item: 'titanium_ingot', n: 4 }, { item: 'iron_gear', n: 6 }, { item: 'circuit', n: 2 }] },
+  { at: 'workbench', age: 7, makes: { item: 'guidance', n: 1 }, needs: [{ item: 'circuit', n: 8 }, { item: 'gold_ingot', n: 2 }, { block: 'Obsidian Glass', n: 2 }] },
   { at: 'workbench', age: 7, makes: { item: 'life_support', n: 1 }, needs: [{ item: 'iron_ingot', n: 4 }, { item: 'copper_wire', n: 6 }, { item: 'berries', n: 10 }] },
   { at: 'workbench', age: 7, makes: { item: 'heat_shield', n: 1 }, needs: [{ block: 'Brick', n: 8 }, { item: 'clay', n: 4 }] },
   { at: 'furnace', age: 7, makes: { item: 'rocket_fuel', n: 1 }, needs: [{ group: 'fuel', n: 4 }] },
+  { at: 'furnace', age: 7, makes: { item: 'rocket_fuel', n: 2 }, needs: [{ item: 'sulphur', n: 1 }, { group: 'fuel', n: 1 }] }, // (sulphur: far cheaper)
+  { at: 'furnace', age: 3, makes: { item: 'titanium_ingot', n: 1 }, needs: [{ item: 'raw_titanium', n: 1 }, { group: 'fuel', n: 2 }] },
+  { at: 'furnace', age: 2, makes: { block: 'Obsidian Glass', n: 1 }, needs: [{ item: 'black_sand', n: 1 }, { group: 'fuel', n: 1 }] },
   // Parts (by hand at the workbench, or by an assembler)
   { at: 'workbench', age: 4, makes: { item: 'iron_gear', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }] },
   { at: 'workbench', age: 4, makes: { item: 'copper_wire', n: 2 }, needs: [{ item: 'copper_ingot', n: 1 }] },
