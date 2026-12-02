@@ -6,9 +6,9 @@ const SAVE = 'skyforge.wilds.inventory.v1';
 export const TORCH_TIME = 180;
 
 // The Bag is laid out like a farm game's: 36 slots in 4 rows of 9, the top row being your hotbar. Each kind of thing
-// you carry has one slot (with its count); new kinds go into the first empty slot, top row first; slots 1 and 2 are
-// always your torch and the Homestone.
-export const SLOTS = 36, HOMESTONE = -7;
+// you carry has one slot (with its count); new kinds go into the first empty slot, top row first; slot 1 is always
+// your torch.
+export const SLOTS = 36;
 export class Inventory {
   constructor() {
     this.blocks = new Map(); this.items = new Set(); this.stuff = new Map(); this.wear = new Map(); this.age = 1; this.torchT = TORCH_TIME; // (stuff: flint, sticks, tools...)
@@ -29,7 +29,7 @@ export class Inventory {
     this.blocks.set(BID.Torch, 1); // (your torch never burns out now: you always have just the one)
     let order = s.order; // (or, from before the Bag had a layout, your old hotbar)
     if (!Array.isArray(order)) try { order = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.0')); } catch (e) { order = null; }
-    if (Array.isArray(order)) for (let i = 2; i < SLOTS; i++) { const k = order[i]; if (k && (typeof k === 'string' || blockById(k))) this.order[i] = k; }
+    if (Array.isArray(order)) for (let i = 1; i < SLOTS; i++) { const k = order[i]; if (k && (typeof k === 'string' || blockById(k))) this.order[i] = k; }
   }
   save() {
     this.tidy();
@@ -42,9 +42,9 @@ export class Inventory {
   have(k) { return typeof k === 'string' ? this.num(k) : this.count(k); }
   // Keep the layout right: torch and Homestone first, empty slots for what's gone, a slot for anything new.
   tidy() {
-    const o = this.order; o[0] = BID.Torch; o[1] = HOMESTONE;
-    for (let i = 2; i < SLOTS; i++) if (o[i] && (o[i] === BID.Torch || o[i] === HOMESTONE || !this.have(o[i]) || o.indexOf(o[i]) !== i)) o[i] = 0;
-    const add = k => { if (!o.includes(k)) { const i = o.indexOf(0, 2); if (i >= 0) o[i] = k; } };
+    const o = this.order; o[0] = BID.Torch;
+    for (let i = 1; i < SLOTS; i++) if (o[i] && (o[i] === BID.Torch || o[i] < 0 || !this.have(o[i]) || o.indexOf(o[i]) !== i)) o[i] = 0;
+    const add = k => { if (!o.includes(k)) { const i = o.indexOf(0, 1); if (i >= 0) o[i] = k; } };
     for (const [id, n] of this.blocks) if (n > 0 && id !== BID.Torch) add(id);
     for (const [k, n] of this.stuff) if (n > 0) add(k);
   }
