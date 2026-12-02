@@ -321,13 +321,16 @@ function campCleared(camp) {
 // Rarity: luck pushes it up (0 Common, 1 Rare, 2 Epic, 3 Legendary).
 function rollRarity(luck = 0) { const r = Math.random() / (1 + luck); return r < 0.015 ? 3 : r < 0.07 ? 2 : r < 0.3 ? 1 : 0; }
 const DROP = { goblin: 0.015, orc: 0.03, archer: 0.02, warg: 0.015 }; // (foes rarely carry anything: the treasure is in the castles' chests)
+// The overhaul: everything you use is crafted from what you gather, so nothing drops equipment any more (the Gear screen is
+// gone too). Set to false to bring loot back.
+const NO_GEAR = true;
 function lootDrop(c) {
+  if (NO_GEAR) return;
   const luck = loot.stats().fx.luck || 0;
   if (c.K.boss) { const r = Math.random() / (1 + luck); loot.drop(makeItem(themedSlot(c.camp && c.camp.theme), c.kind === 'king' || r < 0.3 ? 3 : 2, c.t ?? 0), c.pos.x, c.pos.y, c.pos.z); return; }
   if (Math.random() > (DROP[c.kind] ?? 0.02) * (1 + luck) * (c.elite ? 6 : 1)) return;
   loot.drop(makeItem(themedSlot(c.camp && c.camp.theme), Math.max(c.elite ? 1 : 0, rollRarity(luck)), c.t ?? 0), c.pos.x, c.pos.y, c.pos.z);
 }
-function openGear() { if (document.pointerLockElement) { gearRelock = true; paletteUnlock = true; document.exitPointerLock(); } loot.open(); }
 const world = new World({
   scene, textures, materials: chunkMats, seed: CFG.seed,
   onColumn: c => { treasure.addColumn(c); exploreMap.onColumn(c); creatures.addGuards(c); },
@@ -496,7 +499,7 @@ const ABILITIES = [
   { id: 'slam', name: 'Ground Slam', icon: '💥', key: 'X', pad: 'D↑', cd: 12, ok: () => skills.lv('blade') >= 15, need: 'Blade 15', what: 'stagger everything near, even bosses' },
   { id: 'nova', name: 'Fire Nova', icon: '🔥', key: 'G', pad: 'D↓', cd: 15, ok: () => skills.level >= 6, need: 'Level 6', what: 'set everything around you alight' },
 ];
-const abBar = mkHud('right:calc(10px + env(safe-area-inset-right, 0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;pointer-events:auto;opacity:.8'); // (tucked on the right edge; only unlocked ones show)
+const abBar = mkHud('display:none !important;right:calc(10px + env(safe-area-inset-right, 0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;pointer-events:auto;opacity:.8'); // (tucked on the right edge; only unlocked ones show)
 abBar.innerHTML = ABILITIES.map((a, i) => `<div data-i="${i}" title="${a.name}: ${a.what}" style="position:relative;width:36px;height:36px;border-radius:10px;background:rgba(20,16,12,.6);border:1px solid rgba(255,207,74,.45);display:flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;overflow:hidden"><span>${a.icon}</span><i style="position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.7) 0deg, transparent 0deg)"></i><b style="position:absolute;bottom:1px;right:4px;font:800 10px system-ui;color:#ffcf4a;text-shadow:0 1px 2px #000"></b></div>`).join('');
 for (const el of abBar.children) {
   const go = e => { e.preventDefault(); e.stopPropagation(); useAbility(locals[0], Number(el.dataset.i)); };
@@ -1495,7 +1498,7 @@ function updateMining(p, dt) {
     if (drop && drop.item) { inv.give(drop.item); toast(`+1 ${ITEMS[drop.item].icon} ${ITEMS[drop.item].name}`); }
     else if (drop) giveBlocks([[drop, 1]]);
     // Now and then: flint from gravel, sticks from leaves.
-    if (/Gravel/.test(name) && Math.random() < 0.3) { inv.give('flint'); toast('+1 🪨 Flint'); }
+    if ((/Gravel/.test(name) && Math.random() < 0.5) || (drop === BID.Cobblestone && Math.random() < 0.08)) { inv.give('flint'); toast('+1 🪨 Flint'); } // (flint: from gravel, now and then from stone)
     if ((/Leaves|Foliage|Hedge/.test(name)) && Math.random() < 0.35) { inv.give('stick'); toast('+1 🥢 Stick'); }
     if ((/Leaves|Foliage|Hedge|Bush/.test(name)) && Math.random() < 0.3) { inv.give('berries'); toast('+1 🫐 Berries'); }
     skills.add('mining', hardness(t.id)); sfx('break'); wearTool(t.id);
@@ -1583,7 +1586,7 @@ function openChest(p) {
   { // and loot: a good chance in any chest, always in a place's final one (better in bigger hoards)
     const luck = loot.stats().fx.luck || 0, lt = Math.max(0, Math.min(1, (Math.hypot(x, z) - 400) / 1200));
     const kind = siteKind(x, z), castleish = ['castle', 'ruins'].includes(kind) || mountSites(CFG.seed).some(m => Math.hypot(m.x - x, m.z - z) < 110) || coastNear(x, z, CFG.seed);
-    if (t.tier >= 3 || Math.random() < (castleish ? 0.85 : 0.3) * (1 + luck)) {
+    if (!NO_GEAR && (t.tier >= 3 || Math.random() < (castleish ? 0.85 : 0.3) * (1 + luck))) {
       const r = t.tier >= 5 ? 3 : t.tier >= 4 ? Math.max(2, rollRarity(luck)) : t.tier >= 3 ? Math.max(castleish ? 2 : 1, rollRarity(luck)) : rollRarity(luck);
       loot.drop(makeItem(themedSlot(siteKind(x, z)), r, lt), x + 0.5, y + 1, z + 0.5);
     }
@@ -2079,7 +2082,6 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyI' && !e.repeat) { openBag(); return; }
-  if (e.code === 'KeyO' && !e.repeat) { openGear(); return; } // (equipment)
   if (e.code === 'KeyK' && !e.repeat) { skills.open(); return; }
   if (quests.dlg.open) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') quests.primary(); else if (e.code === 'Escape') quests.close(); return; }
   if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
@@ -2101,7 +2103,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') toggleSplit();
   if (e.code === 'KeyF') toggleMount(locals[0]);
   if (e.code === 'KeyR' && !e.repeat) dodge(locals[0]);
-  if (!e.repeat) { const k = ['KeyQ', 'KeyT', 'KeyX', 'KeyG'].indexOf(e.code); if (k >= 0) useAbility(locals[0], k); }
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'KeyH') goHome(locals[0]);
   if (e.code === 'F3') { e.preventDefault(); document.body.classList.toggle('debug'); }
@@ -2264,7 +2265,6 @@ function updatePlayer(p, dt) {
     // L3: sprint (until you let go of the stick); R3: sneak on / off.
     if (pressed(PAD.LS)) { p.sprint = !p.sprint; if (p.sprint) p.sneakToggle = false; }
     if (Math.hypot(lx, ly) < 0.2) p.sprint = false;
-    if (pressed(PAD.RS)) { p.sneakToggle = !p.sneakToggle; if (p.sneakToggle) p.sprint = false; toast(p.sneakToggle ? 'Sneaking' : 'Not sneaking'); }
     // B: dodge roll (swimming: hold B to sink instead).
     if (p.swimming) down = down || now[PAD.B];
     else if (pressed(PAD.B)) dodge(p);
@@ -2272,10 +2272,6 @@ function updatePlayer(p, dt) {
     // Ground Slam / Fire Nova.
     if (pressed(PAD.LB)) cycleBlock(p, -1);
     if (pressed(PAD.RB)) cycleBlock(p, 1);
-    for (const [btn, tap, hold, key] of [[PAD.UP, 0, 2, 'upT'], [PAD.DOWN, 1, 3, 'dnT']]) {
-      if (now[btn]) { p[key] = (p[key] || 0) + dt; if (p[key] > 0.45 && !p[key + 'd']) { p[key + 'd'] = true; useAbility(p, hold); } }
-      else if (p[key]) { if (!p[key + 'd']) useAbility(p, tap); p[key] = 0; p[key + 'd'] = false; }
-    }
     if (pressed(PAD.LEFT) && p.slot === 0) { openFullMap(p); return; } // D-pad ←: the map
     if (pressed(PAD.RIGHT)) toggleTorch(p); // D-pad →: the torch on / off
     // RT attacks, LT blocks. Hold RT to keep swinging.
@@ -2317,7 +2313,7 @@ function updatePlayer(p, dt) {
     const k = 1 - Math.exp(-dt * (p.onGround ? 16 : swim ? 7 : p.gliding ? 1.5 : 5));
     let sp = swim ? 0.65 * (mount ? mount.swim * 1.6 : 1) : mount ? mount.speed : 1;
     // Skills: sneaking (slow, hard to notice), and faster swimming, riding, running and climbing as they grow.
-    p.sneaking = !swim && !mount && p.onGround && !!(p.sneakHeld || p.padSneak || p.sneakToggle || (p.slot === 0 && touchSneak));
+    p.sneaking = false; // (no sneaking in the overhaul)
     if (swim) sp *= 1 + 0.8 * skills.f('swimming');
     else if (mount) sp *= (1 + 0.3 * skills.f('riding')) * (p.sprint || (p.slot === 0 && touchRun) ? 1.35 : 1);
     else sp *= ((p.sprint || (p.slot === 0 && touchRun)) && !p.sneaking && !p.blocking ? 1.55 : 1) * (p.webT > 0 ? 0.45 : 1) * (1 + loot.stats().move + (loot.stats().fx.swift || 0)) * (1 + 0.3 * skills.f('athletics')) * ((p.stepEase || 0) > 0.05 ? 1 + 0.35 * skills.f('mountaineering') : 1) * (p.sneaking ? 0.45 : 1) * (p.blocking ? 0.55 : 1);
