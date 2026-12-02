@@ -107,16 +107,16 @@ D can run alongside B and C (the dinosaurs come back in stages). The detail for 
 
 ---
 
-## Phase 0: clear the stage (S)
+## Phase 0: clear the stage (S): done, except the preview site (we chose to replace the live game)
 
 - Thrain and the questlines: set aside (switched off with one setting, `js/mode.js`, still in the code).
 - Every enemy: set aside (no camps, guards, packs, bosses). The townsfolk stay.
 - Castles hollowed out: outer walls, floors, stairs and lights stay; inner walls, furniture, chests and guards go.
   Every castle becomes a big empty shell to claim.
 - Equipment, abilities, skills: kept for now (they'll be re-sourced from crafting in Phase B).
-- **Credits audit:** list every texture and sound with its licence in `CREDITS.md`.
-- **Save format v2:** move saves from browser localStorage (5 MB limit) to IndexedDB, with export / import of a save
-  file. Needed before building and factories (they make big saves).
+- **Credits audit:** every texture and sound with its licence in `CREDITS.md` (done; a credit line is in How to play).
+- **Save format v2:** world edits moved from browser localStorage (5 MB limit) to IndexedDB (`js/engine/store.js`), and
+  Settings → Your save: export a backup file / load a save file (done). Inventory and the rest move over in Phase A.
 - **Preview site:** a second Worker (`skyforge-wilds-next`) for the overhaul, so the current game stays as it is for
   players until the overhaul is better.
 

@@ -28,6 +28,7 @@ import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { createOnline } from './engine/online.js';
+import { store, exportSave, importSave, applyPendingImport } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Signposts } from './signposts.js';
@@ -36,6 +37,8 @@ import { sealedGate } from './gen/mountain.js';
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
+// A save file loaded from Settings goes in now, before anything below reads the old save.
+if (await applyPendingImport()) console.info('Loaded the save file');
 const params = new URLSearchParams(location.search);
 const CFG = {
   walkSpeed: 6,        // blocks / second
@@ -647,16 +650,17 @@ let lodT = 0;
 // Edits are saved as "x,y,z,id" entries; the generated world itself never needs saving.
 let saveTimer = 0;
 function saveNow() {
-  try {
-    const arr = [];
-    for (const [k, id] of world.edits) arr.push(k + ',' + id);
-    localStorage.setItem(CFG.saveKey, arr.join(';'));
-  } catch (e) { /* storage unavailable */ }
+  const arr = [];
+  for (const [k, id] of world.edits) arr.push(k + ',' + id);
+  store.set(CFG.saveKey, arr.join(';')); // (IndexedDB: room for big builds)
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 600); }
-function loadSaved() {
-  let s = null;
-  try { s = localStorage.getItem(CFG.saveKey); } catch (e) { /* ignore */ }
+async function loadSaved() {
+  let s = await store.get(CFG.saveKey);
+  if (typeof s !== 'string') { // (older saves were in localStorage: move them over once)
+    try { s = localStorage.getItem(CFG.saveKey); } catch (e) { s = null; }
+    if (s) { await store.set(CFG.saveKey, s); try { localStorage.removeItem(CFG.saveKey); } catch (e) { /* ignore */ } }
+  }
   if (!s) return;
   for (const part of s.split(';')) {
     const [x, y, z, rawId] = part.split(',').map(Number);
@@ -1139,6 +1143,13 @@ function goCity(p) {
   // The rest of the menu list: Settings (sound and graphics fold out), How to play.
   const tapBtn = (id, fn) => { const el = document.getElementById(id); if (!el) return; for (const ev of ['click', 'touchend', 'mousedown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation()); el.addEventListener('click', fn); el.addEventListener('touchend', e => { e.preventDefault(); fn(); }); };
   tapBtn('setBtn', () => { const p = document.getElementById('setPanel'); p.hidden = !p.hidden; document.getElementById('setBtn').textContent = p.hidden ? '⚙ Settings' : '⚙ Settings ▴'; });
+  // Settings: back up your save to a file, or load one (from a backup or another device).
+  tapBtn('exportBtn', () => { exportSave().then(() => toast('Save exported')).catch(() => toast('Could not export the save')); });
+  { const fi = document.getElementById('importFile');
+    tapBtn('importBtn', () => fi.click());
+    fi.addEventListener('change', () => { const f = fi.files[0]; fi.value = ''; if (!f) return;
+      if (!confirm('Load this save? It replaces your current progress and builds in this browser (export first if you want to keep them).')) return;
+      importSave(f).then(() => location.reload()).catch(e => toast(e.message || 'Could not load that save')); }); }
   tapBtn('helpBtn', () => { const d = overlay.querySelector('details.controls'); d.open = !d.open; if (d.open) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
   if (cb) {
@@ -2283,7 +2294,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-loadSaved();
+await loadSaved(); // (your edits are in before the first chunk is built)
 setSky('dynamic', true); // photo skies are no longer offered
 addLocal();
 addEventListener('gamepadconnected', () => { if (!running) goText.textContent = '▶ Play · A'; });
