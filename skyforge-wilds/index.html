@@ -195,24 +195,34 @@
     border-radius: 10px; border: 1px solid rgba(212,175,90,0.45); background: rgba(255,255,255,0.06); color: #efe4c8; cursor: pointer; }
   .menu .mlist > button:hover { background: rgba(212,175,90,0.16); }
   .menu #setPanel { display: flex; flex-direction: column; gap: 8px; } .menu #setPanel[hidden] { display: none; }
-  .menu #blocksPanel { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; } .menu #blocksPanel[hidden] { display: none; }
-  .menu #blocksPanel button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.35);
+  #bag { position: fixed; inset: 0; z-index: 45; overflow-y: auto; background: rgba(10,12,16,0.94); color: #efe4c8; font-family: system-ui, sans-serif;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  #bag[hidden] { display: none; }
+  #bag .bagtop { display: flex; align-items: center; justify-content: space-between; max-width: 1100px; margin: 0 auto 8px; }
+  #bag h1 { margin: 0; font: 900 24px system-ui; color: #e8c766; }
+  #bag h2 { font: 800 16px system-ui; color: #e8c766; margin: 6px 0 8px; } #bag h2 small { font: 600 12px system-ui; color: #aab4c4; }
+  #bag #bagClose { font: 800 15px system-ui; padding: 8px 16px; border-radius: 999px; border: 1px solid #ffcf4a; background: rgba(255,207,74,0.18); color: #ffcf4a; cursor: pointer; }
+  #bag .bagcols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 1100px; margin: 0 auto; }
+  @media (max-width: 760px) { #bag .bagcols { grid-template-columns: 1fr; } }
+  .hotbar .bagslot { display: flex; align-items: center; justify-content: center; font-size: calc(22px * var(--s)); cursor: pointer; }
+  #bag #blocksPanel { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  #bag #blocksPanel button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.35);
     background: rgba(255,255,255,0.05); color: #efe4c8; font: 700 11px system-ui; cursor: pointer; }
-  .menu #blocksPanel img { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 4px; }
-  .menu #craftPanel { display: flex; flex-direction: column; gap: 6px; } .menu #craftPanel[hidden] { display: none; }
-  .menu #craftPanel button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.45);
+  #bag #blocksPanel img { width: 36px; height: 36px; image-rendering: pixelated; border-radius: 4px; }
+  #bag #craftPanel { display: flex; flex-direction: column; gap: 6px; }
+  #bag #craftPanel button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(212,175,90,0.45);
     background: rgba(255,255,255,0.06); color: #efe4c8; font: 700 14px system-ui; cursor: pointer; }
-  .menu #craftPanel button.off { opacity: 0.45; }
-  .menu #craftPanel .tabs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
-  .menu #craftPanel .tabs button { padding: 5px 9px; font: 700 12px system-ui; border-radius: 999px; }
-  .menu #craftPanel .tabs button.on { background: rgba(255,207,74,0.3); border-color: #ffcf4a; color: #ffcf4a; }
-  .menu #craftPanel em { font-style: normal; color: #ff8a7a; font-weight: 800; }
-  .menu #craftPanel i[data-x5] { margin-left: auto; font: 800 13px system-ui; font-style: normal; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,207,74,0.6); color: #ffcf4a; }
-  .menu #craftPanel .none { font: 600 13px system-ui; color: #aab4c4; text-align: center; padding: 8px; }
-  .menu #craftPanel .age { font: 800 15px system-ui; color: #e8c766; text-align: center; padding: 2px 0 4px; }
-  .menu #craftPanel .ic { font-size: 22px; width: 30px; text-align: center; } .menu #craftPanel img.ic { width: 30px; height: 30px; }
-  .menu #craftPanel small { display: block; font: 600 12px system-ui; color: #aab4c4; }
-  .menu #blocksPanel .item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; font: 700 11px system-ui; color: #efe4c8; } .menu #blocksPanel .item i { font-style: normal; font-size: 28px; }
+  #bag #craftPanel button.off { opacity: 0.45; }
+  #bag #craftPanel .tabs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+  #bag #craftPanel .tabs button { padding: 5px 9px; font: 700 12px system-ui; border-radius: 999px; }
+  #bag #craftPanel .tabs button.on { background: rgba(255,207,74,0.3); border-color: #ffcf4a; color: #ffcf4a; }
+  #bag #craftPanel em { font-style: normal; color: #ff8a7a; font-weight: 800; }
+  #bag #craftPanel i[data-x5] { margin-left: auto; font: 800 13px system-ui; font-style: normal; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,207,74,0.6); color: #ffcf4a; }
+  #bag #craftPanel .none { font: 600 13px system-ui; color: #aab4c4; text-align: center; padding: 8px; }
+  #bag #craftPanel .age { font: 800 15px system-ui; color: #e8c766; text-align: center; padding: 2px 0 4px; }
+  #bag #craftPanel .ic { font-size: 22px; width: 30px; text-align: center; } #bag #craftPanel img.ic { width: 30px; height: 30px; }
+  #bag #craftPanel small { display: block; font: 600 12px system-ui; color: #aab4c4; }
+  #bag #blocksPanel .item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; font: 700 11px system-ui; color: #efe4c8; } #bag #blocksPanel .item i { font-style: normal; font-size: 28px; }
   .menu #barrelPanel { display: flex; flex-direction: column; gap: 6px; } .menu #barrelPanel[hidden] { display: none; }
   .menu #barrelPanel h2 { margin: 6px 0 0; font: 800 15px system-ui; color: #e8c766; }
   .menu #barrelPanel .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
@@ -220,7 +230,7 @@
     background: rgba(255,255,255,0.05); color: #efe4c8; font: 700 11px system-ui; cursor: pointer; }
   .menu #barrelPanel img { width: 32px; height: 32px; } .menu #barrelPanel i { font-style: normal; font-size: 26px; line-height: 32px; }
   .menu #barrelPanel .none { grid-column: 1 / -1; font: 600 13px system-ui; color: #aab4c4; padding: 6px; }
-  .menu #blocksPanel .none { grid-column: 1 / -1; font: 600 13px system-ui; color: #aab4c4; text-align: center; padding: 8px; }
+  #bag #blocksPanel .none { grid-column: 1 / -1; font: 600 13px system-ui; color: #aab4c4; text-align: center; padding: 8px; }
   .card .ptitle { display: none; font-family: 'Cinzel', Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c766; text-align: center; margin: 2px 0 4px; letter-spacing: 0.08em; }
   #overlay.paused .card .ptitle { display: block; }
   #overlay.paused .card .crest, #overlay.paused .card h1, #overlay.paused .card .orn { display: none; }
@@ -400,6 +410,13 @@
   <div class="mhelp">Calm music by Tsorthan Grove, The Cynic Project and RandomMind (CC0, from OpenGameArt.org). Auto fits the music to where you are; tap an album to keep playing it. N / Esc closes.</div>
 </div>
 
+<div id="bag" hidden>
+  <div class="bagtop"><h1>🎒 Bag</h1><button type="button" id="bagClose">✕ Close</button></div>
+  <div class="bagcols">
+    <section><h2>Your things <small>(tap to put on your hotbar)</small></h2><div id="blocksPanel"></div></section>
+    <section><h2>🔨 Craft</h2><div id="craftPanel"></div></section>
+  </div>
+</div>
 <div id="touch">
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
   <div class="tbtn" id="bJump">JUMP</div>
@@ -429,10 +446,6 @@
       <div class="mlist">
         <button type="button" id="skillsBtn">📈 Skills</button>
         <button type="button" id="gearBtn">🎒 Gear</button>
-        <button type="button" id="blocksBtn">🧺 Inventory</button>
-        <div id="blocksPanel" hidden></div>
-        <button type="button" id="craftBtn">🔨 Craft</button>
-        <div id="craftPanel" hidden></div>
         <button type="button" id="onlineBtn">🌐 Online</button>
         <button type="button" id="bindsBtn">🎮 Controls</button>
         <button type="button" id="musicBtn">♪ Music</button>
@@ -465,7 +478,7 @@
           <tr class="desk-only"><td>E</td><td>Talk to Thrain · open a treasure chest</td></tr>
           <tr class="desk-only"><td>C / Ctrl / Shift</td><td>Sneak (hold) · sink in water</td></tr>
           <tr class="desk-only"><td>K</td><td>Skills</td></tr>
-          <tr class="desk-only"><td>I</td><td>Equipment: tap or click an item to equip it, drop what you don't want</td></tr>
+          <tr class="desk-only"><td>I</td><td>Bag: everything you carry and crafting (tap a thing to put it on your hotbar) · O: equipment</td></tr>
           <tr class="desk-only"><td>Tab</td><td>Mini map on / off</td></tr>
           <tr class="desk-only"><td>M</td><td>Map: corner → full screen (drag, wheel zoom) → off</td></tr>
           <tr class="desk-only"><td>F</td><td>Get on your dinosaur (stand next to it) · F again to get off: it waits right there</td></tr>
@@ -502,12 +515,12 @@
           <tr><td>D-pad ↑ / ↓</td><td>Abilities: Ground Slam / Fire Nova</td></tr>
           <tr><td>D-pad ←</td><td>Map (sticks move, LT / RT zoom, Y centre on you, A place a marker, B or ← close)</td></tr>
           <tr><td>D-pad →</td><td>Tap: torch on / off (lights up around you) · hold: the Homestone, back to Thrain (asks first)</td></tr>
-          <tr><td>View</td><td>Hold: split screen layout (two players) · tap: Equipment: LB / RB slot · ↑ ↓ choose · A equip · X drop · B close</td></tr>
+          <tr><td>View</td><td>Tap: your Bag (inventory and crafting) · hold: split screen layout (two players)</td></tr>
           <tr><td>Menu (Start)</td><td>Pause · Start, A or B again plays on</td></tr>
         </table>
       </div>
     </div>
-      <p class="note">Explore the Wilds and help the people of the White City: talk to them (E, A or tap) in the plaza under the white tower. They send you to far-off castles and peaks, where orc warlords hold what they've lost. Every place has its own guards: skeletons (finish them with a heavy blow or fire), giant spiders (dodge their webs), trolls (they heal unless burnt), dark mages, stone golems (hit them from behind) and more, and glowing elites carry better loot. Clear a place for its treasure; equip loot on the Gear screen (I). Every third relic Thrain gives you a dinosaur to ride and fight with (if it dies, it's gone), and you can tame wild ones: wear one down, then stand by it and press E / A / tap; others bring swords, armour, a bow and boots. Hold jump while falling to glide. Mine by holding attack on a block; gravel sometimes gives flint, leaves give sticks. Ore shows above ground on rocky outcrops (coal and copper in the valley, iron and gold in the hills, diamond high up); it's underground too. Pause → 🔨 Craft: planks, sticks and flint tools by hand; place a workbench (Wood Table Large) for copper and iron tools and a furnace; near a furnace, smelt raw ore with coal or charcoal into bars, sand into glass. Your best tool is used by itself; ore needs a pickaxe, gold and diamond an iron one. Pause → 🧺 Inventory: tap a block to put it on your hotbar. Craft a barrel at the workbench, place it, and look at it (E / A / tap) to store things. Clay lies in patches along the water: smelt it into bricks. The Ages: craft a research table (a Bookshelf) and research the next Age with its kits (Stone Tablets for the Copper Age, Copper Seals for the Iron Age, Iron Gear Kits for the Steam Age): each unlocks new recipes. Tools wear out (see 🧺 Inventory). Placed blocks like the furnace face you. In the Steam Age the workbench makes a factory: Conveyor Belts carry items the way you faced when placing them; a Drill Rig placed on an ore block digs it out for ever; a Smelter turns raw ore plus coal into bars; a Loader Arm moves items from behind it to in front (barrels too); a Splitter shares items between front, left and right. Drills, smelters, arms and assemblers need power: a Steam Engine burning coal or charcoal, joined to them by Power Poles (wires reach 8 blocks) or touching them. Look at an engine or smelter and press E / A / tap to load it from your bag; at an Assembler, to choose what it makes (any workbench recipe: gears, wire, circuits...). Belts and arms can feed research kits straight into a research table: it researches the next Age by itself (10 Steam Valve Kits for the Spark Age). Underground Belts: an item put in one comes out of the next one ahead (up to 6 blocks), under roads and walls. In the Spark Age: a Pump beside water fills Pipes joined to it, and each pump keeps two Generators going (fuel and water: over three times a steam engine's power); Electric Smelters need no fuel and are twice as fast; Electric Drills dig faster. Online, the host's game runs the machines: everyone sees them working and can build on them. Wild dinosaurs roam in herds (16 real species): the calm ignore you, the shy run (sneak up on them), defenders fight if you come close or hit them, hunters hunt you. Tame plant-eaters by feeding them berries (from leaves and bushes; walk up and press E / A / tap); hunters by wearing them down first. Up in the mountains: woolly mammoths, woolly rhinos and dire wolves; out on the far plains, smilodons. Some plant-eater herds have a nest with an egg: walk over it to take it, then hatch it at a furnace (🔨 Craft) for a dinosaur of your own. On a touch screen, tap RUN to run (tap again to walk). The Homestone in slot 2 (press 2 or tap it) asks, then takes you straight back to Thrain. To play with a friend far away: pause, 🌐 Online, Host a game, and send them the code; they pick Join and type it in. Beyond the mountains, the Great Tunnel leads to the coast: Gullhaven, a harbour town, a lighthouse, shipwrecks (drowned sailors and giant crabs: hit crabs from the side or behind), sea caves and Saltbeard's Fort, held by pirates and their captain.</p>
+      <p class="note">Explore the Wilds and help the people of the White City: talk to them (E, A or tap) in the plaza under the white tower. They send you to far-off castles and peaks, where orc warlords hold what they've lost. Every place has its own guards: skeletons (finish them with a heavy blow or fire), giant spiders (dodge their webs), trolls (they heal unless burnt), dark mages, stone golems (hit them from behind) and more, and glowing elites carry better loot. Clear a place for its treasure; equip loot on the Gear screen (I). Every third relic Thrain gives you a dinosaur to ride and fight with (if it dies, it's gone), and you can tame wild ones: wear one down, then stand by it and press E / A / tap; others bring swords, armour, a bow and boots. Hold jump while falling to glide. Mine by holding attack on a block; gravel sometimes gives flint, leaves give sticks. Ore shows above ground on rocky outcrops (coal and copper in the valley, iron and gold in the hills, diamond high up); it's underground too. Your 🎒 Bag (I, View on a controller, or the 🎒 at the end of the hotbar) has everything you carry and crafting: planks, sticks and flint tools by hand; place a workbench (Wood Table Large) for copper and iron tools and a furnace; near a furnace, smelt raw ore with coal or charcoal into bars, sand into glass. Your best tool is used by itself; ore needs a pickaxe, gold and diamond an iron one. In the Bag, tap a block, tool or item to put it on your hotbar; tools you make go there by themselves. Craft a barrel at the workbench, place it, and look at it (E / A / tap) to store things. Clay lies in patches along the water: smelt it into bricks. The Ages: craft a research table (a Bookshelf) and research the next Age with its kits (Stone Tablets for the Copper Age, Copper Seals for the Iron Age, Iron Gear Kits for the Steam Age): each unlocks new recipes. Tools wear out (see 🧺 Inventory). Placed blocks like the furnace face you. In the Steam Age the workbench makes a factory: Conveyor Belts carry items the way you faced when placing them; a Drill Rig placed on an ore block digs it out for ever; a Smelter turns raw ore plus coal into bars; a Loader Arm moves items from behind it to in front (barrels too); a Splitter shares items between front, left and right. Drills, smelters, arms and assemblers need power: a Steam Engine burning coal or charcoal, joined to them by Power Poles (wires reach 8 blocks) or touching them. Look at an engine or smelter and press E / A / tap to load it from your bag; at an Assembler, to choose what it makes (any workbench recipe: gears, wire, circuits...). Belts and arms can feed research kits straight into a research table: it researches the next Age by itself (10 Steam Valve Kits for the Spark Age). Underground Belts: an item put in one comes out of the next one ahead (up to 6 blocks), under roads and walls. In the Spark Age: a Pump beside water fills Pipes joined to it, and each pump keeps two Generators going (fuel and water: over three times a steam engine's power); Electric Smelters need no fuel and are twice as fast; Electric Drills dig faster. Online, the host's game runs the machines: everyone sees them working and can build on them. Wild dinosaurs roam in herds (16 real species): the calm ignore you, the shy run (sneak up on them), defenders fight if you come close or hit them, hunters hunt you. Tame plant-eaters by feeding them berries (from leaves and bushes; walk up and press E / A / tap); hunters by wearing them down first. Up in the mountains: woolly mammoths, woolly rhinos and dire wolves; out on the far plains, smilodons. Some plant-eater herds have a nest with an egg: walk over it to take it, then hatch it at a furnace (🔨 Craft) for a dinosaur of your own. On a touch screen, tap RUN to run (tap again to walk). The Homestone in slot 2 (press 2 or tap it) asks, then takes you straight back to Thrain. To play with a friend far away: pause, 🌐 Online, Host a game, and send them the code; they pick Join and type it in. Beyond the mountains, the Great Tunnel leads to the coast: Gullhaven, a harbour town, a lighthouse, shipwrecks (drowned sailors and giant crabs: hit crabs from the side or behind), sea caves and Saltbeard's Fort, held by pirates and their captain.</p>
       <p class="note">Credits: textures from Poly Haven, ambientCG and Kenney (CC0) and from Minetest Game by its artists (CC BY-SA 3.0); music and sounds from OpenGameArt.org (CC0); three.js. Full list in CREDITS.md.</p>
       <p class="note"> Doorways are at least 2 wide and 3 tall, stairs climb one block at a time, slabs need no jump, and you can swim out of any water.</p>
       <p class="note">Two players: connect a second controller and press any button on it. The screen splits, one half per controller.</p>

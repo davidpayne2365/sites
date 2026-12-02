@@ -838,6 +838,12 @@ function makeHud(p) {
     }
     bar.appendChild(d);
   }
+  if (p.slot === 0) { // (the 🎒 at the end of the hotbar opens your Bag: inventory and crafting)
+    const d = document.createElement('div'); d.className = 'slot bagslot'; d.textContent = '🎒'; d.title = 'Bag (I)';
+    d.addEventListener('click', e => { e.stopPropagation(); openBag(); });
+    d.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); openBag(); }, { passive: false });
+    bar.appendChild(d);
+  }
   const tapBtn = (sel, fn) => { const el = root.querySelector(sel); el.addEventListener('click', e => { e.stopPropagation(); fn(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); };
   if (p.slot === 0) tapBtn('.hint', () => { if (p.hud.hint.classList.contains('tappable')) useAction(p); });
   hudsEl.appendChild(root);
@@ -849,7 +855,25 @@ function makeHud(p) {
 const HOTBAR_SIZE = 9;
 // Slots hold blocks you own (with how many you have); they start mostly empty.
 // The hotbar only ever holds torches (held to light the way).
-const onBar = id => id > 0 && !!blockById(id); // (any block you carry)
+const onBar = id => (typeof id === 'string' ? !!ITEMS[id] : id > 0 && !!blockById(id)); // (any block, tool or item you carry)
+// An item's picture for the hotbar (its emoji, drawn as a small image).
+const itemIcons = new Map();
+const itemIcon = k => { if (!itemIcons.has(k)) itemIcons.set(k, 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><text x="16" y="25" font-size="24" text-anchor="middle">${ITEMS[k].icon}</text></svg>`)); return itemIcons.get(k); };
+// Put a tool or item on the hotbar (if it isn't there yet), in the first free slot from 3 on.
+function toHotbar(k) {
+  for (const p of locals) { if (p.favs.includes(k)) continue; const i = p.favs.findIndex((f, j) => j >= 2 && (!f || (typeof f === 'string' ? !inv.num(f) : !inv.count(f)))); if (i >= 0) { p.favs[i] = k; saveHotbar(p); } }
+  refreshHotbars();
+}
+// 🎒 The Bag: your things and crafting on one screen (I, View on a controller, or the 🎒 on the hotbar).
+const fillBag = [], bagEl = document.getElementById('bag');
+function openBag() {
+  if (running) { running = false; if (document.pointerLockElement) document.exitPointerLock(); keyboardLock(false); }
+  bagEl.hidden = false; for (const f of fillBag) f(); sfx('click');
+}
+function closeBag() { if (!bagEl.hidden) { bagEl.hidden = true; startPlaying(!isTouch); } }
+document.getElementById('bagClose').addEventListener('click', e => { e.stopPropagation(); closeBag(); });
+document.getElementById('bagClose').addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); closeBag(); });
+for (const ev of ['click', 'mousedown', 'touchstart', 'touchend']) bagEl.addEventListener(ev, e => e.stopPropagation());
 // The Homestone (slot 2): tap it (or press 2) and you're back in the White City, facing Thrain. Not a block.
 const HOMESTONE = -7;
 const HOMESTONE_ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><radialGradient id="g" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#bff4ff"/><stop offset=".55" stop-color="#3fb6e8"/><stop offset="1" stop-color="#1a4a7a"/></radialGradient></defs><ellipse cx="16" cy="18" rx="11" ry="12" fill="url(#g)" stroke="#0e2a44" stroke-width="1.5"/><path d="M12 22v-7l4-4 4 4v7z" fill="#fff" opacity=".9"/><rect x="15" y="17" width="2" height="5" fill="#3fb6e8"/></svg>');
@@ -857,14 +881,21 @@ function loadHotbar(slot) {
   // Slot 1 is always your torch (it never burns out), slot 2 the Homestone; 3 to 9 hold the blocks you carry.
   let ids = null; try { ids = JSON.parse(localStorage.getItem('skyforge.wilds.hotbar.v2.' + slot)); } catch (e) { /* ignore */ }
   const out = [BID.Torch, HOMESTONE, 0, 0, 0, 0, 0, 0, 0];
-  if (Array.isArray(ids)) for (let i = 2; i < HOTBAR_SIZE; i++) if (ids[i] > 0 && onBar(ids[i]) && ids[i] !== BID.Torch) out[i] = ids[i];
+  if (Array.isArray(ids)) for (let i = 2; i < HOTBAR_SIZE; i++) if (ids[i] && ids[i] !== BID.Torch && onBar(ids[i])) out[i] = ids[i];
+  for (const [k, n] of inv.stuff) if (n > 0 && ITEMS[k] && ITEMS[k].tool && !out.includes(k)) { const i = out.indexOf(0, 2); if (i >= 0) out[i] = k; } // (your tools, on the bar)
   return out;
 }
 function saveHotbar(p) { try { localStorage.setItem('skyforge.wilds.hotbar.v2.' + p.slot, JSON.stringify(p.favs)); } catch (e) { /* ignore */ } }
 function renderHotbar(p) {
-  [...p.hud.bar.children].forEach((el, i) => {
+  [...p.hud.bar.children].filter(el => !el.classList.contains('bagslot')).forEach((el, i) => {
     const id = p.favs[i], n = id > 0 ? inv.count(id) : 0, b = n ? blockById(id) : null;
     const img = el.querySelector('img'), cnt = el.querySelector('b');
+    if (typeof id === 'string') { // a tool or an item
+      const k = inv.num(id), it = ITEMS[id];
+      if (k && it) { const src = itemIcon(id); if (img.getAttribute('src') !== src) img.src = src; img.style.visibility = 'visible'; img.alt = el.title = it.name; cnt.textContent = it.tool ? Math.round(100 * (1 - (inv.wear.get(id) || 0) / (it.uses || 1))) + '%' : k; }
+      else { img.style.visibility = 'hidden'; el.title = 'Empty'; cnt.textContent = ''; }
+      el.classList.toggle('sel', i === p.favIdx); return;
+    }
     if (id === HOMESTONE) { if (img.getAttribute('src') !== HOMESTONE_ICON) img.src = HOMESTONE_ICON; img.style.visibility = 'visible'; img.alt = el.title = 'Homestone: back to Thrain in the White City'; cnt.textContent = ''; el.classList.remove('sel'); return; }
     if (b) { if (img.getAttribute('src') !== b.icon) img.src = b.icon; img.style.visibility = 'visible'; img.alt = b.name; el.title = id === BID.Torch ? 'Torch (never burns out)' : `${b.name} ×${n}`; cnt.textContent = id === BID.Torch ? '' : n; }
     else { img.style.visibility = 'hidden'; el.title = 'Empty'; cnt.textContent = ''; }
@@ -882,13 +913,13 @@ const cycleBlock = (p, d) => { let i = p.favIdx + d; if (p.favs[(i + HOTBAR_SIZE
 function toggleTorch(p) { const k = p.favs.indexOf(BID.Torch); if (k < 0 || !inv.count(BID.Torch)) { notice('No torches'); return; } selectSlot(p, p.favIdx === k ? 2 : k); } // (off: an empty hand)
 
 function selectBlock(p, id, quiet) {
-  p.selected = id && inv.count(id) ? id : 0;
+  p.selected = typeof id === 'string' ? (inv.num(id) ? id : 0) : id && inv.count(id) ? id : 0;
   if (quiet) return;
-  p.hud.name.textContent = p.selected ? `${blockById(id).name} ×${inv.count(id)}` : 'Empty slot';
+  p.hud.name.textContent = !p.selected ? 'Empty slot' : typeof id === 'string' ? ITEMS[id].name : `${blockById(id).name} ×${inv.count(id)}`;
   p.hud.name.style.opacity = 1;
   clearTimeout(p.hud.nameTimer); p.hud.nameTimer = setTimeout(() => { p.hud.name.style.opacity = 0; }, 1200);
 }
-function refreshHotbars() { for (const p of locals) { renderHotbar(p); p.selected = p.favs[p.favIdx] && inv.count(p.favs[p.favIdx]) ? p.favs[p.favIdx] : 0; } }
+function refreshHotbars() { for (const p of locals) { renderHotbar(p); const f = p.favs[p.favIdx]; p.selected = f && (typeof f === 'string' ? inv.num(f) : inv.count(f)) ? f : 0; } }
 // New blocks go into an empty hotbar slot if they aren't on the bar already.
 function giveBlocks(list) {
   for (const [id, n] of list) {
@@ -1168,17 +1199,17 @@ function goCity(p) {
       const list = [...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).sort((a, b) => b[1] - a[1]);
       const things = [...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k]);
       panel.innerHTML = list.length || things.length ? list.map(([id, n]) => `<button type="button" data-id="${id}"><img src="${blockById(id).icon}" alt=""><span>${blockById(id).name}</span><b>×${n}</b></button>`).join('')
-        + things.map(([k, n]) => `<div class="item"><i>${ITEMS[k].icon}</i><span>${ITEMS[k].name}</span><b>${ITEMS[k].tool ? Math.round(100 * (1 - (inv.wear.get(k) || 0) / (ITEMS[k].uses || 1))) + '%' : '×' + n}</b></div>`).join('')
+        + things.map(([k, n]) => `<button type="button" data-k="${k}"><i style="font-style:normal;font-size:28px;line-height:36px">${ITEMS[k].icon}</i><span>${ITEMS[k].name}</span><b>${ITEMS[k].tool ? Math.round(100 * (1 - (inv.wear.get(k) || 0) / (ITEMS[k].uses || 1))) + '%' : '×' + n}</b></button>`).join('')
         : '<div class="none">Nothing yet: hold attack on a block to mine it.</div>';
       for (const el of panel.querySelectorAll('button')) {
-        const go = e => { e.preventDefault(); e.stopPropagation(); const p = locals[0], id = Number(el.dataset.id);
+        const go = e => { e.preventDefault(); e.stopPropagation(); const p = locals[0], id = el.dataset.k || Number(el.dataset.id);
           let k = p.favs.indexOf(id);
-          if (k < 0) { k = p.favIdx >= 2 ? p.favIdx : p.favs.findIndex((f, i) => i >= 2 && (!f || !inv.count(f))); if (k < 0) k = HOTBAR_SIZE - 1; p.favs[k] = id; saveHotbar(p); }
-          selectSlot(p, k, true); refreshHotbars(); toast(`${blockById(id).name} in slot ${k + 1}`); };
+          if (k < 0) { k = p.favIdx >= 2 ? p.favIdx : p.favs.findIndex((f, i) => i >= 2 && (!f || (typeof f === 'string' ? !inv.num(f) : !inv.count(f)))); if (k < 0) k = HOTBAR_SIZE - 1; p.favs[k] = id; saveHotbar(p); }
+          selectSlot(p, k, true); refreshHotbars(); toast(`${typeof id === 'string' ? ITEMS[id].name : blockById(id).name} in slot ${k + 1}`); };
         el.addEventListener('click', go); el.addEventListener('touchend', go);
       }
     };
-    tapBtn('blocksBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('blocksBtn').textContent = panel.hidden ? '🧺 Inventory' : '🧺 Inventory ▴'; });
+    fillBag.push(fill);
   }
   // 🔨 Craft: every recipe, what it needs and how many you have; tap to make it.
   { const panel = document.getElementById('craftPanel');
@@ -1210,8 +1241,9 @@ function goCity(p) {
         if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
         skills.add('building', 1);
       }
+      if (made && r.makes && r.makes.item && ITEMS[r.makes.item].tool) toHotbar(r.makes.item);
       if (made && r.makes) { sfx('click'); refreshHotbars(); toast(`Made ${made * r.makes.n > 1 ? made * r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); }
-      fill();
+      for (const f of fillBag) f();
     };
     // Tabs: what you can make right here, then by place; recipes more than one Age ahead stay hidden.
     const TABS = [['can', '✅ Can make'], ['hand', '✋ Hand'], ['workbench', '🪚 Workbench'], ['furnace', '🔥 Furnace'], ['research', '📜 Research'], ['all', 'All']];
@@ -1240,7 +1272,7 @@ function goCity(p) {
         el.addEventListener('click', go); el.addEventListener('touchend', go);
       }
     };
-    tapBtn('craftBtn', () => { panel.hidden = !panel.hidden; if (!panel.hidden) fill(); document.getElementById('craftBtn').textContent = panel.hidden ? '🔨 Craft' : '🔨 Craft ▴'; });
+    fillBag.push(fill);
   }
   tapBtn('helpBtn', () => { const d = overlay.querySelector('details.controls'); d.open = !d.open; if (d.open) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   const cb = document.getElementById('cityBtn'); // (the Homestone, for controllers)
@@ -1497,6 +1529,34 @@ function placeBlock(p) {
 function breakBlock(p) {
   if (attack(p)) return;
   if (p.target && !quests.unlocked && sealedSet.has(`${p.target.x},${p.target.y},${p.target.z}`)) notice('The great door is sealed. Bring Thrain every relic first.');
+}
+// Your tool in your hand (bottom right of your view): the one you've picked on the hotbar, or, while you mine, the
+// best one you have for that block. It swings as you dig.
+const TOOL_COLOUR = { flint: 0x74747c, copper: 0xd2773a, iron: 0xd8dde2 };
+function toolMesh(k) {
+  const g = new THREE.Group(), [mat, kind] = k.split('_'), wood = new THREE.MeshLambertMaterial({ color: 0x7a5230 }), head = new THREE.MeshLambertMaterial({ color: TOOL_COLOUR[mat] || 0xaaaaaa });
+  const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+  box(0.045, 0.5, 0.045, wood, 0, 0, 0);
+  if (kind === 'pick') { box(0.34, 0.055, 0.055, head, 0, 0.24, 0); box(0.055, 0.07, 0.055, head, -0.17, 0.2, 0); box(0.055, 0.07, 0.055, head, 0.17, 0.2, 0); }
+  else if (kind === 'axe') { box(0.035, 0.17, 0.15, head, 0, 0.19, -0.08); }
+  else box(0.13, 0.17, 0.025, head, 0, 0.32, 0); // (shovel)
+  g.traverse(o => { if (o.material) { o.material.depthTest = false; o.renderOrder = 10; } }); // (drawn over the world: it never pokes into a wall)
+  return g;
+}
+const held = { k: null, g: null };
+function updateHeld(p) {
+  if (p.slot !== 0) return;
+  let k = typeof p.selected === 'string' && ITEMS[p.selected] && ITEMS[p.selected].tool ? p.selected : null;
+  if (p.mine && p.target) k = bestTool(p.target.id) || k;
+  if (p.dino) k = null;
+  if (k !== held.k) {
+    if (held.g) p.camera.remove(held.g);
+    held.k = k; held.g = k ? toolMesh(k) : null;
+    if (held.g) { if (!p.camera.parent) scene.add(p.camera); p.camera.add(held.g); }
+  }
+  if (!held.g) return;
+  const sw = p.mine ? Math.sin(performance.now() / 1000 * 14) * 0.55 : 0;
+  held.g.position.set(0.32, -0.32, -0.6); held.g.rotation.set(-0.45 + sw, 0.35, 0.3); held.g.scale.setScalar(0.8);
 }
 // Your torch: hold it (slot 1 on the hotbar) and it lights up around you. It never burns out.
 function updateTorch(dt, time) {
@@ -1978,6 +2038,7 @@ function keyboardLock(on) {
   try { if (on) { const r = kb.lock(['Escape']); if (r && r.catch) r.catch(() => {}); } else kb.unlock(); } catch (e) { /* not allowed */ }
 }
 function startPlaying(withMouse) {
+  if (bagEl) bagEl.hidden = true;
   barrelAt = null; document.getElementById('barrelPanel').hidden = true;
   music.start(); // a tap or click: browsers let sound start now
   overlay.classList.add('hidden');
@@ -2008,6 +2069,7 @@ function look(p, dx, dy, sens) {
 }
 
 addEventListener('keydown', e => {
+  if (bagEl && !bagEl.hidden && (e.code === 'KeyI' || e.code === 'Escape') && !e.repeat) { closeBag(); return; }
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
   keys.add(e.code);
   if (!running || !locals[0]) return;
@@ -2023,7 +2085,8 @@ addEventListener('keydown', e => {
     else if (e.code === 'KeyX' || e.code === 'Delete') loot.toss();
     return;
   }
-  if (e.code === 'KeyI' && !e.repeat) { openGear(); return; }
+  if (e.code === 'KeyI' && !e.repeat) { openBag(); return; }
+  if (e.code === 'KeyO' && !e.repeat) { openGear(); return; } // (equipment)
   if (e.code === 'KeyK' && !e.repeat) { skills.open(); return; }
   if (quests.dlg.open) { if (e.repeat) return; if (e.code === 'KeyE' || e.code === 'Enter') quests.primary(); else if (e.code === 'Escape') quests.close(); return; }
   if (musicUI.open) { if (e.code === 'Escape' || e.code === 'KeyN') closeMusic(); return; }
@@ -2231,7 +2294,7 @@ function updatePlayer(p, dt) {
     if (now[PAD.RT]) { const first = pressed(PAD.RT); if (first || p.breakCd <= 0) { breakBlock(p); p.breakCd = first ? 0.32 : 0.16; } }
     // View: tap for gear, hold for the split screen layout (two players).
     if (now[PAD.VIEW]) { p.viewT = (p.viewT || 0) + dt; if (p.viewT > 0.7 && !p.viewDone) { p.viewDone = true; toggleSplit(); } }
-    else if (p.viewT) { if (!p.viewDone && p.slot === 0) { loot.open(); } p.viewT = 0; p.viewDone = false; }
+    else if (p.viewT) { if (!p.viewDone && p.slot === 0) { openBag(); } p.viewT = 0; p.viewDone = false; }
     if (pressed(PAD.MENU)) pause();
   }
   // ← → turn (when no menu or map is open).
@@ -2319,6 +2382,7 @@ function updatePlayer(p, dt) {
   p.stepEase = (p.stepEase || 0) * Math.exp(-dt * 14); // a step up lifts the view smoothly, not in one jerk
   cam.position.set(p.pos.x, p.pos.y + CFG.eyeHeight + bobY - p.stepEase + (p.dino ? dinos.eye(p.dino) : 0), p.pos.z);
   cam.rotation.set(p.pitch, p.yaw, 0);
+  updateHeld(p);
   p.fovBoost *= Math.exp(-dt * 6);
 
   // Avatar (what the other players see)
@@ -2348,7 +2412,7 @@ function fitCamera(p) {
 // between buttons, sliders, boxes and lists; A presses, left / right moves a slider or changes a choice, the right
 // stick scrolls, B goes back, Menu plays. Physical buttons are used here, whatever the game's remapping.
 const padNav = { el: null, sig: '', back: null, shown: false, dir: '', hold: 0, prev: new Map() };
-function navRoot() { return running ? null : bindsUI.open ? bindsUI.el : musicUI.open ? musicUI.el : overlay.querySelector('.card'); }
+function navRoot() { if (!bagEl.hidden) return bagEl; return running ? null : bindsUI.open ? bindsUI.el : musicUI.open ? musicUI.el : overlay.querySelector('.card'); }
 function navItems(root) {
   return [...root.querySelectorAll('button, input, select, summary')].filter(e => !e.disabled && e.getClientRects().length && e.offsetParent !== null);
 }
@@ -2428,7 +2492,7 @@ function updatePadNav(dt) {
   const items = navItems(root);
   if (padNav.el && !root.contains(padNav.el)) padNav.el = items.find(e => navSig(e) === padNav.sig) || null;
   // The pause screen itself: Start or B plays on at once, and so does A until you've moved to a button.
-  if (!bindsUI.open && !musicUI.open && (menu || b || (a && !padNav.shown))) { navHide(); startPlaying(false); return; }
+  if (!bindsUI.open && !musicUI.open && (menu || b || (a && !padNav.shown && bagEl.hidden))) { navHide(); startPlaying(false); return; }
   const used = a || b || menu || dir || scroll;
   if (used && !padNav.shown) {
     padNav.shown = true;
