@@ -199,8 +199,9 @@ drops (stone → cobblestone, grass → dirt) ✔ · hotbar slots 3–9 hold blo
 leaves, coal and raw ore from ore) ✔ · 🔨 Craft list (planks, sticks, flint pickaxe / axe / shovel) ✔ · tools used by
 themselves (faster mining; ore needs a pickaxe) ✔ · 🧺 Inventory list ✔. Stations: workbench (Wood Table Large) and furnace ✔ · smelting
 (raw ore + coal / charcoal → bars, sand → glass, cobble → stone) ✔ · copper and iron tools ✔ (bronze waits for a tin ore
-texture) · gold and diamond need an iron pickaxe ✔. Ore on the surface too (outcrops with gravel round them; no need to dig) ✔. Barrels you can fill (E / A / tap) ✔ · clay along the water, smelted into bricks ✔. Still to do: stack limits, rotation, tool
-wear, crafting time.
+texture) · gold and diamond need an iron pickaxe ✔. Ore on the surface too (outcrops with gravel round them; no need to dig) ✔. Barrels you can fill (E / A / tap) ✔ · clay along the water, smelted into bricks ✔. The Ages 1 → 4 with a research table (Bookshelf) and kits
+(Stone Tablet, Copper Seal, Iron Gear Kit) ✔ · recipes locked by Age ✔ · tool wear ✔ · blocks face you when placed ✔ ·
+slabs, stone bricks, lamps ✔. Still to do: stack limits, crafting time, food (later, maybe a setting).
 
 **Done when:** you can mine everything, carry stacks, build a house from what you mined, and it's saved.
 

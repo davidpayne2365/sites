@@ -28,7 +28,7 @@ import { RS } from './gen/maze.js';
 import { FarLand } from './engine/farland.js';
 import { Creatures } from './engine/creatures.js';
 import { createOnline } from './engine/online.js';
-import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS } from './items.js';
+import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js';
 import { store, exportSave, importSave, applyPendingImport } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
@@ -1161,7 +1161,7 @@ function goCity(p) {
       const list = [...inv.blocks].filter(([id, n]) => id !== BID.Torch && n > 0 && blockById(id)).sort((a, b) => b[1] - a[1]);
       const things = [...inv.stuff].filter(([k, n]) => n > 0 && ITEMS[k]);
       panel.innerHTML = list.length || things.length ? list.map(([id, n]) => `<button type="button" data-id="${id}"><img src="${blockById(id).icon}" alt=""><span>${blockById(id).name}</span><b>×${n}</b></button>`).join('')
-        + things.map(([k, n]) => `<div class="item"><i>${ITEMS[k].icon}</i><span>${ITEMS[k].name}</span><b>${ITEMS[k].tool ? 'tool' : '×' + n}</b></div>`).join('')
+        + things.map(([k, n]) => `<div class="item"><i>${ITEMS[k].icon}</i><span>${ITEMS[k].name}</span><b>${ITEMS[k].tool ? Math.round(100 * (1 - (inv.wear.get(k) || 0) / (ITEMS[k].uses || 1))) + '%' : '×' + n}</b></div>`).join('')
         : '<div class="none">Nothing yet: hold attack on a block to mine it.</div>';
       for (const el of panel.querySelectorAll('button')) {
         const go = e => { e.preventDefault(); e.stopPropagation(); const p = locals[0], id = Number(el.dataset.id);
@@ -1184,10 +1184,12 @@ function goCity(p) {
     const near = at => { const p = locals[0]; if (!p) return false; const want = STATIONS[at], x0 = Math.floor(p.pos.x), y0 = Math.floor(p.pos.y), z0 = Math.floor(p.pos.z);
       for (let y = y0 - 2; y <= y0 + 3; y++) for (let z = z0 - 4; z <= z0 + 4; z++) for (let x = x0 - 4; x <= x0 + 4; x++) { const id = world.get(x, y, z); if (id > 0 && baseName(id) === want) return true; }
       return false; };
-    const AT = { workbench: 'at a workbench (Wood Table Large)', furnace: 'at a furnace' };
+    const AT = { workbench: 'at a workbench (Wood Table Large)', furnace: 'at a furnace', research: 'at a research table (Bookshelf)' };
     const label = nd => nd.item ? ITEMS[nd.item].name.toLowerCase() : nd.block ? nd.block.toLowerCase() : { log: 'logs (any wood)', planks: 'planks (any)', cobble: 'cobblestone', sand: 'sand', fuel: 'coal or charcoal' }[nd.group];
-    const owned = r => r.makes.item && ITEMS[r.makes.item].tool && inv.num(r.makes.item) > 0;
-    const can = (r, here = r.at ? near(r.at) : true) => here && !owned(r) && r.needs.every(nd => have(nd) >= nd.n);
+    const owned = r => !!(r.makes && r.makes.item && ITEMS[r.makes.item].tool && inv.num(r.makes.item) > 0);
+    const locked = r => (r.age || 1) > inv.age;
+    const shown = r => !(r.research && r.research <= inv.age);
+    const can = (r, here = r.at ? near(r.at) : true) => here && !locked(r) && !owned(r) && r.needs.every(nd => have(nd) >= nd.n);
     const craft = r => {
       if (!can(r)) return;
       for (const nd of r.needs) {
@@ -1195,16 +1197,19 @@ function goCity(p) {
         else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
         else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
       }
+      if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 4 ? ' (Its machines come with the factory update.)' : ' New recipes are unlocked.'}`); fill(); return; }
       if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
       sfx('click'); skills.add('building', 1); refreshHotbars();
       toast(`Made ${r.makes.n > 1 ? r.makes.n + ' ' : ''}${r.makes.item ? ITEMS[r.makes.item].name : r.makes.block}`); fill();
     };
     const fill = () => {
-      const here = { workbench: near('workbench'), furnace: near('furnace') };
-      panel.innerHTML = RECIPES.map((r, i) => {
+      const here = { workbench: near('workbench'), furnace: near('furnace'), research: near('research') };
+      panel.innerHTML = `<div class="age">⏳ ${AGES[inv.age]}</div>` + RECIPES.map((r, i) => {
+        if (!shown(r)) return '';
+        if (r.research) return `<button type="button" data-i="${i}" class="${can(r, here.research) ? '' : 'off'}"><span class="ic">📜</span><span>Research the ${AGES[r.research]}<small>${locked(r) ? '🔒 ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ')}</small></span></button>`;
         const icon = r.makes.item ? `<span class="ic">${ITEMS[r.makes.item].icon}</span>` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
         const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);
-        const needs = owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ');
+        const needs = locked(r) ? `🔒 ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ');
         return `<button type="button" data-i="${i}" class="${can(r, r.at ? here[r.at] : true) ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span></button>`;
       }).join('');
       for (const el of panel.querySelectorAll('button')) { const go = e => { e.preventDefault(); e.stopPropagation(); craft(RECIPES[Number(el.dataset.i)]); }; el.addEventListener('click', go); el.addEventListener('touchend', go); }
@@ -1389,10 +1394,18 @@ function toolKind(id) {
   if (/Dirt|Grass|Sand|Gravel|Clay|Snow|Soil|Mud/.test(b.name) || ['grass', 'terrain', 'sand', 'gravel', 'snow'].includes(b.cat)) return 'shovel';
   return 'pick';
 }
-function toolPower(p, id) {
-  const kind = toolKind(id); let best = 1;
-  if (kind) for (const [k, n] of inv.stuff) if (n > 0 && ITEMS[k] && ITEMS[k].tool === kind) best = Math.max(best, ITEMS[k].power);
+function bestTool(id) {
+  const kind = toolKind(id); let best = null;
+  if (kind) for (const [k, n] of inv.stuff) if (n > 0 && ITEMS[k] && ITEMS[k].tool === kind && (!best || ITEMS[k].power > ITEMS[best].power)) best = k;
   return best;
+}
+const toolPower = (p, id) => { const k = bestTool(id); return k ? ITEMS[k].power : 1; };
+// Tools wear out: each block they break uses them up a little; when one is spent it breaks (craft another).
+function wearTool(id) {
+  const k = bestTool(id); if (!k || !ITEMS[k].uses) return;
+  const used = (inv.wear.get(k) || 0) + 1;
+  if (used >= ITEMS[k].uses) { inv.wear.delete(k); inv.use(k, 1); toast(`Your ${ITEMS[k].name.toLowerCase()} broke!`); sfx('break'); }
+  else { inv.wear.set(k, used); if (used === Math.floor(ITEMS[k].uses * 0.9)) toast(`Your ${ITEMS[k].name.toLowerCase()} is nearly worn out`); inv.save(); }
 }
 const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).chest) || (!quests.unlocked && sealedSet.has(`${x},${y},${z}`));
 // What a broken block gives you: itself, mostly. Stone breaks into cobblestone, grass into dirt; plants and leaves into
@@ -1430,7 +1443,7 @@ function updateMining(p, dt) {
     // Now and then: flint from gravel, sticks from leaves.
     if (/Gravel/.test(name) && Math.random() < 0.3) { inv.give('flint'); toast('+1 🪨 Flint'); }
     if ((/Leaves|Foliage|Hedge/.test(name)) && Math.random() < 0.35) { inv.give('stick'); toast('+1 🥢 Stick'); }
-    skills.add('mining', hardness(t.id)); sfx('break');
+    skills.add('mining', hardness(t.id)); sfx('break'); wearTool(t.id);
   }
   stop();
 }
@@ -1441,9 +1454,13 @@ function placeBlock(p) {
   const t = p.target, x = t.x + t.n[0], y = t.y + t.n[1], z = t.z + t.n[2], cur = world.get(x, y, z);
   if (cur < 0 || (cur && !isWater(cur))) return false;
   for (const q of locals) if (x + 1 > q.pos.x - 0.3 && x < q.pos.x + 0.3 && z + 1 > q.pos.z - 0.3 && z < q.pos.z + 0.3 && y + 1 > q.pos.y && y < q.pos.y + 1.8) return false; // (not inside anyone)
-  const id = p.selected;
+  let id = p.selected; const b = blockById(id);
+  if (b && b.variants) { // (it faces you: front toward -z, +x, +z, -x)
+    const dx = p.pos.x - (x + 0.5), dz = p.pos.z - (z + 0.5);
+    id = b.variants[Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 0 : 2) : (dx > 0 ? 1 : 3)] || id;
+  }
   if (!world.set(x, y, z, id, 'local')) return false;
-  inv.take(id); refreshHotbars(); sfx('click'); skills.add('building', 0.5);
+  inv.take(p.selected); refreshHotbars(); sfx('click'); skills.add('building', 0.5);
   return true;
 }
 // Click: a sword blow when a foe is near (mining is holding it down: see updateMining).
