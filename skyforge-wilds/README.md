@@ -1,8 +1,9 @@
 # Skyforge Wilds
 
-A voxel RPG in the browser (three.js): a bowl of snowy mountains around the White City, ~70 valley places, dwarven
-mountain halls, and one questgiver (Thrain) who sends you to every place, nearest first, until the sealed Skyforge
-door opens for the Mountain King.
+A voxel world in the browser (three.js): a bowl of snowy mountains around the White City, ~70 valley places, dwarven
+mountain halls, a coast beyond the mountains, and online play. It is being overhauled into a survival, building and
+automation game (mine, build, tame real dinosaurs, automate, fly a jet, launch a starship): see **PLAN.md**.
+Phase 0 is live: Thrain and his quests and every enemy are set aside (`js/mode.js`), and the castles are empty halls.
 
 - **Live:** https://skyforge-wilds.davidpayne2365.workers.dev (a Cloudflare Worker, uploaded by hand)
 - **Deploys from:** this folder, uploaded manually (no GitHub Actions). Only `main` is the source of truth.
