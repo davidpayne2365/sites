@@ -2286,10 +2286,14 @@ function updatePlayer(p, dt) {
     // B: dodge roll (swimming: hold B to sink instead).
     if (p.swimming) down = down || now[PAD.B];
     else if (pressed(PAD.B)) dodge(p);
-    if (pressed(PAD.LB)) useAbility(p, 0);
-    if (pressed(PAD.RB)) useAbility(p, 1);
-    if (pressed(PAD.UP)) useAbility(p, 2);
-    if (pressed(PAD.DOWN)) useAbility(p, 3);
+    // LB / RB: along your hotbar (as in the best farm games). D-pad ↑ / ↓: tap Whirlwind / Dash Strike, hold for
+    // Ground Slam / Fire Nova.
+    if (pressed(PAD.LB)) cycleBlock(p, -1);
+    if (pressed(PAD.RB)) cycleBlock(p, 1);
+    for (const [btn, tap, hold, key] of [[PAD.UP, 0, 2, 'upT'], [PAD.DOWN, 1, 3, 'dnT']]) {
+      if (now[btn]) { p[key] = (p[key] || 0) + dt; if (p[key] > 0.45 && !p[key + 'd']) { p[key + 'd'] = true; useAbility(p, hold); } }
+      else if (p[key]) { if (!p[key + 'd']) useAbility(p, tap); p[key] = 0; p[key + 'd'] = false; }
+    }
     if (pressed(PAD.LEFT) && p.slot === 0) { openFullMap(p); return; } // D-pad ←: the map
     // D-pad →: tap for the torch on / off; hold for the Homestone (it asks first: A yes, B no).
     if (now[PAD.RIGHT]) { p.rightT = (p.rightT || 0) + dt; if (p.rightT > 0.6 && !p.rightDone) { p.rightDone = true; askRecall(p); } }
@@ -2484,12 +2488,12 @@ function updatePadNav(dt) {
   const pads = padsNow.filter(Boolean);
   if (!root) { for (const gp of pads) padNav.prev.set(gp.index, gp.buttons.map(b => b.pressed)); navHide(); return; }
   const waitingPad = bindsUI.open && bindsUI.wait && bindsUI.tab === 'pad';
-  let dir = '', a = false, b = false, menu = false, scroll = 0;
+  let dir = '', a = false, b = false, menu = false, scroll = 0, lb = false, rb = false, lt = false, rt = false;
   for (const gp of pads) {
     const now = gp.buttons.map(x => x.pressed || x.value > 0.5), prev = padNav.prev.get(gp.index) || now;
     padNav.prev.set(gp.index, now);
     const hit = i => now[i] && !prev[i];
-    a = a || hit(0); b = b || hit(1); menu = menu || hit(9);
+    a = a || hit(0); b = b || hit(1); menu = menu || hit(9); lb = lb || hit(4); rb = rb || hit(5); lt = lt || hit(6); rt = rt || hit(7);
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     if (now[12] || ay < -0.55) dir = 'u'; else if (now[13] || ay > 0.55) dir = 'd';
     else if (now[14] || ax < -0.55) dir = 'l'; else if (now[15] || ax > 0.55) dir = 'r';
@@ -2498,6 +2502,12 @@ function updatePadNav(dt) {
   if (waitingPad) { padNav.dir = dir; return; } // the next button press is being taken for the binding
   // Keep the outline on the same control when a panel redraws itself.
   const items = navItems(root);
+  // The Bag: LB / RB jump to your things / to crafting, LT / RT change the crafting tab.
+  if (root === bagEl && (lb || rb || lt || rt)) {
+    if (lb || rb) { const el = bagEl.querySelector(lb ? '#blocksPanel button[data-slot="2"]' : '#craftPanel button[data-i]') || bagEl.querySelector(lb ? '#blocksPanel button' : '#craftPanel button'); if (el) { padNav.shown = true; navShow(el); sfx('tap'); } }
+    else { const tabs = [...bagEl.querySelectorAll('#craftPanel button[data-tab]')], at = tabs.findIndex(t => t.classList.contains('on')); const t = tabs[(at + (rt ? 1 : -1) + tabs.length) % tabs.length]; if (t) { t.click(); sfx('tap'); } }
+    return;
+  }
   if (padNav.el && !root.contains(padNav.el)) padNav.el = items.find(e => navSig(e) === padNav.sig) || null;
   // The pause screen itself: Start or B plays on at once, and so does A until you've moved to a button.
   if (!bindsUI.open && !musicUI.open && (menu || b || (a && !padNav.shown && bagEl.hidden))) { navHide(); startPlaying(false); return; }

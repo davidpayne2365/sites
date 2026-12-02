@@ -9,7 +9,7 @@ export const KEY_ACTIONS = [
 export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →', 'Home'];
 export const PAD_ACTIONS = [
   ['jump', 'Jump · glide · talk · forge · tame · open a chest', 0], ['map', 'Dodge roll · back', 1], ['ride', 'Ride your dinosaur', 2], ['break', 'Attack', 7], ['place', 'Block (hold)', 6],
-  ['prev', 'Whirlwind (ability)', 4], ['next', 'Dash Strike (ability)', 5], ['ab3', 'Ground Slam (ability)', 12], ['ab4', 'Fire Nova (ability)', 13],
+  ['prev', 'Hotbar: previous', 4], ['next', 'Hotbar: next', 5], ['ab3', 'Whirlwind (tap) · Ground Slam (hold)', 12], ['ab4', 'Dash Strike (tap) · Fire Nova (hold)', 13],
   ['fullmap', 'Map', 14], ['torch', 'Torch on / off', 15], ['skills', 'Skills (map: centre on you)', 3],
   ['split', 'Gear (hold: split screen layout)', 8], ['sneak', 'Sprint', 10], ['layout', 'Sneak on / off', 11], ['pause', 'Pause', 9],
 ];
