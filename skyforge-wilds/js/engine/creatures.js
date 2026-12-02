@@ -44,11 +44,12 @@ const WILD = [ // [species, temper, health, harm, speed, diet, herd size]
   ['brachio', 'calm', 900, 40, 3.2, 'plant', 2], ['diplo', 'calm', 720, 36, 3.4, 'plant', 2],
   ['dilo', 'hunter', 120, 12, 6.0, 'meat', 2], ['raptor', 'hunter', 70, 10, 7.6, 'meat', 3], ['allo', 'hunter', 460, 30, 5.2, 'meat', 1],
   ['spino', 'hunter', 640, 40, 4.6, 'meat', 1], ['trex', 'hunter', 1100, 42, 4.3, 'meat', 1],
+  ['mammoth', 'defend', 820, 36, 3.4, 'plant', 3], ['rhino', 'defend', 430, 30, 4.4, 'plant', 2], ['smilodon', 'hunter', 170, 18, 7.4, 'meat', 1], ['direwolf', 'hunter', 100, 11, 7.2, 'meat', 3],
 ];
 for (const [id, temper, hp, dmg, speed, diet, herd] of WILD) {
   const i = SPECIES.findIndex(s => s.id === id), sp = SPECIES[i]; if (i < 0) continue;
   KINDS['w_' + id] = { name: 'Wild ' + sp.name, hp, dmg, speed, reach: 1.4 + sp.s * 1.1, wind: 0.75, cd: 2.0, size: sp.s, dino: i, temper, diet, herd,
-    aggro: temper === 'hunter' ? 26 : temper === 'shy' ? 16 : 18, barY: (sp.ht + sp.bh) * 1.1 + 0.3, leap: id === 'raptor' || id === 'compy', boss: id === 'trex' };
+    aggro: temper === 'hunter' ? 26 : temper === 'shy' ? 16 : 18, barY: (sp.ht + sp.bh) * 1.1 + 0.3, leap: ['raptor', 'compy', 'smilodon', 'direwolf'].includes(id), boss: id === 'trex' };
 }
 
 // --- Bodies -----------------------------------------------------------------------------------------------------
@@ -316,15 +317,23 @@ export class Creatures {
         const x = cx * C + 20 + hash(cx, cz, this.seed, 0x4e8) % (C - 40), z = cz * C + 20 + hash(cx, cz, this.seed, 0x4e9) % (C - 40);
         const dc = Math.hypot(x, z); if (dc < 330 || players.some(q => Math.hypot(x - q.pos.x, z - q.pos.z) < 40)) continue;
         const g = groundY(Math.floor(x), Math.floor(z), this.seed); if (g <= WATER + 1) continue;
-        const kinds = g > 190 ? ['ankylo', 'styraco', 'pachy', 'pachy', 'allo'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'allo', 'raptor', 'trex', 'spino', 'styraco']
+        const kinds = g > 190 ? ['mammoth', 'rhino', 'ankylo', 'styraco', 'pachy', 'mammoth', 'direwolf', 'allo'] : dc > 1250 ? ['trike', 'stego', 'brachio', 'diplo', 'mammoth', 'allo', 'raptor', 'trex', 'spino', 'smilodon', 'styraco']
           : ['gallimimus', 'parasaur', 'iguanodon', 'trike', 'stego', 'compy', 'pachy', 'brachio', 'diplo', 'dilo', 'raptor', 'gallimimus', 'parasaur'];
         let id = kinds[hash(cx, cz, this.seed, 0x4ea) % kinds.length];
         if (KINDS['w_' + id].temper === 'hunter' && hash(cx, cz, this.seed, 0x4eb) % 3) id = kinds[0]; // (hunters are rarer)
         const K = KINDS['w_' + id], camp = { key, members: [], herd: true, theme: 'wild', x, z };
         for (let i = 0; i < K.herd; i++) camp.members.push(this.spawn('w_' + id, x + (i % 3) * 3.5 * K.size, z + Math.floor(i / 3) * 3.5 * K.size, camp, null, undefined, 0, null));
         this.camps.set(key, camp);
+        // A nest with an egg beside about a third of the plant-eater herds (take it home and hatch it at a furnace).
+        if (K.diet === 'plant' && hashf(cx, cz, this.seed, 0x4ec) < 0.35) this.dropEgg({ x: x + 3, y: groundY(Math.floor(x + 3), Math.floor(z), this.seed), z }, K.dino);
       }
     }
+  }
+  dropEgg(pos, sp) {
+    if (!this.eggGeo) { this.eggGeo = new THREE.SphereGeometry(0.22, 10, 8); this.eggGeo.scale(1, 1.3, 1); this.eggMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc0 }); this.nestGeo = new THREE.CylinderGeometry(0.45, 0.35, 0.15, 10); this.nestMat = new THREE.MeshLambertMaterial({ color: 0x8a6a3a }); }
+    const m = new THREE.Mesh(this.eggGeo, this.eggMat), n = new THREE.Mesh(this.nestGeo, this.nestMat);
+    m.position.set(pos.x, pos.y + 0.35, pos.z); n.position.set(pos.x, pos.y + 0.08, pos.z); this.scene.add(m, n);
+    this.drops.push({ m, nest: n, t: 0, y: pos.y + 0.35, egg: sp });
   }
   manage(players) {
     if (SURVIVAL) { // (the old enemies are set aside for the overhaul: only the wild herds now)
@@ -577,10 +586,10 @@ export class Creatures {
   }
   moveDrops(dt, players) {
     this.drops = this.drops.filter(d => {
-      d.t += dt; d.m.rotation.y += dt * 2; d.m.position.y = d.y + Math.sin(d.t * 3) * 0.12;
+      d.t += dt; if (d.egg === undefined) { d.m.rotation.y += dt * 2; d.m.position.y = d.y + Math.sin(d.t * 3) * 0.12; }
       const p = d.t > 0.6 && players.find(p => p.hp > 0 && d.m.position.distanceTo(tmp.set(p.pos.x, p.pos.y + 0.6, p.pos.z)) < 1.7);
-      if (p) this.hooks.heal(p, 0.35);
-      if (p || d.t > 120) { this.scene.remove(d.m); return false; }
+      if (p) { if (d.egg !== undefined) this.hooks.egg(p, d.egg); else this.hooks.heal(p, 0.35); }
+      if (p || d.t > (d.egg !== undefined ? 900 : 120)) { this.scene.remove(d.m); if (d.nest) this.scene.remove(d.nest); return false; }
       return true;
     });
   }

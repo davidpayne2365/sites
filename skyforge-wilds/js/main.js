@@ -30,6 +30,8 @@ import { Creatures } from './engine/creatures.js';
 import { createOnline } from './engine/online.js';
 import { ITEMS, ORE_DROPS, ORE_TIER, RECIPES, STATIONS, AGES } from './items.js';
 import { Factory } from './engine/factory.js';
+// Eggs: one item per species, hatched at a furnace (its warmth) into a dinosaur of your own.
+for (const [i, sp] of SPECIES.entries()) { ITEMS['egg_' + sp.id] = { name: `${sp.name} egg`, icon: '🥚' }; RECIPES.push({ at: 'furnace', hatch: i, needs: [{ item: 'egg_' + sp.id, n: 1 }] }); }
 import { store, exportSave, importSave, applyPendingImport } from './engine/store.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
@@ -396,6 +398,7 @@ let gateT = 0;
 let shakeT = 0, shakeA = 0; // (a little screen shake when you land a blow)
 const creatures = new Creatures({ scene, world, seed: CFG.seed, hooks: {
   arrowHit: () => skills.add('marksman', 3), notice: p => (p.sneaking ? 0.55 - 0.35 * skills.f('stealth') : 1), sneakXp: (p, dt) => (p.remote ? 0 : skills.add('stealth', dt * 0.5)),
+  egg: (p, sp) => { if (p.remote) return; inv.give('egg_' + SPECIES[sp].id); toast(`+1 🥚 ${SPECIES[sp].name} egg: hatch it at a furnace (🔨 Craft)`); sfx('chest'); },
   hurtPlayer: (p, dmg, from) => (p.remote ? online.hurtRemote(p, dmg, from) : p.isDino ? hurtParked(p.d, dmg) : p.isFolk ? townsfolk.hurt(p.f, dmg) : hurtPlayer(p, dmg, from)), heal: (p, f) => (p.remote ? 0 : healPlayer(p, f)), notice2: m => toast(m), juice: k => { shakeT = k === 'heavy' ? 0.22 : 0.1; shakeA = k === 'heavy' ? 7 : 3; }, bossDown: key => quests.bossDown(key), died: c => { lootDrop(c); online.foeDied(c); }, campCleared: camp => campCleared(camp), bossTargets: () => { const a = quests.targets(); for (const b of online.bossTargets()) if (!a.some(q => q.key === b.key)) a.push(b); return a; },
   busy: p => (p.remote ? p.busy : quests.dlg.open),
 } });
@@ -1192,7 +1195,7 @@ function goCity(p) {
     const label = nd => nd.item ? ITEMS[nd.item].name.toLowerCase() : nd.block ? nd.block.toLowerCase() : { log: 'logs (any wood)', planks: 'planks (any)', cobble: 'cobblestone', sand: 'sand', fuel: 'coal or charcoal' }[nd.group];
     const owned = r => !!(r.makes && r.makes.item && ITEMS[r.makes.item].tool && inv.num(r.makes.item) > 0);
     const locked = r => (r.age || 1) > inv.age;
-    const shown = r => !(r.research && r.research <= inv.age);
+    const shown = r => !(r.research && r.research <= inv.age) && !(r.hatch !== undefined && !inv.num(r.needs[0].item));
     const can = (r, here = r.at ? near(r.at) : true) => here && !locked(r) && !owned(r) && r.needs.every(nd => have(nd) >= nd.n);
     const craft = r => {
       if (!can(r)) return;
@@ -1201,6 +1204,7 @@ function goCity(p) {
         else if (nd.group === 'fuel') { let left = nd.n; for (const k of FUEL) while (left > 0 && inv.use(k)) left--; }
         else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
       }
+      if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw); sfx('big'); toast(`It hatched! ${d.name} the ${SPECIES[d.sp].name} is yours (it grew up fast)`); fill(); return; }
       if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); fill(); return; }
       if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
       sfx('click'); skills.add('building', 1); refreshHotbars();
@@ -1210,6 +1214,7 @@ function goCity(p) {
       const here = { workbench: near('workbench'), furnace: near('furnace'), research: near('research') };
       panel.innerHTML = `<div class="age">⏳ ${AGES[inv.age]}</div>` + RECIPES.map((r, i) => {
         if (!shown(r)) return '';
+        if (r.hatch !== undefined) return `<button type="button" data-i="${i}" class="${can(r, here.furnace) ? '' : 'off'}"><span class="ic">🥚</span><span>Hatch a ${SPECIES[r.hatch].name} egg<small>${here.furnace ? 'you have ' + inv.num(r.needs[0].item) : `<b>${AT.furnace}</b> (its warmth)`}</small></span></button>`;
         if (r.research) return `<button type="button" data-i="${i}" class="${can(r, here.research) ? '' : 'off'}"><span class="ic">📜</span><span>Research the ${AGES[r.research]}<small>${locked(r) ? '🔒 ' + AGES[r.age] + ' first' : (here.research ? '' : `<b>${AT.research}</b> · `) + r.needs.map(nd => `${nd.n} ${label(nd)} (${have(nd)})`).join(' · ')}</small></span></button>`;
         const icon = r.makes.item ? `<span class="ic">${ITEMS[r.makes.item].icon}</span>` : `<img class="ic" src="${blockById(BID[r.makes.block]).icon}" alt="">`;
         const name = (r.makes.n > 1 ? r.makes.n + ' ' : '') + (r.makes.item ? ITEMS[r.makes.item].name : r.makes.block);

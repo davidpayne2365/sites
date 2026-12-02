@@ -39,6 +39,15 @@ export const SPECIES = [
     skin: 0x8a5a3a, belly: 0xd0b890, mark: 0x5a2a1a, hp: 460, speed: 2.5, jump: 13.5, bite: 64, reach: 4.2, swim: 1.1 },
   { id: 'styraco', name: 'Styracosaurus', quad: true, s: 1.55, ht: 0.7, len: 1.8, w: 1.0, bh: 0.9, neck: 0.3, up: -0.1, head: 0.75, tail: 1.1, horns: true,
     skin: 0x8a7a4a, belly: 0xd0c098, mark: 0x3a5a7a, hp: 380, speed: 2.0, jump: 12, bite: 46, reach: 3.9, swim: 0.9 },
+  // Ice Age mammals (the same block bodies, with fur colours, tusks, trunks, sabre teeth, ears and humps).
+  { id: 'mammoth', name: 'Woolly Mammoth', quad: true, s: 2.2, ht: 0.95, len: 1.6, w: 1.2, bh: 1.15, neck: 0.3, up: -0.35, head: 0.9, tail: 0.45, tusks: true, trunk: true, ears: true, hump: true,
+    skin: 0x6a4a2a, belly: 0x5a3e22, mark: 0x4a3018, hp: 820, speed: 1.9, jump: 11, bite: 56, reach: 4.6, swim: 1.0 },
+  { id: 'rhino', name: 'Woolly Rhinoceros', quad: true, s: 1.6, ht: 0.65, len: 1.7, w: 1.1, bh: 0.95, neck: 0.3, up: -0.25, head: 0.7, tail: 0.4, rhino: true, ears: true, hump: true,
+    skin: 0x7a6a50, belly: 0x6a5a42, mark: 0x5a4a34, hp: 430, speed: 2.1, jump: 11.5, bite: 44, reach: 3.8, swim: 0.9 },
+  { id: 'smilodon', name: 'Smilodon', quad: true, s: 1.0, ht: 0.6, len: 1.4, w: 0.55, bh: 0.55, neck: 0.35, up: 0.2, head: 0.5, tail: 0.6, sabre: true, ears: true,
+    skin: 0xb08a50, belly: 0xe0c8a0, mark: 0x7a5a30, hp: 170, speed: 2.7, jump: 14, bite: 40, reach: 3.0, swim: 1.0 },
+  { id: 'direwolf', name: 'Dire Wolf', quad: true, s: 0.9, ht: 0.6, len: 1.3, w: 0.45, bh: 0.5, neck: 0.4, up: 0.3, head: 0.5, tail: 0.8, snout: true, ears: true,
+    skin: 0x6a6a6e, belly: 0xb0b0b4, mark: 0x3a3a3e, hp: 100, speed: 2.6, jump: 13.5, bite: 26, reach: 2.8, swim: 1.1 },
 ];
 // Reward k (0, 1, 2...) is the next species along, three of each, the Tyrannosaurus last.
 export const speciesOf = k => Math.min(SPECIES.length - 1, Math.floor(k / 3));
@@ -82,6 +91,12 @@ export function buildDino(sp) {
   if (sp.teeth) for (const x of [-hs * 0.3, hs * 0.3]) part(head, 0.05, hs * 0.14, hl * 0.6, bone, x, -hs * 0.17, -hl * 0.6);
   if (sp.dome) part(head, hs * 0.85, hs * 0.45, hs * 0.85, mark, 0, hs * 0.5, -hl * 0.3);
   if (sp.crest) part(head, 0.12, 0.12, hs * 2.2, mark, 0, hs * 0.5, hs * 0.5).rotation.x = -0.35;
+  if (sp.tusks) for (const x of [-hs * 0.35, hs * 0.35]) { const t = part(head, 0.12, 0.12, hs * 1.4, bone, x, -hs * 0.35, -hl * 0.85); t.rotation.x = -0.6; }
+  if (sp.trunk) part(head, hs * 0.28, hs * 1.3, hs * 0.28, skin, 0, -hs * 0.75, -hl * 0.98);
+  if (sp.sabre) for (const x of [-hs * 0.18, hs * 0.18]) part(head, 0.05, hs * 0.55, 0.06, bone, x, -hs * 0.5, -hl * 0.75);
+  if (sp.ears) for (const x of [-hs * 0.38, hs * 0.38]) part(head, hs * (sp.trunk ? 0.5 : 0.2), hs * (sp.trunk ? 0.6 : 0.3), 0.06, mark, x * (sp.trunk ? 1.3 : 1), hs * 0.45, -hl * 0.1);
+  if (sp.rhino) { part(head, 0.14, hs * 0.8, 0.14, bone, 0, hs * 0.45, -hl * 0.9).rotation.x = 0.35; part(head, 0.1, hs * 0.4, 0.1, bone, 0, hs * 0.35, -hl * 0.6); }
+  if (sp.hump) part(body, W * 0.85, BH * 0.45, L * 0.45, mark, 0, H + BH + BH * 0.18, -L * 0.18);
   if (sp.horns) {
     part(head, hs * 1.9, hs * 1.3, 0.12, mark, 0, hs * 0.55, hs * 0.05);                    // the frill
     for (const x of [-hs * 0.25, hs * 0.25]) part(head, 0.09, 0.09, hs * 0.9, bone, x, hs * 0.45, -hl * 0.55).rotation.x = 0.45;
