@@ -459,12 +459,12 @@ exploreMap.markers.push({ x: PLAYTEST.x, z: PLAYTEST.z, icon: 'P' });
 const nearPlaytest = p => Math.hypot(p.pos.x - PLAYTEST.x, p.pos.z - PLAYTEST.z) < 4 && Math.abs(p.pos.y - PLAYTEST.y) < 3;
 function openPlaytest(p) {
   if (performance.now() - PLAYTEST.t < 3000) return; PLAYTEST.t = performance.now();
-  const items = { jet: 1, raft: 1, sail_boat: 1, motor_boat: 1, mine_cart: 1, locomotive: 1, egg_pteranodon: 1, egg_trike: 1, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
+  const items = { jet: 1, raft: 1, sail_boat: 1, motor_boat: 1, mine_cart: 1, locomotive: 1, egg_pteranodon: 1, egg_trike: 1, hull_plate: 12, rocket_engine: 3, guidance: 1, life_support: 2, heat_shield: 4, rocket_fuel: 20, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20 };
   for (const [k, n] of Object.entries(items)) { inv.give(k, n); goals.gift(k, n); }
-  const blocks = [['Wood Table Large', 1], ['Furnace', 1], ['Bookshelf', 1], ['Glass', 20], ['Rail', 99]];
+  const blocks = [['Wood Table Large', 1], ['Furnace', 1], ['Bookshelf', 1], ['Glass', 20], ['Rail', 99], ['Launch Pad', 1]];
   giveBlocks(blocks.map(([b, n]) => [BID[b], n])); for (const [b, n] of blocks) goals.gift(b, n);
   for (const k of ['jet', 'iron_pick', 'iron_axe']) toHotbar(k);
-  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, boats, carts and rails, eggs, bars and parts (just for testing: it does not count for goals or Ages).');
+  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, boats, carts and rails, eggs, a launch pad and starship parts, bars (just for testing: it does not count for goals or Ages).');
 }
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
