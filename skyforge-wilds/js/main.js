@@ -39,6 +39,7 @@ import { Goals } from './goals.js';
 import { Jets, JET, buildJet } from './engine/jet.js';
 import { Boats, BOAT_KINDS, buildBoat } from './engine/boats.js';
 import { Carts, CART_KINDS, buildCart } from './engine/carts.js';
+import { Starship } from './engine/starship.js';
 import { SURVIVAL } from './mode.js';
 import { Signposts } from './signposts.js';
 import { sealedGate } from './gen/mountain.js';
@@ -404,6 +405,43 @@ const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `
 const jets = new Jets({ scene, solid: (x, y, z) => { const id = world.get(x, y, z); return id > 0 && !!T_SOLID[id]; } });
 const isRail = (x, y, z) => { const id = world.get(x, y, z); return id === BID.Rail || id === BID['Rail EW']; };
 const carts = new Carts({ scene, isRail });
+// The starship: the launch's big countdown, the sky turning to space, and the ending.
+const bigText = mkHudTop('left:50%;top:30%;transform:translateX(-50%);z-index:40;font:900 min(96px, 16vw) system-ui;white-space:nowrap;color:#fff;text-shadow:0 4px 16px #000;pointer-events:none');
+const spaceEl = mkHudTop('inset:0;z-index:30;pointer-events:none;opacity:0;background:radial-gradient(circle at 30% 20%, #fff 1px, transparent 2px) 0 0/120px 90px, radial-gradient(circle at 70% 60%, #cfe 1px, transparent 2px) 0 0/170px 130px, #02030a');
+const endEl = mkHudTop('inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(2,3,10,.92);color:#fff;font:16px system-ui;text-align:center;overflow:auto;pointer-events:auto');
+function mkHudTop(css) { const el = document.createElement('div'); el.style.cssText = 'position:fixed;' + css; el.hidden = true; document.body.appendChild(el); return el; }
+const starship = new Starship({ scene, hooks: {
+  countdown: n => { bigText.hidden = false; bigText.textContent = n; sfx('click'); },
+  liftoff: () => { bigText.textContent = 'LIFT-OFF!'; sfx('big'); setTimeout(() => { bigText.hidden = true; }, 2000); },
+  sky: f => { // (rising: the sky turns to night, stars and all; at the very end a fade to space)
+    if (f > 0 && !starship.sky0) starship.sky0 = { tod: daySky.tod, mode: daySky.mode };
+    const s0 = starship.sky0; if (s0) { daySky.mode = 'cycle'; const goal = s0.tod < 0.5 ? 0 : 1; daySky.tod = ((s0.tod + (goal - s0.tod) * f) % 1 + 1) % 1; }
+    const o = Math.max(0, (f - 0.75) / 0.25); spaceEl.hidden = o <= 0; spaceEl.style.opacity = o;
+  },
+  done: () => showEnding(),
+} });
+function showEnding() {
+  const s = goals.st, sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0), mins = Math.round((s.time || 0) / 60);
+  const line = (k, v) => `<div style="display:flex;justify-content:space-between;gap:24px;max-width:320px;margin:4px auto"><span>${k}</span><b>${v}</b></div>`;
+  endEl.innerHTML = `<div style="padding:24px;max-width:520px">
+    <div style="font:900 40px system-ui;color:#ffcf4a;margin-bottom:8px">You reached the stars!</div>
+    <p>From bare hands and flint to a starship of your own. Your island grows small below, then the whole planet: blue sea, green land, white peaks.</p>
+    ${line('Time played', mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`)}${line('Resources gathered', sum(s.got))}${line('Things crafted', sum(s.made))}${line('Blocks placed', sum(s.placed))}${line('Animals tamed', s.tamed || 0)}${line('Launches', starship.st.launches)}
+    <p style="margin-top:18px;opacity:.8">Skyforge Wilds. Made with three.js. Textures from Poly Haven, ambientCG and Kenney (CC0) and Minetest Game (CC BY-SA 3.0). Thank you for playing!</p>
+    <p style="opacity:.8">Your world, your factory and your animals are all still here. Build another starship any time.</p>
+    <button type="button" id="endKeep" style="font:700 18px system-ui;padding:12px 28px;border-radius:12px;border:0;background:#ffcf4a;color:#222;margin-top:8px">Keep playing</button></div>`;
+  endEl.hidden = false; spaceEl.hidden = true; sfx('big');
+  if (starship.sky0) { daySky.mode = starship.sky0.mode; daySky.tod = starship.sky0.tod; starship.sky0 = null; }
+  endEl.querySelector('#endKeep').onclick = () => { endEl.hidden = true; const p = locals[0], [x, y, z] = starship.st.pad; p.pos.set(x + 6, y + 1, z + 0.5); p.vel.set(0, 0, 0); startPlaying(!isTouch); };
+}
+// At the pad: load parts, or (all built) press twice to launch.
+function useStarship(p) {
+  if (starship.stage() < 0) {
+    if (performance.now() - (starship.armT || 0) < 4000) { starship.armT = 0; if (starship.start()) toast('Countdown started: watch it go!'); return; }
+    starship.armT = performance.now(); toast('Ready for launch! Press again to launch the starship.'); sfx('click'); return;
+  }
+  const msg = starship.load(inv); refreshHotbars(); if (msg) toast(msg); sfx('click');
+}
 const boats = new Boats({ scene, solid: jets.solid, water: (x, y, z) => isWater(world.get(x, y, z)) });
 // The playtest chest: in the White City plaza, just ahead of where you come back to. Opening it gives a kit for
 // trying out what's new (the jet and so on). It refills. What it gives doesn't count for goals and unlocks no Age.
@@ -687,6 +725,7 @@ function updateCombat(dt) {
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0), fc = !n && !tc && !p0.tame && feedable(p0);
   talkPrompt.hidden = (!n && !tc && !fc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+  else if (!p0.dino && !p0.jet && !p0.boat && !p0.cart && !starship.launch && starship.near(p0.pos)) { talkPrompt.textContent = starship.label(); talkPrompt.onclick = () => useStarship(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && nearPlaytest(p0)) { talkPrompt.textContent = 'Open the playtest chest (E / A / tap)'; talkPrompt.onclick = () => openPlaytest(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !p0.boat && !p0.cart && !dinos.nearest(p0.pos, 3) && carts.nearest(p0.pos, 3)) { talkPrompt.textContent = `Get in the ${carts.nearest(p0.pos, 3).K.name.toLowerCase()} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !p0.boat && !dinos.nearest(p0.pos, 4) && boats.nearest(p0.pos, 4.5)) { talkPrompt.textContent = `Get in the ${boats.nearest(p0.pos, 4.5).K.name.toLowerCase()} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
@@ -1269,7 +1308,7 @@ function goCity(p) {
           else { let left = nd.n; for (const id of nd.block ? [BID[nd.block]] : groupIds(nd.group)) while (left > 0 && inv.take(id)) left--; }
         }
         if (r.hatch !== undefined) { const p = locals[0], d = dinos.adopt(r.hatch, p.pos.x + 2, p.pos.y, p.pos.z, p.yaw, true); sfx('big'); toast(`It hatched! ${d.name} the baby ${SPECIES[d.sp].name} follows you around. It grows up in about ${Math.round(GROW / 60)} minutes (berries make it grow faster), then you can ride it.`); break; }
-        if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 6 ? ' Jet engines, airframes and the jet fighter are unlocked at the workbench, jet fuel at the furnace.' : r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
+        if (r.research) { inv.age = r.research; inv.save(); sfx('big'); toast(`You've reached the ${AGES[r.research]}!${r.research >= 7 ? ' Build a Launch Pad at the workbench, place it, then load it with starship parts.' : r.research >= 6 ? ' Jet engines, airframes and the jet fighter are unlocked at the workbench, jet fuel at the furnace.' : r.research >= 5 ? ' Generators, electric smelters and electric drills are unlocked at the workbench.' : r.research >= 4 ? ' Conveyor belts, loader arms, drill rigs, smelters, steam engines and assemblers are unlocked at the workbench.' : ' New recipes are unlocked.'}`); break; }
         if (r.makes.item) inv.give(r.makes.item, r.makes.n); else giveBlocks([[BID[r.makes.block], r.makes.n]]);
         goals.made(r.makes.item || r.makes.block, r.makes.n);
         skills.add('building', 1);
@@ -1500,7 +1539,7 @@ const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).c
 // leaves, raw ore, metal bars). Blocks to build with are crafted from resources; things that do something (a workbench,
 // a furnace, a barrel, a machine) come back as themselves.
 const WOODY = /Plank|Wood|Parquet|Oak|Pine|Walnut|Veneer|Cherry|Cedar|Hinoki|Bamboo|Bookshelf|Crate|Barrel|Table|Cabinet/;
-const KEEP = new Set(['Wood Table Large', 'Furnace', 'Bookshelf', 'Wooden Barrel', 'Torch', 'Amber Lamp', 'Rail'].map(n => BID[n]));
+const KEEP = new Set(['Wood Table Large', 'Furnace', 'Bookshelf', 'Wooden Barrel', 'Torch', 'Amber Lamp', 'Rail', 'Launch Pad'].map(n => BID[n]));
 function dropOf(id) {
   const b = blockById(id); if (!b) return 0;
   if (b.variantOf) return dropOf(b.variantOf);
@@ -1552,6 +1591,7 @@ function updateMining(p, dt) {
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
   if (!held || !t || p.dino || p.jet || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
+  if (starship.isPad(t.x, t.y, t.z) && Object.keys(starship.st.have).length) { stop(); notice('The launch pad holds your starship'); return; }
   { const need = ORE_TIER[blockById(t.id).name]; if (need && toolPower(p, t.id) < need) { stop(); notice(need > 2 ? 'Too hard: you need an iron pickaxe' : 'Too hard for bare hands: craft a flint pickaxe (in your Bag)'); return; } }
   // Block health (as in the survival games): each swing (about 3 a second) does damage, more with a better tool; the
   // damage stays on the block if you stop.
@@ -1568,6 +1608,7 @@ function updateMining(p, dt) {
   const drop = dropOf(t.id), name = blockById(t.id).name;
   if (world.set(t.x, t.y, t.z, 0, 'local')) {
     if (t.id === BARREL) emptyBarrel(t.x, t.y, t.z);
+    if (starship.isPad(t.x, t.y, t.z)) starship.removePad();
     if (factory.at(t.x, t.y, t.z)) online.factoryAct({ t: 'fr', x: t.x, y: t.y, z: t.z });
     for (const k of factory.remove(t.x, t.y, t.z)) { if (typeof k === 'string') inv.give(k); else if (k) giveBlocks([[k, 1]]); }
     // What you got, on screen: "+1 Stone (24)".
@@ -1600,7 +1641,9 @@ function placeBlock(p) {
     id = b.variants[Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? 0 : 2) : (dx > 0 ? 1 : 3)] || id;
   }
   if (id === BID.Rail && Math.abs(Math.sin(p.yaw)) > Math.abs(Math.cos(p.yaw))) id = BID['Rail EW']; // (rails run the way you face)
+  if (id === BID['Launch Pad'] && starship.st.pad) { notice('You already have a launch pad (break the old one first)'); return false; }
   if (!world.set(x, y, z, id, 'local')) return false;
+  if (id === BID['Launch Pad']) { starship.setPad(x, y, z); toast('Launch Pad placed: load it with starship parts (E / A / tap next to it)'); }
   if (factory.typeOf(id)) { const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); const d = Math.abs(fz) > Math.abs(fx) ? (fz < 0 ? 0 : 2) : (fx > 0 ? 1 : 3); factory.place(x, y, z, id, d); online.factoryAct({ t: 'fp', x, y, z, id, d }); } // (it points the way you face)
   inv.take(p.selected); refreshHotbars(); sfx('click'); skills.add('building', 0.5); goals.placed(blockById(p.selected).name);
   return true;
@@ -2069,7 +2112,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.boats = boats; window.Game.starship = starship; window.Game.useStarship = useStarship; window.Game.carts = carts; window.Game.placeCart = placeCart; window.Game.SPECIES = SPECIES; window.Game.feedBaby = feedBaby; window.Game.placeBoat = placeBoat; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -2103,6 +2146,8 @@ function useMachine(p) {
   sfx('click'); return true;
 }
 function useAction(p) {
+  if (starship.launch) return;
+  if (!p.jet && !p.dino && !p.boat && !p.cart && starship.near(p.pos)) { useStarship(p); return; }
   if (!p.jet && !p.dino && nearPlaytest(p)) { openPlaytest(p); return; }
   if (p.jet || p.boat || p.cart || (!p.dino && (dinos.nearest(p.pos, 5) || jets.nearest(p.pos, 8) || boats.nearest(p.pos, 4.5) || carts.nearest(p.pos, 3)))) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
@@ -2471,6 +2516,7 @@ function updatePlayer(p, dt) {
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
     if (pressed(PAD.A) && !p.jet && !p.dino && nearPlaytest(p)) { openPlaytest(p); return; }
+    if (pressed(PAD.A) && !p.jet && !p.dino && !p.boat && !p.cart && starship.near(p.pos)) { useStarship(p); return; }
     if (pressed(PAD.A) && (p.jet || p.boat || p.cart || (!p.dino && (dinos.nearest(p.pos, 5) || jets.nearest(p.pos, 8) || boats.nearest(p.pos, 4.5) || carts.nearest(p.pos, 3))))) { toggleMount(p); return; }
     if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
@@ -2513,6 +2559,7 @@ function updatePlayer(p, dt) {
   const speed = CFG.walkSpeed;
   wish.copy(fwd).multiplyScalar(mz).addScaledVector(right, mx).multiplyScalar(speed);
 
+  if (starship.launch) { if (p.slot === 0) starship.update(dt, p.camera); p.vel.set(0, 0, 0); return; }
   if (p.jet) { flyJet(p, dt, mz); return; }
   if (p.boat) { rideBoat(p, dt, mz); return; }
   if (p.cart) { rideCart(p, dt, mz); return; }

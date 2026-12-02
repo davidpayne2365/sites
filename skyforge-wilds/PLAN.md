@@ -542,6 +542,12 @@ cockpit or chase view, and land again.
 - **After:** keep playing in the same world (the factory, the animals), and a hook for "what's next" (another planet
   is a future project, not promised).
 
+**Progress:** first version ✔: the Star Age (8 Star Kits), a Launch Pad, six stages loaded at the pad (hull plates,
+rocket engines, guidance computer, life support, heat shields, rocket fuel; the rocket and its tower grow on the pad),
+press twice to launch: a countdown, lift-off with a chase camera, the sky turning to night, then the ending with your
+stats and credits, and you keep playing (build another any time). Still to do: titanium, tungsten and the far-island
+materials, an orbit scene, online (friends watch the launch).
+
 **Done when:** a player can go from the Star Age research to a launch and the ending.
 
 ---

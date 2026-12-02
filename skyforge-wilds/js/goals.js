@@ -47,6 +47,7 @@ export class Goals {
   placed(name) { if (this.st.gift[name] > 0) { this.st.gift[name]--; this.save(); return; } this.bump('placed', name); }
   tamed() { this.st.tamed++; this.t = 0; this.save(); }
   update(dt, hidden) {
+    if (!hidden) { this.st.time = (this.st.time || 0) + dt; if ((this.saveT = (this.saveT || 0) + dt) > 30) { this.saveT = 0; this.save(); } } // (time played, for the ending)
     this.t -= dt; if (this.t > 0) return; this.t = 0.5;
     let g = GOALS[this.st.i];
     // Tick off every goal that's done (one chime, even if a few finish at once).

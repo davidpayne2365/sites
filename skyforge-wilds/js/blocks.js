@@ -322,6 +322,7 @@ BLOCKS.push( // (more: underground belts, water, the Spark Age; added last again
   // way you face; the east-west one is a hidden variant of the other).
   { name: 'Rail', group: 'factory', faces: { side: 'ours/rail_side', top: 'ours/rail_top', bottom: 'ours/rail_side' }, shape: 'slab' },
   { name: 'Rail EW', hidden: true, group: 'factory', faces: { side: 'ours/rail_side', top: 'ours/rail_top_ew', bottom: 'ours/rail_side' }, shape: 'slab' },
+  { name: 'Launch Pad', group: 'factory', faces: { side: 'ours/machine_side', top: 'ours/pad_top', bottom: 'ours/machine_side' } }, // (the starship is built on it)
 );
 
 // Face index of the front for each facing (it points back toward the player who placed it).

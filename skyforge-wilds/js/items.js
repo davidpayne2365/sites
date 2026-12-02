@@ -40,7 +40,14 @@ export const ITEMS = {
   sail_boat: { name: 'Sail boat', img: 'ours/items/sail_boat' },
   motor_boat: { name: 'Motor boat', img: 'ours/items/motor_boat' },
   mine_cart: { name: 'Mine cart', img: 'ours/items/mine_cart' },             // put it on a rail (right click / PLACE)
-  locomotive: { name: 'Locomotive', img: 'ours/items/locomotive' },                    // put it down on flat ground (right click / PLACE)
+  locomotive: { name: 'Locomotive', img: 'ours/items/locomotive' },
+  star_kit: { name: 'Star Kit', img: 'ours/items/star_kit' },              // the Star Age research kit
+  hull_plate: { name: 'Hull plate', img: 'ours/items/hull_plate' },         // starship parts: load them at the Launch Pad
+  rocket_engine: { name: 'Rocket engine', img: 'ours/items/rocket_engine' },
+  guidance: { name: 'Guidance computer', img: 'ours/items/guidance' },
+  life_support: { name: 'Life support', img: 'ours/items/life_support' },
+  heat_shield: { name: 'Heat shield', img: 'ours/items/heat_shield' },
+  rocket_fuel: { name: 'Rocket fuel', img: 'ours/items/rocket_fuel' },                    // put it down on flat ground (right click / PLACE)
   flint_pick: { name: 'Flint pickaxe', img: 'ours/items/flint_pick', tool: 'pick', power: 2, uses: 80 },
   flint_axe: { name: 'Flint axe', img: 'ours/items/flint_axe', tool: 'axe', power: 2, uses: 80 },
   flint_shovel: { name: 'Flint shovel', img: 'ours/items/flint_shovel', tool: 'shovel', power: 2, uses: 80 },
@@ -60,7 +67,7 @@ export const ORE_DROPS = { 'Coal Ore': 'coal', 'Copper Ore': 'raw_copper', 'Iron
 export const STATIONS = { workbench: 'Wood Table Large', furnace: 'Furnace', research: 'Bookshelf' };
 // The Ages (PLAN.md §4): research at a research table (a Bookshelf you craft and place) with that Age's kits unlocks the
 // next. A recipe's age: the Age it needs (none: the first).
-export const AGES = ['', 'Flint Age', 'Copper Age', 'Iron Age', 'Steam Age', 'Spark Age', 'Sky Age'];
+export const AGES = ['', 'Flint Age', 'Copper Age', 'Iron Age', 'Steam Age', 'Spark Age', 'Sky Age', 'Star Age'];
 export const RECIPES = [
   { makes: { block: 'Planks', n: 4 }, needs: [{ item: 'wood', n: 1 }] },
   { makes: { item: 'stick', n: 4 }, needs: [{ item: 'wood', n: 1 }] },
@@ -105,6 +112,16 @@ export const RECIPES = [
   { at: 'workbench', age: 6, makes: { item: 'airframe', n: 1 }, needs: [{ item: 'iron_ingot', n: 12 }, { block: 'Glass', n: 4 }, { item: 'copper_wire', n: 6 }] },
   { at: 'workbench', age: 6, makes: { item: 'jet', n: 1 }, needs: [{ item: 'jet_engine', n: 2 }, { item: 'airframe', n: 1 }, { item: 'circuit', n: 4 }] },
   { at: 'furnace', age: 6, makes: { item: 'jet_fuel', n: 1 }, needs: [{ group: 'fuel', n: 3 }] },
+  // The starship (Star Age): a Launch Pad, then six stages of parts loaded at it.
+  { at: 'workbench', age: 6, makes: { item: 'star_kit', n: 1 }, needs: [{ item: 'circuit', n: 4 }, { item: 'gold_ingot', n: 2 }, { item: 'diamond', n: 1 }] },
+  { at: 'research', age: 6, research: 7, needs: [{ item: 'star_kit', n: 8 }] },
+  { at: 'workbench', age: 7, makes: { block: 'Launch Pad', n: 1 }, needs: [{ item: 'stone', n: 20 }, { item: 'iron_ingot', n: 10 }] },
+  { at: 'workbench', age: 7, makes: { item: 'hull_plate', n: 1 }, needs: [{ item: 'iron_ingot', n: 6 }, { item: 'copper_ingot', n: 2 }] },
+  { at: 'workbench', age: 7, makes: { item: 'rocket_engine', n: 1 }, needs: [{ item: 'iron_ingot', n: 10 }, { item: 'iron_gear', n: 6 }, { item: 'circuit', n: 2 }] },
+  { at: 'workbench', age: 7, makes: { item: 'guidance', n: 1 }, needs: [{ item: 'circuit', n: 8 }, { item: 'gold_ingot', n: 2 }, { block: 'Glass', n: 2 }] },
+  { at: 'workbench', age: 7, makes: { item: 'life_support', n: 1 }, needs: [{ item: 'iron_ingot', n: 4 }, { item: 'copper_wire', n: 6 }, { item: 'berries', n: 10 }] },
+  { at: 'workbench', age: 7, makes: { item: 'heat_shield', n: 1 }, needs: [{ block: 'Brick', n: 8 }, { item: 'clay', n: 4 }] },
+  { at: 'furnace', age: 7, makes: { item: 'rocket_fuel', n: 1 }, needs: [{ group: 'fuel', n: 4 }] },
   // Parts (by hand at the workbench, or by an assembler)
   { at: 'workbench', age: 4, makes: { item: 'iron_gear', n: 1 }, needs: [{ item: 'iron_ingot', n: 2 }] },
   { at: 'workbench', age: 4, makes: { item: 'copper_wire', n: 2 }, needs: [{ item: 'copper_ingot', n: 1 }] },
