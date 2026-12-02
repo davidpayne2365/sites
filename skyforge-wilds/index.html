@@ -195,7 +195,7 @@
     border-radius: 10px; border: 1px solid rgba(212,175,90,0.45); background: rgba(255,255,255,0.06); color: #efe4c8; cursor: pointer; }
   .menu .mlist > button:hover { background: rgba(212,175,90,0.16); }
   .menu #setPanel { display: flex; flex-direction: column; gap: 8px; } .menu #setPanel[hidden] { display: none; }
-  #bag { position: fixed; inset: 0; z-index: 45; overflow-y: auto; background: rgba(10,12,16,0.94); color: #efe4c8; font-family: system-ui, sans-serif;
+  #bag { position: fixed; inset: 0; z-index: 45; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: rgba(10,12,16,0.94); color: #efe4c8; font-family: system-ui, sans-serif;
     padding: calc(10px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px)); }
   #bag[hidden] { display: none; }
   #bag .bagtop { display: flex; align-items: center; justify-content: space-between; max-width: 1100px; margin: 0 auto 8px; }

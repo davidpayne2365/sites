@@ -1186,7 +1186,7 @@ function goCity(p) {
           if (picked < 0) { if (o[i]) { picked = i; sfx('tap'); } }
           else { if (i !== picked) { [o[i], o[picked]] = [o[picked], o[i]]; inv.save(); refreshHotbars(); sfx('click'); } picked = -1; }
           fill(); };
-        el.addEventListener('click', go); el.addEventListener('touchend', go);
+        el.addEventListener('click', go); // (click only: a drag to scroll isn't a tap)
       }
     };
     fillBag.push(fill);
@@ -1246,10 +1246,10 @@ function goCity(p) {
           const needs = locked(r) ? `🔒 ${AGES[r.age]}` : owned(r) ? 'you have one' : (r.at && !here[r.at] ? `<b>${AT[r.at]}</b> · ` : '') + r.needs.map(need).join(' · ');
           return `<button type="button" data-i="${i}" class="${ok ? '' : 'off'}">${icon}<span>${name}<small>${needs}</small></span>${x5}</button>`;
         }).join('');
-      for (const el of panel.querySelectorAll('button[data-tab]')) { const go = e => { e.preventDefault(); e.stopPropagation(); tab = el.dataset.tab; try { localStorage.setItem('skyforge.wilds.crafttab', tab); } catch (err) { /* ignore */ } fill(); }; el.addEventListener('click', go); el.addEventListener('touchend', go); }
+      for (const el of panel.querySelectorAll('button[data-tab]')) { const go = e => { e.preventDefault(); e.stopPropagation(); tab = el.dataset.tab; try { localStorage.setItem('skyforge.wilds.crafttab', tab); } catch (err) { /* ignore */ } fill(); }; el.addEventListener('click', go); }
       for (const el of panel.querySelectorAll('button[data-i]')) {
         const go = e => { e.preventDefault(); e.stopPropagation(); const five = e.target.closest('[data-x5]'); craft(RECIPES[Number(el.dataset.i)], five ? 5 : 1); };
-        el.addEventListener('click', go); el.addEventListener('touchend', go);
+        el.addEventListener('click', go); // (click only: a drag to scroll isn't a tap)
       }
     };
     fillBag.push(fill);
@@ -1275,9 +1275,11 @@ function goCity(p) {
 // Full screen, always: entered on every Play / Resume (browsers only allow it on a tap or click). iPhones can't do
 // it in Safari at all, so they get a hint to add the game to the Home Screen, where it opens full screen.
 let fsChanging = 0;
+let fsAsked = false;
 function goFullscreen() {
   const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!req || document.fullscreenElement || document.webkitFullscreenElement) return;
+  if (!req || document.fullscreenElement || document.webkitFullscreenElement || fsAsked) return;
+  fsAsked = true; // (just once: the browser's "to exit full screen" banner comes with every request)
   fsChanging = performance.now();
   try { const r = req.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* not allowed here */ }
 }
@@ -1403,7 +1405,8 @@ function notice(msg) { const now = performance.now(); if (now - noticeT < 900) r
 // How long a block takes by hand (seconds); tools (phase B) divide it, the Mining skill shortens it.
 const HARD = { grass: 0.6, terrain: 0.8, sand: 0.5, gravel: 0.6, snow: 0.3, wood: 1.5, bark: 1.5, fabric: 0.4, roofing: 1.2, plaster: 1.5,
   floor: 1.5, tiles: 1.8, rock: 2.5, cobblestone: 2.2, sandstone: 2, brick: 2.5, wall: 2.5, concrete: 3, asphalt: 2.5, metal: 5, moon: 2, other: 1.5 };
-function hardness(id) {
+const hardness = id => Math.min(3, hardRaw(id) * 0.6); // (by hand: about 2 s or less for most things; tools make it quicker)
+function hardRaw(id) {
   const b = blockById(id); if (!b) return 1;
   const n = b.name;
   if (/Ore$/.test(n)) return 4;
@@ -1472,6 +1475,7 @@ const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), crackMa
 let touchMine = false;
 function updateMining(p, dt) {
   const held = !!(p.mineMouse || p.padMine || (p.slot === 0 && touchMine)), t = p.target;
+  if (held && !t && running && !p.dino) notice('Too far away: get closer');
   const stop = () => { p.mine = null; if (p.slot === 0) crack.visible = false; };
   if (!held || !t || p.dino || !running || creatures.list.some(c => c.hp > 0 && (!c.K.temper || c.K.temper === 'hunter' || c.angry > 0) && c.pos.distanceTo(p.pos) < 8)) return stop(); // (fighting, not mining)
   if (unminable(t.x, t.y, t.z, t.id)) { stop(); notice('That won\'t break'); return; }
@@ -1801,7 +1805,7 @@ function drawBarrel() {
   el.hidden = false;
   for (const b of el.querySelectorAll('button')) {
     const go = e => { e.preventDefault(); e.stopPropagation(); moveBarrel(b.dataset.side, b.dataset.kind, b.dataset.kind === 'b' ? Number(b.dataset.k) : b.dataset.k); };
-    b.addEventListener('click', go); b.addEventListener('touchend', go);
+    b.addEventListener('click', go); // (click only: a drag to scroll isn't a tap)
   }
 }
 function moveBarrel(side, kind, k) {
