@@ -400,6 +400,29 @@ const quests = new Quests({ scene, seed: CFG.seed, inv, hooks: {
 } });
 const goals = new Goals({ inv, onDone: (g, next) => { sfx('big'); toast(next ? `Goal done: ${g.text}. Next: ${next.text}` : 'All goals done! Keep researching the Ages.'); } });
 const jets = new Jets({ scene, solid: (x, y, z) => { const id = world.get(x, y, z); return id > 0 && !!T_SOLID[id]; } });
+// The playtest chest: in the White City plaza, just ahead of where you come back to. Opening it gives a kit for
+// trying out what's new (the jet and so on) and unlocks every Age. It refills, so take as much as you like.
+const PLAYTEST = { x: Math.cos(1.65) * 24, y: CITY_H, z: Math.sin(1.65) * 24, t: 0 };
+{
+  const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x8a5a2b }), gold = new THREE.MeshLambertMaterial({ color: 0xe8b830 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), wood); body.position.y = 0.4; g.add(body);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.12, 0.84), gold); band.position.y = 0.62; g.add(band);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const c = cv.getContext('2d');
+  c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(0, 0, 256, 64); c.font = '900 34px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffcf4a'; c.fillText('PLAYTEST', 128, 34);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false })); tag.scale.set(2, 0.5, 1); tag.position.y = 1.6; g.add(tag);
+  g.position.set(PLAYTEST.x, PLAYTEST.y, PLAYTEST.z); scene.add(g);
+}
+exploreMap.markers.push({ x: PLAYTEST.x, z: PLAYTEST.z, icon: 'P' });
+const nearPlaytest = p => Math.hypot(p.pos.x - PLAYTEST.x, p.pos.z - PLAYTEST.z) < 4 && Math.abs(p.pos.y - PLAYTEST.y) < 3;
+function openPlaytest(p) {
+  if (performance.now() - PLAYTEST.t < 3000) return; PLAYTEST.t = performance.now();
+  const items = { jet: 1, jet_fuel: 10, iron_pick: 1, iron_axe: 1, iron_shovel: 1, berries: 30, stone: 99, wood: 99, coal: 50, iron_ingot: 60, copper_ingot: 40, circuit: 20, copper_wire: 30, iron_gear: 20, flight_kit: 6 };
+  for (const [k, n] of Object.entries(items)) inv.give(k, n);
+  giveBlocks([[BID['Wood Table Large'], 1], [BID.Furnace, 1], [BID.Bookshelf, 1], [BID.Glass, 20]]);
+  for (const k of ['jet', 'iron_pick', 'iron_axe']) toHotbar(k);
+  if ((inv.age || 0) < 6) { inv.age = 6; inv.save(); }
+  refreshHotbars(); sfx('chest'); toast('Playtest kit: a jet, jet fuel, iron tools, berries, bars and parts. Every Age is unlocked.');
+}
 const skills = new Skills({ seed: CFG.seed, toast: m => toast(m), sfx: k => sfx(k) });
 const signposts = new Signposts(scene, CFG.seed);
 const maxHp = () => skills.maxHp() + (inv.has('heart') ? 50 : 0) + loot.stats().hp; // (the Heart of the Mountain: +50)
@@ -656,6 +679,7 @@ function updateCombat(dt) {
   const n = quests.nearNpc(p0), tc = !n && !p0.tame && tameable(p0), fc = !n && !tc && !p0.tame && feedable(p0);
   talkPrompt.hidden = (!n && !tc && !fc && !p0.tame) || quests.dlg.open;
   if (n) { talkPrompt.textContent = `Talk to ${n.L.name} (E / A / tap)`; talkPrompt.onclick = () => quests.talk(n, p0); }
+  else if (!p0.dino && !p0.jet && nearPlaytest(p0)) { talkPrompt.textContent = 'Open the playtest chest (E / A / tap)'; talkPrompt.onclick = () => openPlaytest(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && !p0.jet && !dinos.nearest(p0.pos, 5) && jets.nearest(p0.pos, 8)) { talkPrompt.textContent = 'Get in the jet (F / X / A / tap)'; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (!p0.dino && dinos.nearest(p0.pos, 5)) { const d = dinos.nearest(p0.pos, 5); talkPrompt.textContent = `Ride ${d.name} the ${SPECIES[d.sp].name} (F / X / A / tap)`; talkPrompt.onclick = () => toggleMount(p0); talkPrompt.hidden = false; }
   else if (townsfolk.nearest(p0)) { const f = townsfolk.nearest(p0); talkPrompt.textContent = `Talk to ${f.name} the ${f.role} (E / A / tap)`; talkPrompt.onclick = () => townsfolk.talk(f, p0); talkPrompt.hidden = false; }
@@ -1925,7 +1949,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.dropOf = dropOf;
+window.Game.factory = factory; window.Game.goals = goals; window.Game.jets = jets; window.Game.toggleMount = toggleMount; window.Game.placeJet = placeJet; window.Game.openPlaytest = openPlaytest; window.Game.PLAYTEST = PLAYTEST; window.Game.dropOf = dropOf;
 // Blocks carried from before resources came in: turned into what they're made of (the useful things stay as they are).
 { let moved = 0; for (const [id, n] of [...inv.blocks]) { if (id === BID.Torch) continue; const d = dropOf(id); if (d && d.item) { inv.blocks.delete(id); inv.stuff.set(d.item, inv.num(d.item) + n); moved += n; } } if (moved) inv.save(); }
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
@@ -1959,6 +1983,7 @@ function useMachine(p) {
   sfx('click'); return true;
 }
 function useAction(p) {
+  if (!p.jet && !p.dino && nearPlaytest(p)) { openPlaytest(p); return; }
   if (p.jet || (!p.dino && (dinos.nearest(p.pos, 5) || jets.nearest(p.pos, 8)))) { toggleMount(p); return; }
   { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
   if (startTame(p)) return;
@@ -2325,6 +2350,7 @@ function updatePlayer(p, dt) {
       p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - ry * curve * CFG.padPitchSpeed * dt));
     }
     { const n = quests.nearNpc(p); if (pressed(PAD.A) && n) { quests.talk(n, p); return; } }
+    if (pressed(PAD.A) && !p.jet && !p.dino && nearPlaytest(p)) { openPlaytest(p); return; }
     if (pressed(PAD.A) && (p.jet || (!p.dino && (dinos.nearest(p.pos, 5) || jets.nearest(p.pos, 8))))) { toggleMount(p); return; }
     if (pressed(PAD.A)) { const f = townsfolk.nearest(p); if (f) { townsfolk.talk(f, p); return; } }
     if (pressed(PAD.A) && !p.tame && tameable(p)) { startTame(p); return; }
