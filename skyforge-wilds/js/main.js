@@ -1448,14 +1448,28 @@ function wearTool(id) {
 const unminable = (x, y, z, id) => y <= 1 || !!(blockById(id) && blockById(id).chest) || (!quests.unlocked && sealedSet.has(`${x},${y},${z}`));
 // What a broken block gives you: itself, mostly. Stone breaks into cobblestone, grass into dirt; plants and leaves into
 // nothing yet (sticks and seeds come with crafting).
+// Every block gives its basic material, so all of the world is something to build with: stone from bricks, rock,
+// concrete, tiles and roofs; logs from trunks and bark; planks from wood; dirt from soil; sand; gravel; bars from metal.
+// Ores give raw ore; plants and leaves give nothing (leaves sometimes sticks or berries). Blocks you can craft
+// (furnaces, workbenches, machines, bricks, slabs, glass...) give themselves back.
+const CRAFTED = new Set([...RECIPES.filter(r => r.makes && r.makes.block).map(r => BID[r.makes.block]), BID.Cobblestone, BID.Planks, BID.Log, BID.Dirt, BID.Sand, BID.Gravel, BID.Clay, BID.Torch]); CRAFTED.delete(BID.Stone); // (natural stone still breaks into cobblestone)
+const WOODY = /Plank|Wood|Parquet|Oak|Pine|Walnut|Veneer|Cherry|Cedar|Hinoki|Bamboo|Bookshelf|Crate|Barrel|Table|Cabinet/;
 function dropOf(id) {
   const b = blockById(id); if (!b) return 0;
-  if (b.variantOf) return b.variantOf;
-  if (ORE_DROPS[b.name]) return { item: ORE_DROPS[b.name] };
-  if (id === BID.Stone) return BID.Cobblestone;
-  if (b.name === 'Grass' || b.name === 'Snowy Grass' || b.name === 'Dry Grass') return BID.Dirt;
-  if (b.shape === 'cross' || b.shape === 'liquid' || /Leaves|Foliage|Hedge/.test(b.name)) return 0;
-  return id;
+  if (b.variantOf) return dropOf(b.variantOf);
+  if (CRAFTED.has(id)) return id;
+  const n = b.name, c = b.cat;
+  if (ORE_DROPS[n]) return { item: ORE_DROPS[n] };
+  if (b.shape === 'cross' || b.shape === 'liquid' || /Leaves|Foliage|Hedge|Needles/.test(n)) return 0;
+  if (/Glass|Ice|Snow|Wool|Fabric|Obsidian|Lamp|Light|Lantern|Crystal|Shroom|Glow/.test(n) && !/Snowy Grass/.test(n)) return id; // (these stay what they are)
+  if (c === 'metal' || /Steel|Iron|Metal|Copper|Bronze|Gold|Tin Block|Rust/.test(n)) return { item: /Gold/.test(n) ? 'gold_ingot' : /Copper|Bronze/.test(n) ? 'copper_ingot' : 'iron_ingot' };
+  if (c === 'bark' || /Log$|Bark|Tree/.test(n)) return BID.Log;
+  if (c === 'wood' || ((c === 'floor' || c === 'tiles' || !c) && WOODY.test(n))) return BID.Planks;
+  if (c === 'sand' || /Sand$|^Sand|Beach/.test(n)) return BID.Sand;
+  if (c === 'gravel' || /Gravel/.test(n)) return BID.Gravel;
+  if (/Stone|Wall|Brick|Rock|Cobble|Marble|Granite|Slate|Concrete|Tile|Plaster|Boulder/.test(n)) return BID.Cobblestone;
+  if (c === 'grass' || c === 'terrain' || c === 'snow' || /Dirt|Grass|Mud|Soil|Moss|Ground|Forest Floor/.test(n)) return BID.Dirt;
+  return BID.Cobblestone; // (stone of every kind: rock, bricks, walls, concrete, tiles, plaster, roofs)
 }
 const crackMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false });
 const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), crackMat); crack.visible = false; crack.renderOrder = 3; scene.add(crack);
@@ -1835,7 +1849,7 @@ const factory = new Factory({ scene, recipes: ASSEMBLY, hooks: {
     return null;
   },
 } });
-window.Game.factory = factory;
+window.Game.factory = factory; window.Game.dropOf = dropOf;
 // Research by machine: kits a belt or arm brings to a research table count toward the next Age, which comes by itself
 // once there are enough.
 function feedResearch(k) {
