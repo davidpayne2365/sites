@@ -19,7 +19,7 @@ import { KEY_ACTIONS, PAD_ACTIONS, PAD_NAMES, keyOf as boundKey, padOf, setKey, 
 import { audio, sfx } from './engine/music.js';
 import { Inventory, GEAR, BLOCK_PACKS, chestBlocks, BUILD_MAX, HAMMER_LIFE, BUILDING, TORCH_TIME } from './engine/inventory.js';
 import { GROUND, siteKey } from './gen/util.js';
-import { BOWL, CITY, SITES, SUMMIT, SUMMIT_BASE, terrainHeight, trailDistance } from './gen/bowl.js';
+import { POND, terrainHeight } from './gen/world.js';
 import { Motes } from './engine/motes.js';
 
 // ---------------------------------------------------------------------------
@@ -342,23 +342,8 @@ world.onTrail = m => {
   if (m.error) { p.failed = performance.now(); return; } // (e.g. you were flying: try again in a few seconds)
   p.segs = m.segs; trails.shown = '';
 };
-// The place you're in, if it's one with a final chest (the city or an outlying site).
-function siteAt(x, y, z) {
-  // The city at the centre of the bowl.
-  if (Math.hypot(x - CITY.x, z - CITY.z) < CITY.r + 20) {
-    const box = [CITY.x - CITY.r - 20, CITY.z - CITY.r - 20, CITY.x + CITY.r + 20, CITY.z + CITY.r + 20];
-    return { key: 'city', box, area: box, under: false, clr: box };
-  }
-  // Outlying sites.
-  for (const s of SITES) {
-    const sx = Math.cos(s.a) * s.d, sz = Math.sin(s.a) * s.d;
-    if (Math.hypot(x - sx, z - sz) < 30) {
-      const box = [sx - 30, sz - 30, sx + 30, sz + 30];
-      return { key: s.id, box, area: box, under: false, clr: box };
-    }
-  }
-  return null;
-}
+// The island has no sites with final chests any more.
+function siteAt() { return null; }
 function updateTrails(dt) {
   // Trails are baked into the world now; nothing to do here.
 }
@@ -485,13 +470,13 @@ world.onFarMap = m => {
 function updateFarMap(p) {
   // (the far height-map is disabled in the bowl world)
 }
-// Plain ground beyond the labyrinth map, out to the horizon.
+// Open sea beyond the island, out to the horizon (a soft blue that fades into the haze).
 const farGround = new THREE.Mesh(new THREE.RingGeometry(1, 12000, 64, 1), new THREE.ShaderMaterial({
   uniforms: farUniforms,
   vertexShader: `varying float vD; void main() { vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `uniform vec3 dayColor, sunColor, sunDir, fogColor; uniform float fogNear, fogFar, haze; varying float vD;
     void main() {
-      vec3 col = vec3(0.075, 0.14, 0.035) * (dayColor + sunColor * max(sunDir.y, 0.0));
+      vec3 col = vec3(0.10, 0.22, 0.34) * (dayColor + sunColor * max(sunDir.y, 0.0));
       col = mix(col, fogColor, max(smoothstep(fogNear, fogFar, vD), haze * smoothstep(500.0, 6000.0, vD)));
       gl_FragColor = vec4(col, 1.0);
       #include <tonemapping_fragment>
@@ -532,22 +517,25 @@ function loadSaved() {
     world.colEdits.get(ck).set(key, id);
   }
 }
-// Where you start: on the summit of the rim, looking down into the valley toward the city.
+// Where you start: on the island, looking across it toward the pond.
 function summitSpot() {
-  const y = Math.round(terrainHeight(SUMMIT.x, SUMMIT.z, CFG.seed)) + 1;
-  return { pos: new THREE.Vector3(SUMMIT.x + 0.5, y, SUMMIT.z + 0.5), yaw: SUMMIT.yaw };
+  const x = 0, z = 0;
+  const y = Math.round(terrainHeight(x + 0.5, z + 0.5, CFG.seed)) + 1;
+  const yaw = Math.atan2(-(POND.x - x), -(POND.z - z)); // face the pond
+  return { pos: new THREE.Vector3(x + 0.5, y, z + 0.5), yaw };
 }
-// The courtyard (used by the "back to the courtyard" shortcut and the map's home marker).
+// The island's centre (used by the "back home" shortcut and the map's home marker).
 function homeSpot() {
-  return { pos: new THREE.Vector3(CITY.x, G + 1, CITY.z + 40), yaw: 0 };
+  const y = Math.round(terrainHeight(0.5, 0.5, CFG.seed)) + 1;
+  return { pos: new THREE.Vector3(0.5, y, 0.5), yaw: 0 };
 }
-// Teleport the player back to the summit viewpoint, looking down into the valley.
+// Teleport the player back to the island's centre, looking across it.
 function resetToSummit(p) {
   if (!p || p.vehicle) return;
   const s = summitSpot();
-  p.pos.copy(s.pos); p.yaw = s.yaw; p.pitch = -0.35; p.vel.set(0, 0, 0);
+  p.pos.copy(s.pos); p.yaw = s.yaw; p.pitch = -0.1; p.vel.set(0, 0, 0);
   p.zip = null; p.flight = false;
-  toast('Back on the summit, looking down into the valley');
+  toast('Back at the centre of the island');
 }
 
 
@@ -1168,7 +1156,7 @@ function goHome(p) {
   if (!p || p.vehicle) return;
   const h = homeSpot();
   p.pos.copy(h.pos).add(new THREE.Vector3(p.slot * 1.5, 0, 0)); p.yaw = h.yaw; p.pitch = 0; p.vel.set(0, 0, 0);
-  toast('Back in the courtyard');
+  toast('Back at the centre of the island');
 }
 // Full screen, always: entered on every Play / Resume (browsers only allow it on a tap or click). iPhones can't do
 // it in Safari at all, so they get a hint to add the game to the Home Screen, where it opens full screen.
@@ -2852,10 +2840,11 @@ function frame(now) {
     fogBase.set(L.fog[0]);
     minL = skyKind === 'night' ? 0.025 : 0.04;
   }
-  if (ringFor !== CFG.viewBlocks) {
-    ringFor = CFG.viewBlocks;
+  // The sea fills everything beyond the island (and the gaps while chunks stream in), so there's never a hole.
+  if (ringFor !== 1) {
+    ringFor = 1;
     farGround.geometry.dispose();
-    farGround.geometry = new THREE.RingGeometry(Math.max(6, CFG.viewBlocks - 6), 12000, 96, 1);
+    farGround.geometry = new THREE.RingGeometry(1, 12000, 96, 1);
   }
   // How far the real chunks reach right now (while they stream in, the far copies fill the gap).
   const loadedR = Math.max(8, Math.min(CFG.viewBlocks, world.missR));

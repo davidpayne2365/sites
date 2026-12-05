@@ -9,7 +9,7 @@
 // crosshair with a controller) to place it, again on it to remove it; the compass at the top of the screen points to it.
 import { placeName } from '../gen/util.js';
 import { T_SOLID, T_SHAPE, SHAPE } from '../blocks.js';
-import { CITY, SITES } from '../gen/bowl.js';
+import { POND } from '../gen/world.js';
 const C = 32, RS = 192;
 const DB = 'skyforge-labyrinth', STORE = 'map';
 const UNDER = { dungeon: 'Dungeon', caves: 'Caves', tunnels: 'Mine' };
@@ -115,19 +115,13 @@ export class ExploreMap {
       if (have) { have.label = label; have.icon = icon; have.known = true; } else this.marks.set(key, { k: key, x, z, icon, label, found: false, known: true });
     }
   }
-  // Rumours: the city and every outlying place show on the map (dim, with a "?") before you find them, so you
-  // know where to head.
+  // The island's one landmark: the pond, shown on the map so you know where to head.
   scout(px, pz) {
     if (!this.scanned) this.scanned = new Set();
-    if (this.scanned.has('bowl')) return;
-    this.scanned.add('bowl');
-    const add = (x, z, icon, label) => { const key = `${Math.round(x)},${Math.round(z)}`; if (!this.marks.has(key)) this.marks.set(key, { k: key, x, z, icon, label, found: false }); };
-    add(CITY.x, CITY.z, '♜', 'The City');
-    for (const s of SITES) {
-      const x = Math.cos(s.a) * s.d, z = Math.sin(s.a) * s.d;
-      const icon = s.kind === 'castle' ? '♜' : s.kind === 'tower' ? '☁' : s.kind === 'mine' ? '⛏' : s.kind === 'lake' ? '◒' : s.kind === 'shrine' ? '✧' : '♜';
-      add(x, z, icon, s.name);
-    }
+    if (this.scanned.has('island')) return;
+    this.scanned.add('island');
+    const key = `${Math.round(POND.x)},${Math.round(POND.z)}`;
+    if (!this.marks.has(key)) this.marks.set(key, { k: key, x: POND.x, z: POND.z, icon: '◒', label: 'The Pond', found: false });
   }
   onEdit(x, z) {
     const c = this.cols.get((x >> 5) + ',' + (z >> 5)), wc = this.world.col(x >> 5, z >> 5);
