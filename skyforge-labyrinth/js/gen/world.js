@@ -43,11 +43,6 @@ function init() {
 // reads as an island. Nothing else is built on it.
 export const ISLAND = { R: 96, H: GROUND }; // radius in blocks, ground surface height
 export function generate(x0, z0, sx, sz, seed, edits) {
-  // The world is a flat island now (see world.js); nothing else is generated.
-  return new Vol(x0, z0, sx, sz);
-}
-function _unusedGenerate(x0, z0, sx, sz, seed, edits) {
-  const I = init();
   const vol = new Vol(x0, z0, sx, sz);
   const { R, H } = ISLAND;
   const grass = B('Grass'), dirt = B('Dirt'), stone = B('Stone'), sand = B('Sand'), water = B('Water Source');
