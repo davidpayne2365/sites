@@ -21,12 +21,10 @@ export const CITY = { x: 0, z: 0, r: BOWL.CITY_R };
 // The summit the player starts on: a high point on the rim, looking down into the valley toward the city.
 // Placed on the -z side (north) so the view sweeps south across the whole bowl.
 export const SUMMIT = (() => {
-  const a = -Math.PI / 2;                 // north
-  const d = BOWL.RIM_IN + (BOWL.RIM_OUT - BOWL.RIM_IN) * 0.55; // partway up the rim
-  const x = Math.round(Math.cos(a) * d), z = Math.round(Math.sin(a) * d);
-  // Yaw so the camera faces the city (0 = -z, PI/2 = -x, PI = +z, -PI/2 = +x).
-  const yaw = Math.atan2(-(CITY.x - x), -(CITY.z - z));
-  return { x, z, yaw, a, d };
+  // The world is a flat island now: spawn near the south edge, looking north across it.
+  const x = 0, z = 60;
+  const yaw = Math.atan2(-(0 - x), -(0 - z)); // face the island centre
+  return { x, z, yaw, a: 0, d: 0 };
 })();
 // The base of the summit (where the trail down to the city begins).
 export const SUMMIT_BASE = (() => {
@@ -151,6 +149,10 @@ function init() {
 }
 
 export function generate(x0, z0, sx, sz, seed, edits) {
+  // The world is a flat island now (see world.js); nothing else is generated.
+  return new Vol(x0, z0, sx, sz);
+}
+function _unusedGenerate(x0, z0, sx, sz, seed, edits) {
   const I = init();
   const vol = new Vol(x0, z0, sx, sz);
   // Terrain: for each column, fill from the bottom up to the terrain height.

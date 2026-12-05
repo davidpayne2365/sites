@@ -1072,6 +1072,10 @@ export function deepIdentity(c) {
   return { kind, name: `Deep ${S.name} of ${placeName(c.seed)}` };
 }
 export function buildDeepCastle(vol, c, want) {
+  // The world is a flat island now: no castles are built.
+  return;
+}
+function _unusedBuildDeepCastle(vol, c, want) {
   const rng = new RNG(c.seed);
   CUR_SITE = siteKey(c);
   if (DONE.has(CUR_SITE)) { meadow(vol, c); return; }
@@ -1089,6 +1093,10 @@ export function buildDeepCastle(vol, c, want) {
 // Under a tall dome any kind of castle fits; under a low one (beneath a castle above), keeps and fortresses.
 function deepKind(c, rng) { return c.tall ? rng.weighted([['keep', 35], ['palace', 25], ['fortress', 20], ['towers', 20]]) : rng.pick(['keep', 'fortress', 'keep']); }
 export function buildCastle(vol, plan, c, rng) {
+  // The world is a flat island now: no castles are built.
+  return;
+}
+function _unusedBuildCastle(vol, plan, c, rng) {
   CUR_SITE = siteKey(c);
   if (DONE.has(CUR_SITE)) { meadow(vol, c); return; }
   const T = new TVol(vol, c.kind === 'floating' ? { ...c, gate: SIDE.S } : c);

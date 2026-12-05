@@ -39,9 +39,37 @@ function init() {
 }
 
 
+// The flat island: a single flat layer of ground at a constant height, surrounded by water at the edges so it
+// reads as an island. Nothing else is built on it.
+export const ISLAND = { R: 96, H: GROUND }; // radius in blocks, ground surface height
 export function generate(x0, z0, sx, sz, seed, edits) {
-  // The bowl world: terrain, city, trails and outlying places, all in one pass.
-  return generateBowl(x0, z0, sx, sz, seed, edits);
+  // The world is a flat island now (see world.js); nothing else is generated.
+  return new Vol(x0, z0, sx, sz);
+}
+function _unusedGenerate(x0, z0, sx, sz, seed, edits) {
+  const I = init();
+  const vol = new Vol(x0, z0, sx, sz);
+  const { R, H } = ISLAND;
+  const grass = B('Grass'), dirt = B('Dirt'), stone = B('Stone'), sand = B('Sand'), water = B('Water Source');
+  vol.each(x0, z0, vol.x1, vol.z1, (x, z) => {
+    const d = Math.hypot(x + 0.5, z + 0.5);
+    if (d <= R) {
+      // The island: stone below, dirt, then grass on top.
+      vol.fill(x, 0, z, x, H - 4, z, stone);
+      vol.fill(x, H - 3, z, x, H - 1, z, dirt);
+      vol.set(x, H, z, grass);
+      // A ring of sand at the shore.
+      if (d > R - 4) vol.set(x, H, z, sand);
+    } else if (d <= R + 24) {
+      // A shallow shelf of sand under the water, then water out to the edge of the shelf.
+      vol.fill(x, 0, z, x, H - 4, z, stone);
+      vol.fill(x, H - 3, z, x, H - 1, z, sand);
+      vol.set(x, H, z, water);
+    }
+    // Beyond the shelf: nothing (void), so the island reads as floating in open water.
+  });
+  if (edits) for (const [x, y, z, id] of edits) vol.set(x, y, z, id);
+  return vol;
 }
 
 function drawMaze(vol, plan, I) {

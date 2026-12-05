@@ -139,6 +139,10 @@ function castleKind(d) {
 }
 // Draw the deep world into a chunk's volume.
 export function buildDeep(vol, plans, planAt) {
+  // The world is a flat island now: no deep world is built.
+  return;
+}
+function _unusedBuildDeep(vol, plans, planAt) {
   const carved = [], keepOut = []; // (no glowing decorations in the castles or on their balconies and ramps)
   // (the caverns and tunnels never come up past CEIL, which keeps the ground's crust whole; only stairways do)
   const air = (x, y, z, top = CEIL + 1) => { if (y < 2 || y > top || !vol.has(x, y, z)) return; if (vol.get(x, y, z) !== 0) { vol.ids[vol.idx(x, y, z)] = 0; carved.push(x, y, z); } };

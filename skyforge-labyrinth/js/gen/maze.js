@@ -19,10 +19,13 @@ const FIXED = { '0,0': 'spawn', '0,-1': 'castle', '1,0': 'dungeon', '0,1': 'cave
 
 const cache = new Map();
 export function regionPlan(rx, rz, seed) {
+  // The world is a flat island now: regions hold no features, clearings or maze.
   const key = rx + ',' + rz + ',' + seed;
   let plan = cache.get(key);
   if (plan) return plan;
-  plan = buildPlan(rx, rz, seed);
+  plan = { rx, rz, X0: rx * RS, Z0: rz * RS, seed, type: 'flat', theme: 0,
+    clear: new Int16Array(RC * RC).fill(-1), clearings: [], openE: new Uint8Array(RC * RC), openS: new Uint8Array(RC * RC),
+    borderW: new Uint8Array(RC), borderN: new Uint8Array(RC), deadEnds: [], main: null, under: null };
   cache.set(key, plan);
   if (cache.size > 400) cache.delete(cache.keys().next().value);
   return plan;

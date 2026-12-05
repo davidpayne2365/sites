@@ -42,6 +42,10 @@ export function path(vol, ax, az, bx, bz, w, m, y = G - 1) {
 }
 
 export function buildFeature(vol, plan, c) {
+  // The world is a flat island now: no surface features are built.
+  return;
+}
+function _unusedBuildFeature(vol, plan, c) {
   const rng = new RNG(c.seed);
   switch (c.kind) {
     case 'spawn': return spawnCourtyard(vol, plan, c, rng);

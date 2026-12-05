@@ -56,6 +56,10 @@ function shaftOf(plan) {
 }
 
 export function buildUnderground(vol, plan) {
+  // The world is a flat island now: no underground systems are built.
+  return;
+}
+function _unusedBuildUnderground(vol, plan) {
   if (!plan.under) return;
   initNat();
   if (!plan.ug) plan.ug = layout(plan);
@@ -567,6 +571,10 @@ function tunnels(plan, ops, rng, P0, bd) {
 // Entrance buildings over the shafts.
 // ---------------------------------------------------------------------------
 export function buildEntrance(vol, plan, c, rng) {
+  // The world is a flat island now: no entrance buildings are built.
+  return;
+}
+function _unusedBuildEntrance(vol, plan, c, rng) {
   const sh = shaftOf(plan);
   if (!sh || sh.c !== c) return;
   const { x0, z0, s, cx, cz } = sh;
