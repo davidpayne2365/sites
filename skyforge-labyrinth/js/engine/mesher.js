@@ -261,6 +261,7 @@ export function splitBelow(part, cut) {
   }
   if (!nb) return [part, null];
   if (nb === nq) return [null, part];
+  if (nq === 0) return [null, null];
   const take = (want, n) => {
     const pos = new Int16Array(n * 16), dat = new Uint16Array(n * 8), idx = new Uint32Array(n * 6);
     let o = 0;

@@ -213,13 +213,22 @@ self.onmessage = e => {
   const t1 = performance.now();
   const light = computeLight(vol.ids, SX, SX, H);
   const t2 = performance.now();
-  const meshes = [], transfer = [];
+  const meshes = [], transfer = [], seenBuf = new Set();
+  const addTransfer = part => {
+    if (!part) return;
+    for (const buf of [part.pos.buffer, part.dat.buffer, part.idx.buffer]) {
+      if (buf && !seenBuf.has(buf)) { seenBuf.add(buf); transfer.push(buf); }
+    }
+  };
   for (let sy = 0; sy < H / C; sy++) {
     const m = meshSection(vol.ids, light, SX, SX, 0, H, M, M, sy * C);
     // (the deep, below DEEP_CUT, kept apart: see splitBelow)
-    if (m && sy * C < DEEP_CUT) { [m.solid, m.dsolid] = splitBelow(m.solid, DEEP_CUT); [m.trans, m.dtrans] = splitBelow(m.trans, DEEP_CUT); }
+    if (m && sy * C < DEEP_CUT) {
+      const [s0, s1] = splitBelow(m.solid, DEEP_CUT); m.solid = s0; m.dsolid = s1;
+      const [t0, t1] = splitBelow(m.trans, DEEP_CUT); m.trans = t0; m.dtrans = t1;
+    }
     meshes.push(m);
-    if (m) for (const part of [m.solid, m.trans, m.dsolid, m.dtrans]) if (part) transfer.push(part.pos.buffer, part.dat.buffer, part.idx.buffer);
+    if (m) for (const part of [m.solid, m.trans, m.dsolid, m.dtrans]) addTransfer(part);
   }
   const t3 = performance.now();
   // The column's own blocks and light, section by section (uniform sections are sent as a single value).
@@ -237,7 +246,10 @@ self.onmessage = e => {
       }
     }
     if (uni) sections.push({ uni: first, uniL: firstL });
-    else { sections.push({ ids, light: lt }); transfer.push(ids.buffer, lt.buffer); }
+    else {
+      sections.push({ ids, light: lt });
+      for (const buf of [ids.buffer, lt.buffer]) if (!seenBuf.has(buf)) { seenBuf.add(buf); transfer.push(buf); }
+    }
   }
   // Map: the highest visible block of every column.
   const topId = new Uint16Array(C * C), topY = new Uint8Array(C * C);
@@ -247,7 +259,7 @@ self.onmessage = e => {
       if (b && T_SHAPE[b] !== SHAPE.cross) { topId[x + z * C] = b; topY[x + z * C] = y; break; }
     }
   }
-  transfer.push(topId.buffer, topY.buffer);
+  for (const buf of [topId.buffer, topY.buffer]) if (!seenBuf.has(buf)) { seenBuf.add(buf); transfer.push(buf); }
   const inside = ([x, , z]) => x >= cx * C && x < cx * C + C && z >= cz * C && z < cz * C + C;
   const insideF = f => f[1] >= cx * C && f[1] < cx * C + C && f[3] >= cz * C && f[3] < cz * C + C;
   self.postMessage({
