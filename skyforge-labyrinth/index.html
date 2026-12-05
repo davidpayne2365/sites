@@ -126,6 +126,11 @@
   body.mapopen #mapclose { display: block; }
   body.mapopen #touch { display: none; }
   body.touch #map.corner { pointer-events: auto; }
+  /* Phones: lift the hotbar above the bottom action buttons so BREAK / PLACE / FLY / JUMP never cover slots 6-9. */
+  body.touch .phud .hotbar { bottom: calc(96px * var(--s) + env(safe-area-inset-bottom, 0px)); }
+  /* Phones: the compass strip is narrower and sits below the corner minimap, so its E label isn't clipped. */
+  body.touch .phud .cstrip { width: min(calc(300px * var(--s)), 78%); top: calc(56px * var(--s)); }
+  body.touch .phud .cstrip.low { top: calc(96px * var(--s)); }
   .slot b { position: absolute; right: 3px; bottom: 1px; font-size: calc(11px * var(--s)); font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
   .phud .purse u { text-decoration: none; font-size: calc(16px * var(--s)); }
   /* The hammer, with a ring that shrinks as it wears out (green, then yellow, then red). */
@@ -253,11 +258,14 @@
   #bSummit { position: fixed; right: calc(18px + env(safe-area-inset-right, 0px)); top: calc(70px + env(safe-area-inset-top, 0px));
     width: 64px; height: 64px; font-size: 10px; background: rgba(120,180,255,0.45); border-color: rgba(180,220,255,0.7);
     z-index: 5; display: flex; }
+  /* Phones: the corner minimap sits top-right, so SUMMIT drops below it instead of on top of it. */
+  body.touch #bSummit { top: calc(190px + env(safe-area-inset-top, 0px)); width: 56px; height: 56px; }
   #bSummit:hover { background: rgba(120,180,255,0.65); }
   body.mapopen #bSummit, body.palopen #bSummit, body.shopopen #bSummit, body.readeropen #bSummit,
   body.musicopen #bSummit, body.bindsopen #bSummit { display: none; }
   @media (orientation: landscape) and (max-height: 520px) {
     #bSummit { top: calc(58px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); width: 52px; height: 52px; font-size: 9px; }
+    body.touch #bSummit { top: calc(150px + env(safe-area-inset-top, 0px)); }
   }
   #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); padding: 10px 18px; border-radius: 10px; background: rgba(12,16,24,0.8);
     font-weight: 700; font-size: clamp(14px, 1.4vw, 30px); opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 20;
@@ -338,7 +346,8 @@
   #bJump { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: 84px; height: 84px; font-size: 14px; }
   #bFly { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; font-size: 11px; }
   #bPlace { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(180px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; }
-  #bBreak { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; }
+  /* Clear of the hotbar (which is raised below): BREAK sits above the bottom edge, not over slots 6-9. */
+  #bBreak { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; }
   #bMenu { left: calc(18px + env(safe-area-inset-left, 0px)); top: calc(140px + env(safe-area-inset-top, 0px)); width: 60px; height: 60px; font-size: 10px; }
   #bPal { left: calc(18px + env(safe-area-inset-left, 0px)); top: calc(70px + env(safe-area-inset-top, 0px)); width: 60px; height: 60px; font-size: 10px; }
   /* Phones held sideways: the screen is short, so the D-pad drops to the bottom-left corner, BLOCKS / MENU / SHOP
@@ -354,6 +363,8 @@
     #bFly { right: calc(98px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bBreak { right: calc(98px + env(safe-area-inset-right, 0px)); bottom: calc(82px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bPlace { right: calc(166px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    body.touch .phud .hotbar { bottom: calc(82px * var(--s) + env(safe-area-inset-bottom, 0px)); }
+    body.touch .phud .cstrip { width: min(calc(260px * var(--s)), 70%); top: calc(48px * var(--s)); }
     #bCarpet { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
   }
 
