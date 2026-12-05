@@ -2280,7 +2280,7 @@ function dpadSet(t) {
   const r = dpad.getBoundingClientRect();
   const dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
   let x = 0, y = 0;
-  if (Math.hypot(dx, dy) > r.width * 0.12) {
+  if (Math.hypot(dx, dy) > r.width * 0.08) {
     const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4); // 8 directions
     x = Math.round(Math.cos(a) * 100) / 100; y = Math.round(Math.sin(a) * 100) / 100;
   }
@@ -2338,6 +2338,11 @@ bindBtn('bJump', () => {
   if (p && now - lastJumpTouch < 350) { p.flight = !p.flight; p.vel.set(0, 0, 0); toast(p.flight ? '✈ Flight mode: double-tap jump to land' : 'Walking'); }
   lastJumpTouch = now;
 }, () => { touchJump = false; });
+bindBtn('bFly', () => {
+  const p = locals[0]; if (!p) return;
+  p.flight = !p.flight; p.vel.set(0, 0, 0);
+  toast(p.flight ? '✈ Flight mode: tap FLY to land' : 'Walking');
+});
 bindBtn('bPlace', () => placeBlock(locals[0]));
 bindBtn('bBreak', () => breakBlock(locals[0]));
 bindBtn('bMenu', () => pause());
@@ -2822,6 +2827,8 @@ function frame(now) {
       updateHammerBadge(p);
       p.hud.root.classList.toggle('gliding', !!p.gliding);
     }
+    const flyBtn = document.getElementById('bFly');
+    if (flyBtn && locals[0]) flyBtn.classList.toggle('on', !!locals[0].flight);
     if (shop.open) shop.el.querySelector('.spurse').textContent = treasure.purse.toLocaleString();
   }
 

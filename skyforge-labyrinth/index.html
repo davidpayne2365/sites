@@ -296,10 +296,11 @@
   body.touch .card h1 { font-size: 22px; }
   body.touch .card p { font-size: 14px; margin-bottom: 8px; }
   body.touch .card details.controls, body.touch .card .note { display: none; }
+  body.touch .card .pref:not(.iosfs) { display: none; }
   body.touch .card .setting { gap: 10px 14px; margin-top: 10px; }
   body.touch .card #viewSetting .fogopt { order: 4; }
   body.touch .card .musicrow span { display: none; }
-  body.touch .go { position: sticky; bottom: 0; margin: 12px -14px 0; width: calc(100% + 28px); border-radius: 0 0 14px 14px; padding: 16px; font-size: 18px; }
+  body.touch .go { position: sticky; bottom: 0; margin: 12px -14px 0; width: calc(100% + 28px); border-radius: 0 0 14px 14px; padding: 18px; font-size: 20px; min-height: 56px; }
   @media (orientation: landscape) and (max-height: 520px) {
     body.touch .card { max-width: 640px; margin: 0 auto; padding-top: 10px; }
     body.touch .card h1 { font-size: 18px; }
@@ -318,36 +319,41 @@
   body.touch #touch { display: block; }
   body.touch.palopen #touch { display: none; }
   body.palopen #map.corner { display: none !important; } /* keeps the picker's close button clear */
-  #dpad { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(92px + env(safe-area-inset-bottom, 0px));
-    width: 150px; height: 150px; border-radius: 50%; background: rgba(12,16,24,0.45); border: 2px solid rgba(255,255,255,0.3); }
-  #dpad .arr { position: absolute; width: 0; height: 0; border: 16px solid transparent; opacity: 0.7; }
-  #dpad .au { left: 59px; top: 10px; border-bottom: 22px solid #fff; border-top: 0; }
-  #dpad .ad { left: 59px; bottom: 10px; border-top: 22px solid #fff; border-bottom: 0; }
-  #dpad .al { top: 59px; left: 10px; border-right: 22px solid #fff; border-left: 0; }
-  #dpad .ar { top: 59px; right: 10px; border-left: 22px solid #fff; border-right: 0; }
+  /* Touch controls: big, thumb-friendly targets, kept clear of the safe areas (notches, home bars). */
+  #dpad { position: fixed; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    width: 168px; height: 168px; border-radius: 50%; background: rgba(12,16,24,0.42); border: 2px solid rgba(255,255,255,0.28);
+    touch-action: none; }
+  #dpad .arr { position: absolute; width: 0; height: 0; border: 18px solid transparent; opacity: 0.7; }
+  #dpad .au { left: 66px; top: 12px; border-bottom: 24px solid #fff; border-top: 0; }
+  #dpad .ad { left: 66px; bottom: 12px; border-top: 24px solid #fff; border-bottom: 0; }
+  #dpad .al { top: 66px; left: 12px; border-right: 24px solid #fff; border-left: 0; }
+  #dpad .ar { top: 66px; right: 12px; border-left: 24px solid #fff; border-right: 0; }
   #dpad.u .au, #dpad.d .ad, #dpad.l .al, #dpad.r .ar { opacity: 1; filter: drop-shadow(0 0 6px #ffd24a); border-color: transparent; }
   #dpad.u .au { border-bottom-color: #ffd24a; } #dpad.d .ad { border-top-color: #ffd24a; }
   #dpad.l .al { border-right-color: #ffd24a; } #dpad.r .ar { border-left-color: #ffd24a; }
-  .tbtn { position: fixed; width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: rgba(12,16,24,0.5); border: 2px solid rgba(255,255,255,0.3); font-weight: 700; font-size: 12px; text-align: center; }
+  .tbtn { position: fixed; min-width: 68px; min-height: 68px; padding: 0 6px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: rgba(12,16,24,0.5); border: 2px solid rgba(255,255,255,0.3); font-weight: 800; font-size: 12px; text-align: center;
+    touch-action: none; -webkit-tap-highlight-color: transparent; }
   .tbtn.on { background: rgba(255,210,74,0.55); color: #1a1300; }
-  #bJump { right: 18px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 76px; height: 76px; }
-  #bPlace { right: 104px; bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
-  #bBreak { right: 104px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
-  #bMenu { left: 18px; top: calc(140px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
-  #bPal { left: 18px; top: calc(70px + env(safe-area-inset-top, 0px)); width: 58px; height: 58px; font-size: 10px; }
+  #bJump { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: 84px; height: 84px; font-size: 14px; }
+  #bFly { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; font-size: 11px; }
+  #bPlace { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(180px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; }
+  #bBreak { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: 68px; height: 68px; }
+  #bMenu { left: calc(18px + env(safe-area-inset-left, 0px)); top: calc(140px + env(safe-area-inset-top, 0px)); width: 60px; height: 60px; font-size: 10px; }
+  #bPal { left: calc(18px + env(safe-area-inset-left, 0px)); top: calc(70px + env(safe-area-inset-top, 0px)); width: 60px; height: 60px; font-size: 10px; }
   /* Phones held sideways: the screen is short, so the D-pad drops to the bottom-left corner, BLOCKS / MENU / SHOP
      sit in a row under the coins, and the right-hand buttons keep below the (smaller) corner map. */
   @media (orientation: landscape) and (max-height: 520px) {
-    #dpad { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 132px; height: 132px; }
-    #dpad .au { left: 50px; top: 8px; } #dpad .ad { left: 50px; bottom: 8px; } #dpad .al { top: 50px; left: 8px; } #dpad .ar { top: 50px; right: 8px; }
-    #bPal, #bMenu, #bShop { top: calc(58px + env(safe-area-inset-top, 0px)); width: 52px; height: 52px; font-size: 9px; }
+    #dpad { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 140px; height: 140px; }
+    #dpad .au { left: 52px; top: 8px; } #dpad .ad { left: 52px; bottom: 8px; } #dpad .al { top: 52px; left: 8px; } #dpad .ar { top: 52px; right: 8px; }
+    #bPal, #bMenu, #bShop { top: calc(58px + env(safe-area-inset-top, 0px)); width: 54px; height: 54px; font-size: 9px; }
     #bPal { left: calc(14px + env(safe-area-inset-left, 0px)); }
-    #bMenu { left: calc(74px + env(safe-area-inset-left, 0px)); }
-    #bShop { left: calc(134px + env(safe-area-inset-left, 0px)); }
-    #bJump { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 72px; height: 72px; }
-    #bBreak { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
-    #bPlace { right: calc(96px + env(safe-area-inset-right, 0px)); bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    #bMenu { left: calc(76px + env(safe-area-inset-left, 0px)); }
+    #bShop { left: calc(138px + env(safe-area-inset-left, 0px)); }
+    #bJump { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 76px; height: 76px; }
+    #bFly { right: calc(98px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    #bBreak { right: calc(98px + env(safe-area-inset-right, 0px)); bottom: calc(82px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
+    #bPlace { right: calc(166px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
     #bCarpet { right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: 60px; height: 60px; }
   }
 
@@ -444,6 +450,7 @@
 <div id="touch">
   <div id="dpad"><div class="arr au"></div><div class="arr ad"></div><div class="arr al"></div><div class="arr ar"></div></div>
   <div class="tbtn" id="bJump">JUMP</div>
+  <div class="tbtn" id="bFly">FLY</div>
   <div class="tbtn" id="bPlace">PLACE</div>
   <div class="tbtn" id="bBreak">BREAK</div>
   <div class="tbtn" id="bPal">BLOCKS</div>
